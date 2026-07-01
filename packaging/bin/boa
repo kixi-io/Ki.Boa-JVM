@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# boa — Boa script runner (non-interactive).
+#
+# Installed to ~/.ki/boa/bin/boa by install.sh. Evaluates a .boa file, a -c
+# expression, or stdin. The runtime fat JAR lives next to this script in ../lib.
+#
+# Entry class: io.kixi.boa.Run  (see runtimeJar in build.gradle.kts)
+
+set -euo pipefail
+
+# Resolve the real location of this script, following symlinks.
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+    DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+JAR="$BIN_DIR/../lib/boa-runtime.jar"
+
+# Locate a Java runtime (prefer JAVA_HOME, fall back to PATH).
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVA="$JAVA_HOME/bin/java"
+else
+    JAVA="java"
+fi
+
+exec "$JAVA" -cp "$JAR" io.kixi.boa.Run "$@"

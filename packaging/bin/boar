@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# boar — Boa REPL ("Boa REPL", analogous to KS's ksr).
+#
+# Installed to ~/.ki/boa/bin/boar by install.sh. Launches the interactive
+# JLine REPL. Same fat JAR as `boa`; only the entry class differs.
+#
+# Entry class: io.kixi.boa.tools.ReplKt  (see replJar / runtimeJar)
+
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+    DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+    SOURCE="$(readlink "$SOURCE")"
+    [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+JAR="$BIN_DIR/../lib/boa-runtime.jar"
+
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVA="$JAVA_HOME/bin/java"
+else
+    JAVA="java"
+fi
+
+exec "$JAVA" -cp "$JAR" io.kixi.boa.tools.ReplKt "$@"

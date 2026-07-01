@@ -1,0 +1,19 @@
+# examples/numbers.boa
+# Run with:  boa examples/numbers.boa   (or ./gradlew runtimeJar first, then
+#            java -cp build/libs/boa-runtime.jar io.kixi.boa.Run examples/numbers.boa)
+#
+# Each line is evaluated and its result printed using Python repr formatting.
+# Blank lines and # comments are ignored.
+
+40 + 2                # 42
+7 / 2                 # 3.5  (/ is always float in Python)
+7 // 2                # 3
+-7 // 2               # -4   (floor division rounds toward -inf)
+-7 % 3                # 2    (Python modulo sign follows the divisor)
+2 ** 10               # 1024
+2 ** 10 // 3          # 341
+2 ** 0.5              # 1.4142135623730951
+1_000_000 * 3         # 3000000  (digit separators)
+0xFF + 0b1010         # 265      (hex + binary literals)
+0.1 + 0.2             # 0.30000000000000004  (faithful float repr)
+(3 + 4) * (2 - 5)     # -21
