@@ -1,7 +1,6 @@
 package io.kixi.boa
 
 import io.kixi.boa.expr.BoaError
-import io.kixi.boa.expr.Evaluator
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -9,18 +8,20 @@ import kotlin.system.exitProcess
  * Command-line entry point for `boa` — the non-interactive runner.
  *
  * The fat runtime JAR's manifest `Main-Class` is `io.kixi.boa.Run` (see the
- * `runtimeJar` task), and the `boa` launcher script points here. It evaluates
- * one expression per line and prints each result using Python `repr` formatting.
+ * `runtimeJar` task), and the `boa` launcher script points here. It executes
+ * a program one line at a time in a single persistent [Interpreter], echoing
+ * each expression statement's value using Python `repr` formatting.
  *
  * Usage:
  * ```
- *   boa FILE          Evaluate each line of FILE (a .boa file)
- *   boa -c "EXPR"     Evaluate a single expression
- *   boa               Read expressions from stdin, one per line
+ *   boa FILE          Run FILE (a .boa file), one statement line at a time
+ *   boa -c "CODE"     Run a single line (may hold `;`-separated statements)
+ *   boa               Read lines from stdin
  *   boa -v            Print version
  *   boa -h            Show help
  * ```
- * Lines may contain `#` comments and blank lines, which are ignored.
+ * Lines may contain `#` comments (handled by the lexer, so `#` inside string
+ * literals is safe) and a `# boa: ...` capability pragma — see [Capabilities].
  */
 object Run {
     @JvmStatic
@@ -31,7 +32,7 @@ object Run {
 
             args[0] == "-c" -> {
                 if (args.size < 2) fail("boa: option -c requires an argument")
-                evalAndPrint(args[1])
+                if (!execAndPrint(Interpreter(), args[1])) exitProcess(1)
             }
 
             args[0] == "-v" || args[0] == "--version" ->
@@ -49,18 +50,18 @@ object Run {
     }
 
     private fun runLines(lines: Sequence<String>) {
+        val interp = Interpreter()
         var hadError = false
         for (raw in lines) {
-            val line = stripComment(raw).trim()
-            if (line.isEmpty()) continue
-            if (!evalAndPrint(line)) hadError = true
+            if (raw.isBlank()) continue
+            if (!execAndPrint(interp, raw)) hadError = true
         }
         if (hadError) exitProcess(1)
     }
 
     /** Returns true on success, false if an error was reported. */
-    private fun evalAndPrint(src: String): Boolean = try {
-        println(Evaluator.evalToString(src))
+    private fun execAndPrint(interp: Interpreter, src: String): Boolean = try {
+        for (echo in interp.exec(src)) println(echo)
         true
     } catch (e: BoaError) {
         System.err.println(e.render())
@@ -68,11 +69,6 @@ object Run {
     } catch (e: Exception) {
         System.err.println("Error: ${e.message}")
         false
-    }
-
-    private fun stripComment(line: String): String {
-        val hash = line.indexOf('#')
-        return if (hash >= 0) line.substring(0, hash) else line
     }
 
     private fun fail(msg: String): Nothing {
@@ -86,14 +82,18 @@ object Run {
             ${Boa.BANNER}
 
             Usage:
-              boa FILE          Evaluate each line of FILE (a .boa file)
-              boa -c "EXPR"     Evaluate a single expression
-              boa               Read expressions from stdin, one per line
+              boa FILE          Run FILE (a .boa file), one statement line at a time
+              boa -c "CODE"     Run a single line (';'-separated statements allowed)
+              boa               Read lines from stdin
               boa -v            Print version
               boa -h            Show this help
 
-            Supported: + - * / // % ** and parentheses, over Python int/float literals
-            (decimal, 0x/0o/0b, underscores, exponents). Launch the REPL with 'boar'.
+            Supported: variables with optional (enforced) type annotations; the core
+            Python types None/bool/int/float/str/list/tuple/dict/set and Ki's Dec;
+            arithmetic, bitwise, comparison, boolean, membership and identity
+            operators; indexing and slicing; builtins like len, type, print.
+            Constrain a file to the plain Python subset with '# boa: python'.
+            Launch the REPL with 'boar'.
             """.trimIndent()
         )
     }

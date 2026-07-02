@@ -1,0 +1,337 @@
+=== case 0 ===
+5
+7
+50
+=== case 1 ===
+12.5
+'hi'
+=== case 2 ===
+14
+=== case 3 ===
+7
+6
+12
+4.0
+3
+9
+4
+=== case 4 ===
+48
+6
+7
+3
+6
+=== case 5 ===
+True
+False
+2
+3
+-1
+0.5
+True
+True
+False
+3
+2.5
+-2
+-1
+=== case 6 ===
+False
+True
+False
+True
+True
+2
+0
+1
+2
+'default'
+3
+=== case 7 ===
+True
+True
+True
+True
+True
+True
+True
+False
+True
+True
+False
+True
+True
+True
+True
+True
+True
+True
+False
+TypeError: '<' not supported between instances of 'int' and 'str'
+TypeError: '<' not supported between instances of 'list' and 'tuple'
+True
+True
+False
+True
+=== case 8 ===
+'hello'
+'world'
+"it's"
+'say "hi"'
+'tab\there'
+'line\nbreak'
+'ab'
+'ababab'
+'ababab'
+''
+''
+TypeError: can only concatenate str (not "int") to str
+TypeError: unsupported operand type(s) for +: 'int' and 'str'
+TypeError: can't multiply sequence by non-int of type 'float'
+5
+0
+True
+False
+True
+TypeError: 'in <string>' requires string as left operand, not int
+'a'
+'c'
+IndexError: string index out of range
+'bc'
+'bcd'
+'ace'
+'fedcba'
+'edc'
+TypeError: string indices must be integers, not 'str'
+=== case 9 ===
+[]
+[1, 2, 3]
+[1, 'two', 3.0, None, True]
+[1, 2, 3]
+TypeError: can only concatenate list (not "tuple") to list
+[1, 2, 1, 2]
+[0, 0]
+[1, [2, 3]]
+3
+1
+3
+IndexError: list index out of range
+[99, 2, 3]
+[2, 3]
+[3, 2, 99]
+[]
+TypeError: list indices must be integers or slices, not float
+True
+True
+[99, 2, 3, 7]
+8
+=== case 10 ===
+()
+(1,)
+(1, 2)
+(1, 2, 3)
+1
+3.0
+('two', 3.0)
+(1, 'two', 3.0, 4)
+(1, 'two', 3.0, 1, 'two', 3.0)
+3
+True
+TypeError: 'tuple' object does not support item assignment
+IndexError: tuple index out of range
+TypeError: can only concatenate tuple (not "list") to tuple
+=== case 11 ===
+{}
+1
+KeyError: 'z'
+{'a': 1, 'b': 2, 'c': 3}
+3
+True
+False
+True
+'yes'
+{1: 'ONE'}
+'point'
+TypeError: unhashable type: 'list'
+TypeError: unhashable type: 'list'
+{'x': 1, 'y': 2}
+{'a': 1, 'b': 2}
+=== case 12 ===
+3
+True
+False
+{1, 2, 3}
+{2}
+{1}
+{1, 3}
+True
+True
+False
+True
+True
+set()
+{1}
+{1}
+TypeError: unhashable type: 'set'
+=== case 13 ===
+42
+-17
+1000
+ValueError: invalid literal for int() with base 10: 'abc'
+ValueError: invalid literal for int() with base 10: ''
+3
+-3
+1
+0
+OverflowError: cannot convert float infinity to integer
+3.5
+-2000.0
+inf
+-inf
+2.0
+1.0
+ValueError: could not convert string to float: 'abc'
+0.0
+'42'
+'3.5'
+'True'
+'None'
+"[1, 'a']"
+'(1,)'
+"{'k': 'v'}"
+''
+False
+False
+False
+True
+False
+True
+False
+False
+['a', 'b', 'c']
+[1, 2]
+['a', 'b']
+[]
+TypeError: 'int' object is not iterable
+(1, 2)
+('a', 'b')
+()
+{1, 2}
+{'a', 'b'}
+{'a': 1}
+{}
+TypeError: 'int' object is not iterable
+=== case 14 ===
+TypeError: object of type 'int' has no len()
+5
+5
+2.5
+1
+"'hi'"
+"[1, 'a']"
+'1.0'
+2
+4
+0
+0
+2.67
+3.14
+1200
+2.0
+1
+3
+2
+8
+ValueError: min() iterable argument is empty
+TypeError: '<' not supported between instances of 'str' and 'int'
+6
+3.5
+13
+0
+True
+True
+=== case 15 ===
+True
+False
+<class 'int'>
+<class 'float'>
+<class 'str'>
+<class 'bool'>
+<class 'NoneType'>
+<class 'list'>
+<class 'tuple'>
+<class 'dict'>
+<class 'set'>
+<class 'type'>
+True
+True
+False
+True
+True
+True
+True
+True
+True
+TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union
+=== case 16 ===
+1
+2
+'no'
+'big'
+1
+=== case 17 ===
+hello
+1 2.0 three None True
+
+[1, 'a']
+side
+True
+=== case 18 ===
+3
+-4
+1
+2
+-2
+1024
+0.5
+0.3333333333333333
+2.0
+ZeroDivisionError: division by zero
+ZeroDivisionError: integer division or modulo by zero
+ZeroDivisionError: integer modulo by zero
+ZeroDivisionError: float division by zero
+ZeroDivisionError: 0.0 cannot be raised to a negative power
+7
+1
+6
+-6
+16
+32
+ValueError: negative shift count
+TypeError: unsupported operand type(s) for |: 'int' and 'float'
+0.30000000000000004
+inf
+100000000000000000000
+1267650600228229401496703205376
+=== case 19 ===
+11
+2
+=== case 20 ===
+False
+True
+False
+False
+True
+True
+True
+inf
+nan
+True
+=== case 21 ===
+NameError: name 'undefined_name' is not defined
+NameError: name 'undefined_name' is not defined
+NameError: name 'undefined' is not defined
+TypeError: 'int' object is not callable
+TypeError: 'str' object is not callable
+TypeError: 'NoneType' object is not subscriptable
+TypeError: 'int' object is not subscriptable

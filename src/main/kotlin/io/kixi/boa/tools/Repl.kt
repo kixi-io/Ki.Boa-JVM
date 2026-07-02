@@ -1,8 +1,8 @@
 package io.kixi.boa.tools
 
 import io.kixi.boa.Boa
+import io.kixi.boa.Interpreter
 import io.kixi.boa.expr.BoaError
-import io.kixi.boa.expr.Evaluator
 import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReaderBuilder
 import org.jline.reader.UserInterruptException
@@ -17,6 +17,10 @@ import org.jline.terminal.TerminalBuilder
  *
  * Uses JLine (same as KS) for line editing, history and arrow-key recall.
  * Prompt is Python's familiar `>>> ` since Boa uses Python syntax.
+ *
+ * The session holds one persistent [Interpreter], so variables survive across
+ * lines and a `# boa: python` pragma constrains later lines to the Python
+ * subset (`# boa: full` restores the default).
  */
 fun main() {
     val terminal = TerminalBuilder.builder()
@@ -29,7 +33,9 @@ fun main() {
         .build()
 
     println(Boa.BANNER)
-    println("Enter an expression (e.g. 2 ** 10 // 3). Type 'exit' or Ctrl-D to quit.")
+    println("Enter statements (e.g. x: int = 2 ** 10). Type 'exit' or Ctrl-D to quit.")
+
+    val interp = Interpreter()
 
     while (true) {
         val line = try {
@@ -43,9 +49,13 @@ fun main() {
         val input = line.trim()
         if (input.isEmpty()) continue
         if (input in setOf("exit", "quit", "exit()", "quit()", ":q")) break
+        if (input == ":mode") {
+            println("# boa: ${interp.capabilities}")
+            continue
+        }
 
         try {
-            println(Evaluator.evalToString(input))
+            for (echo in interp.exec(line)) println(echo)
         } catch (e: BoaError) {
             println(e.render())
         } catch (e: ArithmeticException) {

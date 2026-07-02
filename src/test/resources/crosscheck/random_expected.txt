@@ -1,0 +1,1451 @@
+=== case 0 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 1 ===
+[]
+=== case 2 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 3 ===
+''
+=== case 4 ===
+'abcdefg'
+=== case 5 ===
+[30, 40, 50, 60, 70]
+=== case 6 ===
+''
+=== case 7 ===
+[60, 70]
+=== case 8 ===
+[]
+=== case 9 ===
+'abcdefg'
+=== case 10 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 11 ===
+[70, 60]
+=== case 12 ===
+[30, 40, 50, 60, 70]
+=== case 13 ===
+'ab'
+=== case 14 ===
+[40]
+=== case 15 ===
+'a'
+=== case 16 ===
+'abcdefg'
+=== case 17 ===
+'ge'
+=== case 18 ===
+[20, 40, 60]
+=== case 19 ===
+'gfedcba'
+=== case 20 ===
+[30]
+=== case 21 ===
+''
+=== case 22 ===
+''
+=== case 23 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 24 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 25 ===
+'fg'
+=== case 26 ===
+[60]
+=== case 27 ===
+[]
+=== case 28 ===
+''
+=== case 29 ===
+[]
+=== case 30 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 31 ===
+[10, 30]
+=== case 32 ===
+'abc'
+=== case 33 ===
+[]
+=== case 34 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 35 ===
+''
+=== case 36 ===
+[70]
+=== case 37 ===
+[]
+=== case 38 ===
+'fdb'
+=== case 39 ===
+'abcdefg'
+=== case 40 ===
+[30, 50, 70]
+=== case 41 ===
+'fg'
+=== case 42 ===
+'gda'
+=== case 43 ===
+''
+=== case 44 ===
+'abcd'
+=== case 45 ===
+[30]
+=== case 46 ===
+'gda'
+=== case 47 ===
+''
+=== case 48 ===
+[30, 60]
+=== case 49 ===
+[70, 50, 30]
+=== case 50 ===
+[]
+=== case 51 ===
+[60, 70]
+=== case 52 ===
+[]
+=== case 53 ===
+[]
+=== case 54 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 55 ===
+[]
+=== case 56 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 57 ===
+'ab'
+=== case 58 ===
+[]
+=== case 59 ===
+'abcd'
+=== case 60 ===
+'gec'
+=== case 61 ===
+[]
+=== case 62 ===
+''
+=== case 63 ===
+[70, 50, 30, 10]
+=== case 64 ===
+[10, 20, 30, 40, 50]
+=== case 65 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 66 ===
+[70, 50, 30, 10]
+=== case 67 ===
+[]
+=== case 68 ===
+''
+=== case 69 ===
+''
+=== case 70 ===
+'abcdefg'
+=== case 71 ===
+[]
+=== case 72 ===
+'fg'
+=== case 73 ===
+'abcdefg'
+=== case 74 ===
+'c'
+=== case 75 ===
+[70]
+=== case 76 ===
+'abcdefg'
+=== case 77 ===
+[10]
+=== case 78 ===
+[40]
+=== case 79 ===
+'d'
+=== case 80 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 81 ===
+[10, 40, 70]
+=== case 82 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 83 ===
+'gfedcba'
+=== case 84 ===
+[10, 30, 50, 70]
+=== case 85 ===
+[70, 60, 50, 40]
+=== case 86 ===
+'abcd'
+=== case 87 ===
+[]
+=== case 88 ===
+[]
+=== case 89 ===
+'abcdef'
+=== case 90 ===
+[10, 30, 50]
+=== case 91 ===
+[]
+=== case 92 ===
+'ac'
+=== case 93 ===
+[]
+=== case 94 ===
+[60, 70]
+=== case 95 ===
+'gfed'
+=== case 96 ===
+'abcd'
+=== case 97 ===
+[10, 40]
+=== case 98 ===
+'f'
+=== case 99 ===
+[]
+=== case 100 ===
+[10, 20, 30, 40, 50, 60]
+=== case 101 ===
+'abcdefg'
+=== case 102 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 103 ===
+'abcdefg'
+=== case 104 ===
+[60, 70]
+=== case 105 ===
+'gda'
+=== case 106 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 107 ===
+'g'
+=== case 108 ===
+'adg'
+=== case 109 ===
+'abcdefg'
+=== case 110 ===
+[10, 20, 30, 40, 50, 60, 70]
+=== case 111 ===
+'g'
+=== case 112 ===
+[10, 40, 70]
+=== case 113 ===
+[10]
+=== case 114 ===
+''
+=== case 115 ===
+'a'
+=== case 116 ===
+'abcdefg'
+=== case 117 ===
+'bcdefg'
+=== case 118 ===
+'ef'
+=== case 119 ===
+[]
+=== case 120 ===
+'a'
+=== case 121 ===
+IndexError: list index out of range
+=== case 122 ===
+30
+=== case 123 ===
+IndexError: string index out of range
+=== case 124 ===
+IndexError: list index out of range
+=== case 125 ===
+IndexError: string index out of range
+=== case 126 ===
+10
+=== case 127 ===
+'a'
+=== case 128 ===
+60
+=== case 129 ===
+'g'
+=== case 130 ===
+'d'
+=== case 131 ===
+'f'
+=== case 132 ===
+50
+=== case 133 ===
+30
+=== case 134 ===
+IndexError: list index out of range
+=== case 135 ===
+IndexError: list index out of range
+=== case 136 ===
+'d'
+=== case 137 ===
+'g'
+=== case 138 ===
+IndexError: string index out of range
+=== case 139 ===
+'g'
+=== case 140 ===
+'b'
+=== case 141 ===
+IndexError: string index out of range
+=== case 142 ===
+'b'
+=== case 143 ===
+IndexError: string index out of range
+=== case 144 ===
+'e'
+=== case 145 ===
+'d'
+=== case 146 ===
+IndexError: list index out of range
+=== case 147 ===
+'e'
+=== case 148 ===
+IndexError: string index out of range
+=== case 149 ===
+'f'
+=== case 150 ===
+'c'
+=== case 151 ===
+60
+=== case 152 ===
+20
+=== case 153 ===
+'a'
+=== case 154 ===
+'a'
+=== case 155 ===
+IndexError: string index out of range
+=== case 156 ===
+40
+=== case 157 ===
+IndexError: list index out of range
+=== case 158 ===
+'f'
+=== case 159 ===
+IndexError: string index out of range
+=== case 160 ===
+-97.5
+=== case 161 ===
+4
+=== case 162 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'int'
+=== case 163 ===
+-1.5
+=== case 164 ===
+ZeroDivisionError: division by zero
+=== case 165 ===
+1
+=== case 166 ===
+1
+=== case 167 ===
+100
+=== case 168 ===
+-3
+=== case 169 ===
+8
+=== case 170 ===
+4
+=== case 171 ===
+ZeroDivisionError: float division by zero
+=== case 172 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 173 ===
+0
+=== case 174 ===
+0
+=== case 175 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'int'
+=== case 176 ===
+TypeError: unsupported operand type(s) for ^: 'int' and 'float'
+=== case 177 ===
+1
+=== case 178 ===
+-3
+=== case 179 ===
+97
+=== case 180 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'int'
+=== case 181 ===
+0.0
+=== case 182 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'int'
+=== case 183 ===
+-3
+=== case 184 ===
+-3
+=== case 185 ===
+ZeroDivisionError: 0.0 cannot be raised to a negative power
+=== case 186 ===
+-6
+=== case 187 ===
+-0.5
+=== case 188 ===
+0
+=== case 189 ===
+0
+=== case 190 ===
+0.5
+=== case 191 ===
+1.4285714285714286
+=== case 192 ===
+101
+=== case 193 ===
+-1
+=== case 194 ===
+10000
+=== case 195 ===
+100
+=== case 196 ===
+100
+=== case 197 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'bool'
+=== case 198 ===
+7
+=== case 199 ===
+-1
+=== case 200 ===
+ZeroDivisionError: float division by zero
+=== case 201 ===
+ZeroDivisionError: float modulo
+=== case 202 ===
+ZeroDivisionError: float floor division by zero
+=== case 203 ===
+-3
+=== case 204 ===
+-10
+=== case 205 ===
+-0.0
+=== case 206 ===
+0
+=== case 207 ===
+TypeError: unsupported operand type(s) for &: 'int' and 'float'
+=== case 208 ===
+7
+=== case 209 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'int'
+=== case 210 ===
+-103
+=== case 211 ===
+2.5
+=== case 212 ===
+0.0
+=== case 213 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'bool'
+=== case 214 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'int'
+=== case 215 ===
+-99
+=== case 216 ===
+TypeError: unsupported operand type(s) for >>: 'int' and 'float'
+=== case 217 ===
+1
+=== case 218 ===
+-3
+=== case 219 ===
+ZeroDivisionError: division by zero
+=== case 220 ===
+0.0
+=== case 221 ===
+10
+=== case 222 ===
+4.0
+=== case 223 ===
+0.14285714285714285
+=== case 224 ===
+1.0
+=== case 225 ===
+7
+=== case 226 ===
+TypeError: unsupported operand type(s) for <<: 'int' and 'float'
+=== case 227 ===
+7
+=== case 228 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'bool'
+=== case 229 ===
+1267650600228229401496703205376
+=== case 230 ===
+11
+=== case 231 ===
+7
+=== case 232 ===
+9
+=== case 233 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'int'
+=== case 234 ===
+0
+=== case 235 ===
+10
+=== case 236 ===
+0
+=== case 237 ===
+-0.0
+=== case 238 ===
+100
+=== case 239 ===
+0
+=== case 240 ===
+1
+=== case 241 ===
+ZeroDivisionError: integer division or modulo by zero
+=== case 242 ===
+1
+=== case 243 ===
+2.5
+=== case 244 ===
+TypeError: unsupported operand type(s) for |: 'bool' and 'float'
+=== case 245 ===
+TypeError: unsupported operand type(s) for ^: 'int' and 'float'
+=== case 246 ===
+TypeError: unsupported operand type(s) for &: 'bool' and 'float'
+=== case 247 ===
+11
+=== case 248 ===
+ZeroDivisionError: float floor division by zero
+=== case 249 ===
+98.5
+=== case 250 ===
+1
+=== case 251 ===
+0.0
+=== case 252 ===
+7
+=== case 253 ===
+0
+=== case 254 ===
+-3072
+=== case 255 ===
+TypeError: unsupported operand type(s) for >>: 'int' and 'float'
+=== case 256 ===
+TypeError: unsupported operand type(s) for ^: 'int' and 'float'
+=== case 257 ===
+TypeError: unsupported operand type(s) for |: 'float' and 'int'
+=== case 258 ===
+0.0
+=== case 259 ===
+100
+=== case 260 ===
+TypeError: unsupported operand type(s) for |: 'int' and 'float'
+=== case 261 ===
+1.0
+=== case 262 ===
+2.0
+=== case 263 ===
+-2
+=== case 264 ===
+100
+=== case 265 ===
+0
+=== case 266 ===
+-2.5
+=== case 267 ===
+0
+=== case 268 ===
+0
+=== case 269 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'int'
+=== case 270 ===
+0.0
+=== case 271 ===
+TypeError: unsupported operand type(s) for >>: 'int' and 'float'
+=== case 272 ===
+-4
+=== case 273 ===
+-10
+=== case 274 ===
+ZeroDivisionError: float division by zero
+=== case 275 ===
+100
+=== case 276 ===
+ZeroDivisionError: integer modulo by zero
+=== case 277 ===
+-7.0
+=== case 278 ===
+-0.3
+=== case 279 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 280 ===
+12676506002282294014967032053760
+=== case 281 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'bool'
+=== case 282 ===
+97
+=== case 283 ===
+ValueError: negative shift count
+=== case 284 ===
+4
+=== case 285 ===
+0
+=== case 286 ===
+1
+=== case 287 ===
+ZeroDivisionError: float division by zero
+=== case 288 ===
+TypeError: unsupported operand type(s) for |: 'float' and 'float'
+=== case 289 ===
+ZeroDivisionError: integer modulo by zero
+=== case 290 ===
+-6
+=== case 291 ===
+10
+=== case 292 ===
+0
+=== case 293 ===
+-99
+=== case 294 ===
+TypeError: unsupported operand type(s) for <<: 'int' and 'float'
+=== case 295 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 296 ===
+-1.0
+=== case 297 ===
+1.0
+=== case 298 ===
+4.5
+=== case 299 ===
+-3802951800684688204490109616128
+=== case 300 ===
+TypeError: unsupported operand type(s) for &: 'int' and 'float'
+=== case 301 ===
+97
+=== case 302 ===
+TypeError: unsupported operand type(s) for ^: 'int' and 'float'
+=== case 303 ===
+1.0
+=== case 304 ===
+-3
+=== case 305 ===
+0
+=== case 306 ===
+True
+=== case 307 ===
+0.0
+=== case 308 ===
+TypeError: unsupported operand type(s) for >>: 'float' and 'float'
+=== case 309 ===
+TypeError: unsupported operand type(s) for &: 'int' and 'float'
+=== case 310 ===
+93
+=== case 311 ===
+2.5
+=== case 312 ===
+129.64181424216494
+=== case 313 ===
+0.1111111111111111
+=== case 314 ===
+10
+=== case 315 ===
+1
+=== case 316 ===
+TypeError: unsupported operand type(s) for ^: 'int' and 'float'
+=== case 317 ===
+2.5
+=== case 318 ===
+TypeError: unsupported operand type(s) for >>: 'float' and 'int'
+=== case 319 ===
+0
+=== case 320 ===
+0
+=== case 321 ===
+0
+=== case 322 ===
+0.0
+=== case 323 ===
+700
+=== case 324 ===
+0
+=== case 325 ===
+-3
+=== case 326 ===
+10
+=== case 327 ===
+0
+=== case 328 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 329 ===
+TypeError: unsupported operand type(s) for <<: 'int' and 'float'
+=== case 330 ===
+12676506002282294014967032053760
+=== case 331 ===
+1280
+=== case 332 ===
+7
+=== case 333 ===
+TypeError: unsupported operand type(s) for |: 'bool' and 'float'
+=== case 334 ===
+-34
+=== case 335 ===
+0
+=== case 336 ===
+ZeroDivisionError: float floor division by zero
+=== case 337 ===
+-3.0
+=== case 338 ===
+0
+=== case 339 ===
+-100
+=== case 340 ===
+10
+=== case 341 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 342 ===
+TypeError: unsupported operand type(s) for |: 'float' and 'bool'
+=== case 343 ===
+0.1
+=== case 344 ===
+15
+=== case 345 ===
+0.0
+=== case 346 ===
+ZeroDivisionError: float modulo
+=== case 347 ===
+TypeError: unsupported operand type(s) for <<: 'bool' and 'float'
+=== case 348 ===
+0.0
+=== case 349 ===
+TypeError: unsupported operand type(s) for &: 'float' and 'float'
+=== case 350 ===
+0.0
+=== case 351 ===
+1
+=== case 352 ===
+0.0
+=== case 353 ===
+110
+=== case 354 ===
+0
+=== case 355 ===
+-7
+=== case 356 ===
+0.0
+=== case 357 ===
+7
+=== case 358 ===
+ZeroDivisionError: integer modulo by zero
+=== case 359 ===
+-1
+=== case 360 ===
+250.0
+=== case 361 ===
+ZeroDivisionError: integer division or modulo by zero
+=== case 362 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'float'
+=== case 363 ===
+7
+=== case 364 ===
+100.0
+=== case 365 ===
+1
+=== case 366 ===
+-21
+=== case 367 ===
+7
+=== case 368 ===
+1
+=== case 369 ===
+ZeroDivisionError: integer division or modulo by zero
+=== case 370 ===
+TypeError: unsupported operand type(s) for &: 'bool' and 'float'
+=== case 371 ===
+TypeError: unsupported operand type(s) for <<: 'float' and 'bool'
+=== case 372 ===
+70
+=== case 373 ===
+25.0
+=== case 374 ===
+0
+=== case 375 ===
+10
+=== case 376 ===
+-3.375
+=== case 377 ===
+-1.0
+=== case 378 ===
+TypeError: unsupported operand type(s) for &: 'float' and 'int'
+=== case 379 ===
+-3
+=== case 380 ===
+128
+=== case 381 ===
+TypeError: unsupported operand type(s) for |: 'int' and 'float'
+=== case 382 ===
+TypeError: unsupported operand type(s) for &: 'int' and 'float'
+=== case 383 ===
+0.0
+=== case 384 ===
+10
+=== case 385 ===
+-6
+=== case 386 ===
+TypeError: unsupported operand type(s) for &: 'float' and 'int'
+=== case 387 ===
+0.0
+=== case 388 ===
+0
+=== case 389 ===
+TypeError: unsupported operand type(s) for &: 'int' and 'float'
+=== case 390 ===
+-2.5
+=== case 391 ===
+-0.5
+=== case 392 ===
+3.5
+=== case 393 ===
+ZeroDivisionError: float modulo
+=== case 394 ===
+-1.5
+=== case 395 ===
+8
+=== case 396 ===
+7
+=== case 397 ===
+700
+=== case 398 ===
+0
+=== case 399 ===
+TypeError: unsupported operand type(s) for >>: 'float' and 'int'
+=== case 400 ===
+TypeError: unsupported operand type(s) for ^: 'float' and 'float'
+=== case 401 ===
+1
+=== case 402 ===
+-3
+=== case 403 ===
+TypeError: unsupported operand type(s) for &: 'float' and 'int'
+=== case 404 ===
+ZeroDivisionError: float floor division by zero
+=== case 405 ===
+4
+=== case 406 ===
+1
+=== case 407 ===
+False
+=== case 408 ===
+10.0
+=== case 409 ===
+False
+=== case 410 ===
+False
+=== case 411 ===
+False
+=== case 412 ===
+True
+=== case 413 ===
+False
+=== case 414 ===
+False
+=== case 415 ===
+True
+=== case 416 ===
+True
+=== case 417 ===
+False
+=== case 418 ===
+False
+=== case 419 ===
+False
+=== case 420 ===
+False
+=== case 421 ===
+False
+=== case 422 ===
+False
+=== case 423 ===
+False
+=== case 424 ===
+True
+=== case 425 ===
+False
+=== case 426 ===
+True
+=== case 427 ===
+False
+=== case 428 ===
+False
+=== case 429 ===
+True
+=== case 430 ===
+False
+=== case 431 ===
+True
+=== case 432 ===
+False
+=== case 433 ===
+False
+=== case 434 ===
+True
+=== case 435 ===
+False
+=== case 436 ===
+False
+=== case 437 ===
+False
+=== case 438 ===
+False
+=== case 439 ===
+False
+=== case 440 ===
+False
+=== case 441 ===
+False
+=== case 442 ===
+False
+=== case 443 ===
+False
+=== case 444 ===
+False
+=== case 445 ===
+False
+=== case 446 ===
+False
+=== case 447 ===
+False
+=== case 448 ===
+False
+=== case 449 ===
+False
+=== case 450 ===
+True
+=== case 451 ===
+False
+=== case 452 ===
+False
+=== case 453 ===
+False
+=== case 454 ===
+False
+=== case 455 ===
+False
+=== case 456 ===
+False
+=== case 457 ===
+False
+=== case 458 ===
+False
+=== case 459 ===
+False
+=== case 460 ===
+False
+=== case 461 ===
+False
+=== case 462 ===
+True
+=== case 463 ===
+False
+=== case 464 ===
+False
+=== case 465 ===
+False
+=== case 466 ===
+True
+=== case 467 ===
+False
+=== case 468 ===
+True
+=== case 469 ===
+False
+=== case 470 ===
+False
+=== case 471 ===
+False
+=== case 472 ===
+False
+=== case 473 ===
+False
+=== case 474 ===
+True
+=== case 475 ===
+False
+=== case 476 ===
+False
+=== case 477 ===
+True
+=== case 478 ===
+False
+=== case 479 ===
+False
+=== case 480 ===
+False
+=== case 481 ===
+False
+=== case 482 ===
+False
+=== case 483 ===
+False
+=== case 484 ===
+False
+=== case 485 ===
+False
+=== case 486 ===
+False
+=== case 487 ===
+False
+=== case 488 ===
+False
+=== case 489 ===
+False
+=== case 490 ===
+False
+=== case 491 ===
+False
+=== case 492 ===
+True
+=== case 493 ===
+False
+=== case 494 ===
+False
+=== case 495 ===
+False
+=== case 496 ===
+True
+=== case 497 ===
+False
+=== case 498 ===
+False
+=== case 499 ===
+False
+=== case 500 ===
+False
+=== case 501 ===
+False
+=== case 502 ===
+False
+=== case 503 ===
+False
+=== case 504 ===
+False
+=== case 505 ===
+False
+=== case 506 ===
+True
+=== case 507 ===
+False
+=== case 508 ===
+False
+=== case 509 ===
+True
+=== case 510 ===
+False
+=== case 511 ===
+False
+=== case 512 ===
+True
+=== case 513 ===
+False
+=== case 514 ===
+False
+=== case 515 ===
+True
+=== case 516 ===
+False
+=== case 517 ===
+False
+=== case 518 ===
+False
+=== case 519 ===
+False
+=== case 520 ===
+False
+=== case 521 ===
+False
+=== case 522 ===
+True
+=== case 523 ===
+False
+=== case 524 ===
+False
+=== case 525 ===
+True
+=== case 526 ===
+False
+=== case 527 ===
+True
+=== case 528 ===
+False
+=== case 529 ===
+10
+=== case 530 ===
+False
+=== case 531 ===
+-1.5
+=== case 532 ===
+True
+=== case 533 ===
+[0]
+=== case 534 ===
+7
+=== case 535 ===
+(0,)
+=== case 536 ===
+(0,)
+=== case 537 ===
+False
+=== case 538 ===
+True
+=== case 539 ===
+-1.5
+=== case 540 ===
+True
+=== case 541 ===
+''
+=== case 542 ===
+=== case 543 ===
+True
+=== case 544 ===
+[]
+=== case 545 ===
+0.0
+=== case 546 ===
+10
+=== case 547 ===
+[]
+=== case 548 ===
+1
+=== case 549 ===
+-1.5
+=== case 550 ===
+True
+=== case 551 ===
+0.0
+=== case 552 ===
+True
+=== case 553 ===
+False
+=== case 554 ===
+0
+=== case 555 ===
+False
+=== case 556 ===
+=== case 557 ===
+7
+=== case 558 ===
+True
+=== case 559 ===
+{}
+=== case 560 ===
+-1.5
+=== case 561 ===
+=== case 562 ===
+0.0
+=== case 563 ===
+True
+=== case 564 ===
+True
+=== case 565 ===
+'x'
+=== case 566 ===
+10
+=== case 567 ===
+-1.5
+=== case 568 ===
+100
+=== case 569 ===
+True
+=== case 570 ===
+True
+=== case 571 ===
+False
+=== case 572 ===
+100
+=== case 573 ===
+True
+=== case 574 ===
+-1.5
+=== case 575 ===
+'x'
+=== case 576 ===
+'x'
+=== case 577 ===
+-1.5
+=== case 578 ===
+0.0
+=== case 579 ===
+False
+=== case 580 ===
+''
+=== case 581 ===
+True
+=== case 582 ===
+False
+=== case 583 ===
+-3
+=== case 584 ===
+True
+=== case 585 ===
+(0,)
+=== case 586 ===
+[]
+=== case 587 ===
+''
+=== case 588 ===
+True
+=== case 589 ===
+False
+=== case 590 ===
+'x'
+=== case 591 ===
+-1.5
+=== case 592 ===
+'x'
+=== case 593 ===
+True
+=== case 594 ===
+=== case 595 ===
+False
+=== case 596 ===
+True
+=== case 597 ===
+True
+=== case 598 ===
+-1.5
+=== case 599 ===
+[0]
+=== case 600 ===
+10
+=== case 601 ===
+'x'
+=== case 602 ===
+False
+=== case 603 ===
+100
+=== case 604 ===
+False
+=== case 605 ===
+False
+=== case 606 ===
+False
+=== case 607 ===
+10
+=== case 608 ===
+False
+=== case 609 ===
+True
+=== case 610 ===
+1
+=== case 611 ===
+(0,)
+=== case 612 ===
+True
+=== case 613 ===
+10
+=== case 614 ===
+=== case 615 ===
+False
+=== case 616 ===
+True
+=== case 617 ===
+0
+=== case 618 ===
+=== case 619 ===
+[]
+=== case 620 ===
+''
+=== case 621 ===
+1
+=== case 622 ===
+''
+=== case 623 ===
+True
+=== case 624 ===
+[]
+=== case 625 ===
+1
+=== case 626 ===
+{}
+=== case 627 ===
+False
+=== case 628 ===
+'x'
+=== case 629 ===
+True
+=== case 630 ===
+=== case 631 ===
+[]
+=== case 632 ===
+False
+=== case 633 ===
+False
+=== case 634 ===
+True
+=== case 635 ===
+''
+=== case 636 ===
+False
+=== case 637 ===
+0
+=== case 638 ===
+False
+=== case 639 ===
+1
+=== case 640 ===
+{}
+=== case 641 ===
+7
+=== case 642 ===
+[0]
+=== case 643 ===
+'x'
+=== case 644 ===
+[]
+=== case 645 ===
+2.5
+=== case 646 ===
+[]
+=== case 647 ===
+False
+=== case 648 ===
+0
+=== case 649 ===
+-348
+=== case 650 ===
+-475.29321
+=== case 651 ===
+278.2172
+=== case 652 ===
+17
+=== case 653 ===
+691
+=== case 654 ===
+63
+=== case 655 ===
+-41
+=== case 656 ===
+-83
+=== case 657 ===
+-764
+=== case 658 ===
+-633
+=== case 659 ===
+2
+=== case 660 ===
+-724.2654
+=== case 661 ===
+-26.659569
+=== case 662 ===
+29
+=== case 663 ===
+163736.0
+=== case 664 ===
+-422
+=== case 665 ===
+683
+=== case 666 ===
+73
+=== case 667 ===
+16298.0
+=== case 668 ===
+630
+=== case 669 ===
+59980.0
+=== case 670 ===
+-18
+=== case 671 ===
+420.28475
+=== case 672 ===
+-800.0
+=== case 673 ===
+-56
+=== case 674 ===
+-550
+=== case 675 ===
+561
+=== case 676 ===
+545.09528
+=== case 677 ===
+-770.0
+=== case 678 ===
+86
+=== case 679 ===
+136747.0
+=== case 680 ===
+-912737.0
+=== case 681 ===
+-12
+=== case 682 ===
+-149
+=== case 683 ===
+31
+=== case 684 ===
+749
+=== case 685 ===
+-474
+=== case 686 ===
+-817584.0
+=== case 687 ===
+987.9
+=== case 688 ===
+475
+=== case 689 ===
+72
+=== case 690 ===
+-14
+=== case 691 ===
+57
+=== case 692 ===
+689131.0
+=== case 693 ===
+-298
+=== case 694 ===
+77
+=== case 695 ===
+408
+=== case 696 ===
+-465
+=== case 697 ===
+887762.0
+=== case 698 ===
+-81
+=== case 699 ===
+647713.0
+=== case 700 ===
+-881.43
+=== case 701 ===
+-733897.0
+=== case 702 ===
+-73
+=== case 703 ===
+-355
+=== case 704 ===
+687
+=== case 705 ===
+-715.66
+=== case 706 ===
+-25
+=== case 707 ===
+589
+=== case 708 ===
+-19
+=== case 709 ===
+39
+=== case 710 ===
+-46435.0
+=== case 711 ===
+-313625.0
+=== case 712 ===
+740.0
+=== case 713 ===
+-8
+=== case 714 ===
+-28
+=== case 715 ===
+68
+=== case 716 ===
+-140
+=== case 717 ===
+-462
+=== case 718 ===
+-291677.0
+=== case 719 ===
+-738.8115
+=== case 720 ===
+79
+=== case 721 ===
+-91
+=== case 722 ===
+67
+=== case 723 ===
+858
+=== case 724 ===
+-86
+=== case 725 ===
+-102840.0
+=== case 726 ===
+377
+=== case 727 ===
+299
+=== case 728 ===
+865

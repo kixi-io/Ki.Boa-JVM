@@ -4,7 +4,8 @@ package io.kixi.boa.expr
  * Base class for all Boa runtime/parse errors.
  *
  * Messages are modeled on CPython's so that Boa "feels" like Python at the REPL,
- * e.g. `ZeroDivisionError: division by zero`.
+ * e.g. `ZeroDivisionError: division by zero`. Every message that has a CPython
+ * counterpart is byte-for-byte identical to CPython 3.12's.
  *
  * @param kind   the Python-style exception name (e.g. "SyntaxError")
  * @param detail the human-readable detail message
@@ -17,7 +18,7 @@ open class BoaError(
 ) : RuntimeException("$kind: $detail") {
 
     /** Python-style single-line rendering, e.g. `ZeroDivisionError: division by zero`. */
-    fun render(): String = "$kind: $detail"
+    open fun render(): String = "$kind: $detail"
 }
 
 /** Raised for malformed input during lexing or parsing. */
@@ -26,8 +27,30 @@ class SyntaxError(detail: String, pos: Int = -1) : BoaError("SyntaxError", detai
 /** Raised on division or modulo by zero, matching Python's messages. */
 class ZeroDivisionError(detail: String) : BoaError("ZeroDivisionError", detail)
 
+/** Raised when a name (variable or builtin) cannot be resolved. */
+class NameError(detail: String, pos: Int = -1) : BoaError("NameError", detail, pos)
+
+/** Raised for operations on inappropriate types, matching Python's messages. */
+class TypeError(detail: String, pos: Int = -1) : BoaError("TypeError", detail, pos)
+
+/** Raised when an operation gets an argument of the right type but wrong value. */
+class ValueError(detail: String) : BoaError("ValueError", detail)
+
+/** Raised when a sequence subscript is out of range. */
+class IndexError(detail: String) : BoaError("IndexError", detail)
+
 /**
- * Raised when an operation is valid Python but not yet supported by Boa's basic
- * expression system (e.g. results that would require complex numbers).
+ * Raised when a dict key is missing. Python renders `KeyError` with the *repr*
+ * of the key rather than a sentence, e.g. `KeyError: 'name'` — [detail] must
+ * therefore already be the repr of the missing key.
+ */
+class KeyError(detail: String) : BoaError("KeyError", detail)
+
+/** Raised when a numeric result is too large to represent (e.g. int → float). */
+class OverflowError(detail: String) : BoaError("OverflowError", detail)
+
+/**
+ * Raised when an operation is valid Python but not yet supported by Boa
+ * (e.g. results that would require complex numbers).
  */
 class BoaUnsupported(detail: String) : BoaError("NotImplementedError", detail)

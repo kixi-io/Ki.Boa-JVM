@@ -1,0 +1,402 @@
+package io.kixi.boa.expr
+
+import java.math.BigDecimal
+import java.math.BigInteger
+
+/**
+ * CPython value semantics for Boa.
+ *
+ * A Boa value is one of:
+ *
+ * | Python type | Boa / Kotlin representation        |
+ * |-------------|------------------------------------|
+ * | NoneType    | `null`                             |
+ * | bool        | [Boolean]                          |
+ * | int         | [BigInteger]                       |
+ * | float       | [Double]                           |
+ * | str         | [String]                           |
+ * | list        | [MutableList]`<Any?>`              |
+ * | tuple       | [BoaTuple]                         |
+ * | dict        | [BoaDict]                          |
+ * | set         | [BoaSet]                           |
+ * | *(Ki)* Dec  | [BigDecimal]                       |
+ *
+ * Mapping to plain Kotlin types wherever possible keeps Boa values directly
+ * usable from Kotlin (and vice versa — see `io.kixi.boa.Interop`).
+ *
+ * This object implements the cross-type rules that make Python containers
+ * behave: `1 == 1.0 == True`, `hash(1) == hash(1.0) == hash(True)`,
+ * `[1] == [1.0]`, unhashability of mutable containers, and CPython-identical
+ * `repr`/`str` output.
+ */
+object Py {
+
+    // ── type names ──────────────────────────────────────────────────────────
+
+    /** The Python type name of a value, as used in error messages. */
+    fun typeName(v: Any?): String = when (v) {
+        null -> "NoneType"
+        is Boolean -> "bool"
+        is BigInteger -> "int"
+        is Double -> "float"
+        is BigDecimal -> "Dec"
+        is String -> "str"
+        is BoaTuple -> "tuple"
+        is List<*> -> "list"
+        is BoaDict -> "dict"
+        is BoaSet -> "set"
+        is BoaType -> "type"
+        is BoaCallable -> "builtin_function_or_method"
+        else -> v.javaClass.simpleName
+    }
+
+    fun isNumber(v: Any?): Boolean =
+        v is Boolean || v is BigInteger || v is Double || v is BigDecimal
+
+    /** bool → 0/1, int → itself, otherwise null. */
+    fun asBigInt(v: Any?): BigInteger? = when (v) {
+        is Boolean -> if (v) BigInteger.ONE else BigInteger.ZERO
+        is BigInteger -> v
+        else -> null
+    }
+
+    /** Exact decimal form of any finite number; null for NaN/±inf and non-numbers. */
+    private fun exactDecimal(v: Any?): BigDecimal? = when (v) {
+        is Boolean -> if (v) BigDecimal.ONE else BigDecimal.ZERO
+        is BigInteger -> BigDecimal(v)
+        is Double -> if (v.isNaN() || v.isInfinite()) null else BigDecimal(v)
+        is BigDecimal -> v
+        else -> null
+    }
+
+    // ── truthiness ──────────────────────────────────────────────────────────
+
+    fun truthy(v: Any?): Boolean = when (v) {
+        null -> false
+        is Boolean -> v
+        is BigInteger -> v.signum() != 0
+        is Double -> v != 0.0 && !v.isNaN() || v.isNaN() // NaN is truthy in Python
+        is BigDecimal -> v.signum() != 0
+        is String -> v.isNotEmpty()
+        is BoaTuple -> v.items.isNotEmpty()
+        is List<*> -> v.isNotEmpty()
+        is BoaDict -> v.size > 0
+        is BoaSet -> v.size > 0
+        else -> true
+    }
+
+    // ── equality ────────────────────────────────────────────────────────────
+
+    /** Python `==`, including numeric cross-type equality and deep container equality. */
+    fun eq(a: Any?, b: Any?): Boolean {
+        if (a == null || b == null) return a == null && b == null
+        if (a is Double && a.isNaN()) return false
+        if (b is Double && b.isNaN()) return false
+        if (isNumber(a) && isNumber(b)) return numCompare(a, b) == 0
+        return when {
+            a is String && b is String -> a == b
+            a is BoaTuple && b is BoaTuple -> seqEq(a.items, b.items)
+            a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqEq(a, b)
+            a is BoaDict && b is BoaDict -> a.pyEquals(b)
+            a is BoaSet && b is BoaSet -> a.pyEquals(b)
+            else -> a === b
+        }
+    }
+
+    /** Element compare with the identity shortcut CPython's sequences use. */
+    private fun elemEq(x: Any?, y: Any?): Boolean = (x != null && x === y) || eq(x, y)
+
+    private fun seqEq(a: List<Any?>, b: List<Any?>): Boolean {
+        if (a.size != b.size) return false
+        for (i in a.indices) if (!elemEq(a[i], b[i])) return false
+        return true
+    }
+
+    /** Python `is` — identity, with None and bool as singletons. */
+    fun identical(a: Any?, b: Any?): Boolean = when {
+        a == null || b == null -> a == null && b == null
+        a is Boolean && b is Boolean -> a == b
+        else -> a === b
+    }
+
+    // ── ordering ────────────────────────────────────────────────────────────
+
+    /**
+     * Exact comparison of two numbers (no double rounding for int vs float).
+     * NaN must be screened out by the caller.
+     */
+    fun numCompare(a: Any?, b: Any?): Int {
+        val da = a as? Double
+        val db = b as? Double
+        if (da != null && da.isInfinite()) {
+            return if (db != null && db.isInfinite() && (da > 0) == (db > 0)) 0
+            else if (da > 0) 1 else -1
+        }
+        if (db != null && db.isInfinite()) return if (db > 0) -1 else 1
+        return exactDecimal(a)!!.compareTo(exactDecimal(b)!!)
+    }
+
+    /**
+     * Python `<`-style ordering. Returns null when the operands are unorderable
+     * (the caller raises `TypeError` with the operator symbol) — except that
+     * comparisons involving NaN are handled by the caller before this point.
+     */
+    fun tryCompare(a: Any?, b: Any?): Int? = when {
+        isNumber(a) && isNumber(b) -> numCompare(a, b)
+        a is String && b is String -> {
+            val c = a.compareTo(b)
+            if (c < 0) -1 else if (c > 0) 1 else 0
+        }
+        a is BoaTuple && b is BoaTuple -> seqCompare(a.items, b.items)
+        a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqCompare(a, b)
+        else -> null
+    }
+
+    private fun seqCompare(a: List<Any?>, b: List<Any?>): Int? {
+        val n = minOf(a.size, b.size)
+        for (i in 0 until n) {
+            if (elemEq(a[i], b[i])) continue
+            val x = a[i]
+            val y = b[i]
+            if (x is Double && x.isNaN() || y is Double && y.isNaN())
+                throw TypeError("'<' not supported between instances of 'float' and 'float'")
+            return tryCompare(x, y)
+                ?: throw TypeError("'<' not supported between instances of '${typeName(x)}' and '${typeName(y)}'")
+        }
+        return a.size.compareTo(b.size)
+    }
+
+    // ── hashing ─────────────────────────────────────────────────────────────
+
+    /**
+     * Hash consistent with [eq]: `hash(1) == hash(1.0) == hash(True)`.
+     * Raises Python's `TypeError: unhashable type: '...'` for mutable containers.
+     */
+    fun hash(v: Any?): Int = when (v) {
+        null -> 0x6e6f6e65
+        is Boolean, is BigInteger, is BigDecimal -> numHash(v)
+        is Double ->
+            if (v.isNaN()) 0x6e616e
+            else if (v.isInfinite()) (if (v > 0) 0x696e66 else -0x696e66)
+            else numHash(v)
+        is String -> v.hashCode()
+        is BoaTuple -> {
+            var h = 0x345678
+            for (item in v.items) h = h * 31 + hash(item)
+            h
+        }
+        is List<*> -> throw TypeError("unhashable type: 'list'")
+        is BoaDict -> throw TypeError("unhashable type: 'dict'")
+        is BoaSet -> throw TypeError("unhashable type: 'set'")
+        else -> v.hashCode()
+    }
+
+    private fun numHash(v: Any?): Int = exactDecimal(v)!!.stripTrailingZeros().hashCode()
+
+    // ── repr / str ──────────────────────────────────────────────────────────
+
+    /** Renders a value the way Python's `repr` would. */
+    fun repr(v: Any?): String = when (v) {
+        null -> "None"
+        is Boolean -> if (v) "True" else "False"
+        is BigInteger -> v.toString()
+        is Double -> Num.repr(v)
+        is BigDecimal -> "Dec('" + v.toPlainString() + "')"
+        is String -> strRepr(v)
+        is BoaTuple ->
+            if (v.items.size == 1) "(" + repr(v.items[0]) + ",)"
+            else "(" + v.items.joinToString(", ") { repr(it) } + ")"
+        is List<*> -> "[" + v.joinToString(", ") { repr(it) } + "]"
+        is BoaDict ->
+            "{" + v.entries().joinToString(", ") { repr(it.first) + ": " + repr(it.second) } + "}"
+        is BoaSet ->
+            if (v.size == 0) "set()"
+            else "{" + v.items().joinToString(", ") { repr(it) } + "}"
+        is BoaType -> "<class '" + v.name + "'>"
+        is BoaCallable -> "<built-in function " + v.name + ">"
+        else -> v.toString()
+    }
+
+    /** Renders a value the way Python's `str` would (strings unquoted). */
+    fun str(v: Any?): String = if (v is String) v else repr(v)
+
+    /** Python's `repr` for strings: quote selection + escapes. */
+    private fun strRepr(s: String): String {
+        val quote = if (s.contains('\'') && !s.contains('"')) '"' else '\''
+        val sb = StringBuilder()
+        sb.append(quote)
+        for (c in s) {
+            when {
+                c == '\\' -> sb.append("\\\\")
+                c == quote -> sb.append('\\').append(quote)
+                c == '\n' -> sb.append("\\n")
+                c == '\r' -> sb.append("\\r")
+                c == '\t' -> sb.append("\\t")
+                c.code < 0x20 || c.code == 0x7f ->
+                    sb.append("\\x").append(String.format("%02x", c.code))
+                else -> sb.append(c)
+            }
+        }
+        sb.append(quote)
+        return sb.toString()
+    }
+}
+
+// ── container types ─────────────────────────────────────────────────────────
+
+/**
+ * A dict/set key wrapper giving Kotlin hash containers Python's key semantics:
+ * `d[1]`, `d[1.0]` and `d[True]` address the same slot.
+ */
+class PyKey(val v: Any?) {
+    private val h = Py.hash(v)
+    override fun hashCode(): Int = h
+    override fun equals(other: Any?): Boolean =
+        other is PyKey && ((v != null && v === other.v) || Py.eq(v, other.v))
+}
+
+/**
+ * Python `tuple`: an immutable sequence. Kept distinct from Kotlin's [List]
+ * (which represents Python `list`) so the two types never blur.
+ */
+class BoaTuple(val items: List<Any?>) {
+    val size: Int get() = items.size
+
+    override fun equals(other: Any?): Boolean = other is BoaTuple && Py.eq(this, other)
+    override fun hashCode(): Int = Py.hash(this)
+    override fun toString(): String = Py.repr(this)
+
+    companion object {
+        val EMPTY = BoaTuple(emptyList())
+        fun of(vararg items: Any?): BoaTuple = BoaTuple(items.toList())
+    }
+}
+
+/**
+ * Python `dict`: insertion-ordered, Python key semantics. The first-inserted
+ * key object is retained on re-assignment, exactly like CPython.
+ */
+class BoaDict {
+    private val map = LinkedHashMap<PyKey, Any?>()
+
+    val size: Int get() = map.size
+
+    /** `d[key]` — raises Python's `KeyError` (whose message is the key's repr). */
+    fun getItem(key: Any?): Any? {
+        val k = PyKey(key)
+        if (!map.containsKey(k)) throw KeyError(Py.repr(key))
+        return map[k]
+    }
+
+    fun getOrNull(key: Any?): Any? = map[PyKey(key)]
+
+    fun contains(key: Any?): Boolean = map.containsKey(PyKey(key))
+
+    fun setItem(key: Any?, value: Any?) {
+        map[PyKey(key)] = value
+    }
+
+    fun keys(): List<Any?> = map.keys.map { it.v }
+
+    fun entries(): List<Pair<Any?, Any?>> = map.entries.map { it.key.v to it.value }
+
+    /** `d1 | d2` (Python 3.9 merge) — right side wins on duplicate keys. */
+    fun merged(other: BoaDict): BoaDict {
+        val out = BoaDict()
+        for ((k, v) in entries()) out.setItem(k, v)
+        for ((k, v) in other.entries()) out.setItem(k, v)
+        return out
+    }
+
+    fun pyEquals(other: BoaDict): Boolean {
+        if (size != other.size) return false
+        for ((k, v) in entries()) {
+            if (!other.contains(k)) return false
+            if (!Py.eq(v, other.getOrNull(k))) return false
+        }
+        return true
+    }
+
+    /** Kotlin interop: a plain LinkedHashMap copy (keys unwrapped). */
+    fun toKotlinMap(): LinkedHashMap<Any?, Any?> {
+        val out = LinkedHashMap<Any?, Any?>()
+        for ((k, v) in entries()) out[k] = v
+        return out
+    }
+
+    override fun equals(other: Any?): Boolean = other is BoaDict && pyEquals(other)
+    override fun hashCode(): Int = throw TypeError("unhashable type: 'dict'")
+    override fun toString(): String = Py.repr(this)
+
+    companion object {
+        fun of(vararg pairs: Pair<Any?, Any?>): BoaDict {
+            val d = BoaDict()
+            for ((k, v) in pairs) d.setItem(k, v)
+            return d
+        }
+    }
+}
+
+/**
+ * Python `set` with Python key semantics. Iteration order is insertion order
+ * (deterministic), a Boa refinement of CPython's hash-dependent ordering.
+ */
+class BoaSet {
+    private val set = LinkedHashSet<PyKey>()
+
+    val size: Int get() = set.size
+
+    fun add(item: Any?) {
+        set.add(PyKey(item))
+    }
+
+    fun contains(item: Any?): Boolean = set.contains(PyKey(item))
+
+    fun items(): List<Any?> = set.map { it.v }
+
+    fun union(other: BoaSet): BoaSet = copyWith { s -> other.items().forEach { s.add(it) } }
+
+    fun intersection(other: BoaSet): BoaSet {
+        val out = BoaSet()
+        for (item in items()) if (other.contains(item)) out.add(item)
+        return out
+    }
+
+    fun difference(other: BoaSet): BoaSet {
+        val out = BoaSet()
+        for (item in items()) if (!other.contains(item)) out.add(item)
+        return out
+    }
+
+    fun symmetricDifference(other: BoaSet): BoaSet {
+        val out = difference(other)
+        for (item in other.items()) if (!contains(item)) out.add(item)
+        return out
+    }
+
+    fun isSubsetOf(other: BoaSet): Boolean = items().all { other.contains(it) }
+
+    fun pyEquals(other: BoaSet): Boolean = size == other.size && isSubsetOf(other)
+
+    private fun copyWith(fill: (BoaSet) -> Unit): BoaSet {
+        val out = BoaSet()
+        for (item in items()) out.add(item)
+        fill(out)
+        return out
+    }
+
+    /** Kotlin interop: a plain LinkedHashSet copy (elements unwrapped). */
+    fun toKotlinSet(): LinkedHashSet<Any?> = LinkedHashSet(items())
+
+    override fun equals(other: Any?): Boolean = other is BoaSet && pyEquals(other)
+    override fun hashCode(): Int = throw TypeError("unhashable type: 'set'")
+    override fun toString(): String = Py.repr(this)
+
+    companion object {
+        fun of(vararg items: Any?): BoaSet {
+            val s = BoaSet()
+            for (item in items) s.add(item)
+            return s
+        }
+    }
+}

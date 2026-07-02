@@ -3,14 +3,17 @@ package io.kixi.boa.expr
 import java.math.BigInteger
 
 /**
- * Tokenizer for Boa's basic numeric expression grammar.
+ * Tokenizer for Boa's statement & expression grammar.
  *
- * Recognizes Python 3 number literals — decimal integers, floats (with `.`,
- * exponents and `_` digit separators), and `0x` / `0o` / `0b` based integers —
- * plus the arithmetic operators `+ - * / // % **` and parentheses.
- *
- * Integer literals are parsed to [BigInteger] (Python ints are arbitrary
- * precision); float literals to [Double].
+ * Recognizes:
+ *  - Python 3 number literals — decimal integers, floats (with `.`, exponents
+ *    and `_` digit separators), and `0x` / `0o` / `0b` based integers.
+ *    Integer literals parse to [BigInteger] (arbitrary precision); floats to [Double].
+ *  - String literals in single or double quotes with Python escape sequences.
+ *  - Identifiers and the keywords `True False None and or not in is if else`.
+ *  - Operators `+ - * / // % ** | ^ & ~ << >> == != < <= > >= =` and the
+ *    augmented assignment forms, plus `( ) [ ] { } : , ;`.
+ *  - `#` comments (ignored to end of line).
  *
  * Note: digit-separator (`_`) placement is validated leniently — underscores are
  * simply stripped before parsing rather than requiring strict digit-to-digit
@@ -21,10 +24,19 @@ class Lexer(private val src: String) {
     private var i = 0
     private val n = src.length
 
+    companion object {
+        private val KEYWORDS = mapOf(
+            "True" to TokenType.TRUE, "False" to TokenType.FALSE, "None" to TokenType.NONE,
+            "and" to TokenType.AND, "or" to TokenType.OR, "not" to TokenType.NOT,
+            "in" to TokenType.IN, "is" to TokenType.IS,
+            "if" to TokenType.IF, "else" to TokenType.ELSE
+        )
+    }
+
     fun tokenize(): List<Token> {
         val out = ArrayList<Token>()
         while (true) {
-            skipWhitespace()
+            skipWhitespaceAndComments()
             if (i >= n) {
                 out.add(Token(TokenType.EOF, "", i))
                 return out
@@ -34,27 +46,153 @@ class Lexer(private val src: String) {
                 c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) ->
                     out.add(lexNumber())
 
+                c == '_' || c.isLetter() -> out.add(lexName())
+
+                c == '\'' || c == '"' -> out.add(lexString())
+
                 else -> out.add(lexOperator())
             }
         }
     }
 
-    private fun skipWhitespace() {
-        while (i < n && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r' || src[i] == '\n'))
-            i++
+    private fun skipWhitespaceAndComments() {
+        while (i < n) {
+            val c = src[i]
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                i++
+            } else if (c == '#') {
+                while (i < n && src[i] != '\n') i++
+            } else {
+                return
+            }
+        }
     }
+
+    // ── identifiers & keywords ──────────────────────────────────────────────
+
+    private fun lexName(): Token {
+        val start = i
+        while (i < n && (src[i] == '_' || src[i].isLetterOrDigit())) i++
+        val text = src.substring(start, i)
+        val kw = KEYWORDS[text]
+        return if (kw != null) Token(kw, text, start)
+        else Token(TokenType.NAME, text, start, text)
+    }
+
+    // ── strings ─────────────────────────────────────────────────────────────
+
+    private fun lexString(): Token {
+        val start = i
+        val quote = src[i]
+        i++
+        val sb = StringBuilder()
+        while (true) {
+            if (i >= n || src[i] == '\n')
+                throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
+            val c = src[i]
+            when {
+                c == quote -> {
+                    i++
+                    return Token(TokenType.STRING, src.substring(start, i), start, sb.toString())
+                }
+                c == '\\' -> {
+                    i++
+                    if (i >= n) throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
+                    sb.append(unescape(start))
+                }
+                else -> {
+                    sb.append(c)
+                    i++
+                }
+            }
+        }
+    }
+
+    /** Handles the character after a backslash; [i] points at it on entry. */
+    private fun unescape(strStart: Int): String {
+        val c = src[i]
+        i++
+        return when (c) {
+            'n' -> "\n"; 't' -> "\t"; 'r' -> "\r"
+            '\\' -> "\\"; '\'' -> "'"; '"' -> "\""
+            '0' -> "\u0000"; 'a' -> "\u0007"; 'b' -> "\b"; 'f' -> "\u000C"; 'v' -> "\u000B"
+            'x' -> {
+                val h = hexDigits(2, strStart)
+                h.toInt(16).toChar().toString()
+            }
+            'u' -> {
+                val h = hexDigits(4, strStart)
+                h.toInt(16).toChar().toString()
+            }
+            'U' -> {
+                val h = hexDigits(8, strStart)
+                String(Character.toChars(h.toInt(16)))
+            }
+            // Python keeps unknown escapes verbatim (with a warning); Boa keeps them silently.
+            else -> "\\" + c
+        }
+    }
+
+    private fun hexDigits(count: Int, strStart: Int): String {
+        if (i + count > n) throw SyntaxError("truncated escape sequence", strStart)
+        val h = src.substring(i, i + count)
+        if (!h.all { it.isHexDigitChar() }) throw SyntaxError("invalid escape sequence", strStart)
+        i += count
+        return h
+    }
+
+    // ── operators ───────────────────────────────────────────────────────────
 
     private fun lexOperator(): Token {
         val start = i
         val c = src[i]
         return when (c) {
-            '+' -> single(TokenType.PLUS)
-            '-' -> single(TokenType.MINUS)
-            '%' -> single(TokenType.PERCENT)
             '(' -> single(TokenType.LPAREN)
             ')' -> single(TokenType.RPAREN)
-            '*' -> if (peek(1) == '*') dbl(TokenType.DSTAR) else single(TokenType.STAR)
-            '/' -> if (peek(1) == '/') dbl(TokenType.DSLASH) else single(TokenType.SLASH)
+            '[' -> single(TokenType.LBRACKET)
+            ']' -> single(TokenType.RBRACKET)
+            '{' -> single(TokenType.LBRACE)
+            '}' -> single(TokenType.RBRACE)
+            ':' -> single(TokenType.COLON)
+            ',' -> single(TokenType.COMMA)
+            ';' -> single(TokenType.SEMI)
+            '~' -> single(TokenType.TILDE)
+
+            '+' -> if (peek(1) == '=') dbl(TokenType.PLUSEQ) else single(TokenType.PLUS)
+            '-' -> if (peek(1) == '=') dbl(TokenType.MINUSEQ) else single(TokenType.MINUS)
+            '%' -> if (peek(1) == '=') dbl(TokenType.PERCENTEQ) else single(TokenType.PERCENT)
+            '|' -> if (peek(1) == '=') dbl(TokenType.PIPEEQ) else single(TokenType.PIPE)
+            '^' -> if (peek(1) == '=') dbl(TokenType.CARETEQ) else single(TokenType.CARET)
+            '&' -> if (peek(1) == '=') dbl(TokenType.AMPEQ) else single(TokenType.AMP)
+
+            '*' -> when {
+                peek(1) == '*' && peek(2) == '=' -> triple(TokenType.DSTAREQ)
+                peek(1) == '*' -> dbl(TokenType.DSTAR)
+                peek(1) == '=' -> dbl(TokenType.STAREQ)
+                else -> single(TokenType.STAR)
+            }
+            '/' -> when {
+                peek(1) == '/' && peek(2) == '=' -> triple(TokenType.DSLASHEQ)
+                peek(1) == '/' -> dbl(TokenType.DSLASH)
+                peek(1) == '=' -> dbl(TokenType.SLASHEQ)
+                else -> single(TokenType.SLASH)
+            }
+            '<' -> when {
+                peek(1) == '<' && peek(2) == '=' -> triple(TokenType.LSHIFTEQ)
+                peek(1) == '<' -> dbl(TokenType.LSHIFT)
+                peek(1) == '=' -> dbl(TokenType.LE)
+                else -> single(TokenType.LT)
+            }
+            '>' -> when {
+                peek(1) == '>' && peek(2) == '=' -> triple(TokenType.RSHIFTEQ)
+                peek(1) == '>' -> dbl(TokenType.RSHIFT)
+                peek(1) == '=' -> dbl(TokenType.GE)
+                else -> single(TokenType.GT)
+            }
+            '=' -> if (peek(1) == '=') dbl(TokenType.EQEQ) else single(TokenType.ASSIGN)
+            '!' -> if (peek(1) == '=') dbl(TokenType.NE)
+                   else throw SyntaxError("invalid syntax", start)
+
             else -> throw SyntaxError("invalid syntax", start)
         }
     }
@@ -71,13 +209,21 @@ class Lexer(private val src: String) {
         return tok
     }
 
+    private fun triple(t: TokenType): Token {
+        val tok = Token(t, src.substring(i, i + 3), i)
+        i += 3
+        return tok
+    }
+
+    // ── numbers ─────────────────────────────────────────────────────────────
+
     private fun lexNumber(): Token {
         val start = i
 
         // Based integers: 0x / 0o / 0b
         if (src[i] == '0' && i + 1 < n) {
             when (src[i + 1]) {
-                'x', 'X' -> return basedInt(start, 16) { it.isHexDigit() }
+                'x', 'X' -> return basedInt(start, 16) { it.isHexDigitChar() }
                 'o', 'O' -> return basedInt(start, 8) { it in '0'..'7' }
                 'b', 'B' -> return basedInt(start, 2) { it == '0' || it == '1' }
             }
@@ -144,5 +290,6 @@ class Lexer(private val src: String) {
 
     private fun peek(offset: Int): Char = if (i + offset < n) src[i + offset] else '\u0000'
 
-    private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+    private fun Char.isHexDigitChar(): Boolean =
+        this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 }
