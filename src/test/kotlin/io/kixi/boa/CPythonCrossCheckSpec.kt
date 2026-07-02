@@ -36,7 +36,35 @@ class CPythonCrossCheckSpec : FunSpec({
                     val echoes = capturingStdout(sb) { interp.exec(line) }
                     for (echo in echoes) sb.append(echo).append("\n")
                 } catch (e: SyntaxError) {
-                    sb.append("SyntaxError: <syntax>\n")
+                    sb.append("${e.kind}: <syntax>\n")
+                } catch (e: BoaError) {
+                    sb.append(e.render()).append("\n")
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * REPL-format batteries ('#===' case separators): lines are fed like an
+     * interactive session — blocks terminate at a blank line — mirroring the
+     * oracle's codeop-driven loop, so blank lines are significant *within* a
+     * case. Exercises the same [Input.Buffer] the interactive REPL uses.
+     */
+    fun boaReplOutput(casesText: String): String {
+        val sb = StringBuilder()
+        val cases = casesText.split("#===").map { it.trim('\n') }.filter { it.isNotBlank() }
+        for ((i, case) in cases.withIndex()) {
+            sb.append("=== case $i ===\n")
+            val interp = Interpreter()
+            val buffer = Input.Buffer()
+            for (line in case.split("\n") + listOf("")) { // trailing blank flushes a block
+                if (buffer.isEmpty && line.isBlank()) continue
+                if (!buffer.push(line)) continue
+                try {
+                    capturingStdout(sb) { interp.exec(buffer.take()) { echo -> println(echo) } }
+                } catch (e: SyntaxError) {
+                    sb.append("${e.kind}: <syntax>\n")
                 } catch (e: BoaError) {
                     sb.append(e.render()).append("\n")
                 }
@@ -51,6 +79,14 @@ class CPythonCrossCheckSpec : FunSpec({
 
     test("randomized battery matches CPython 3.12") {
         boaOutput(load("random_cases.txt")) shouldBe load("random_expected.txt")
+    }
+
+    test("flow-control battery matches CPython 3.12") {
+        boaReplOutput(load("flow_cases.txt")) shouldBe load("flow_expected.txt")
+    }
+
+    test("randomized flow-control battery matches CPython 3.12") {
+        boaReplOutput(load("flow_random_cases.txt")) shouldBe load("flow_random_expected.txt")
     }
 
     // Quarantined until Boa implements the `complex` type: these cases produce

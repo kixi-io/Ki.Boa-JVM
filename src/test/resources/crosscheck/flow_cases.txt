@@ -1,0 +1,305 @@
+x = 7
+if x > 10:
+    'big'
+elif x > 5:
+    'medium'
+else:
+    'small'
+
+#===
+if True:
+    1
+    2
+
+if False:
+    1
+else:
+    2
+
+#===
+x = 0
+if x:
+    'truthy'
+
+if not x:
+    'falsy'
+
+#===
+if []: 'no'
+else: 'yes'
+
+#===
+total = 0
+i = 0
+while i < 10:
+    i += 1
+    if i % 2 == 0:
+        continue
+    if i > 7:
+        break
+    total += i
+
+total
+i
+
+#===
+n = 5
+while n:
+    n -= 1
+
+n
+
+#===
+count = 0
+while count < 3:
+    count += 1
+else:
+    'completed'
+
+#===
+count = 0
+while True:
+    count += 1
+    if count == 3:
+        break
+else:
+    'never'
+
+count
+
+#===
+squares = []
+for n in range(5):
+    squares += [n * n]
+
+squares
+
+#===
+for ch in 'abc':
+    ch
+
+#===
+for item in [1, 'two', 3.0]:
+    item
+
+#===
+for k in {'a': 1, 'b': 2}:
+    k
+
+#===
+for t in (10, 20):
+    t
+
+#===
+for ch in 'hello':
+    if ch == 'z':
+        break
+else:
+    'no z'
+
+for ch in 'hello':
+    if ch == 'l':
+        'found'
+        break
+else:
+    'no l'
+
+#===
+grid = []
+for r in range(2):
+    for c in range(3):
+        grid += [(r, c)]
+
+grid
+len(grid)
+
+#===
+result = []
+for i in range(6):
+    if i == 2:
+        continue
+    if i == 5:
+        break
+    result += [i]
+
+result
+
+#===
+outer = 0
+for i in range(3):
+    for j in range(3):
+        if j == 1:
+            break
+        outer += 1
+
+outer
+
+#===
+for i in range(3):
+    pass
+
+i
+
+#===
+for i in []:
+    'never'
+
+'i' == 'i'
+
+#===
+range(5)
+range(1, 10, 2)
+range(10, 0, -2)
+range(0)
+range(3, 3)
+range(-5, 5)
+
+#===
+list(range(5))
+list(range(1, 10, 2))
+list(range(10, 0, -2))
+list(range(0))
+tuple(range(3))
+set(range(3)) == {0, 1, 2}
+
+#===
+len(range(5))
+len(range(0))
+len(range(10, 0, -2))
+len(range(1, 10, 3))
+len(range(5, 5))
+
+#===
+r = range(10)
+r[0]
+r[9]
+r[-1]
+r[-10]
+r[10]
+
+#===
+r = range(1, 20, 3)
+r[2]
+r[-2]
+list(r[1:4])
+r[::-1]
+list(r[::-1])
+r[::2]
+
+#===
+5 in range(10)
+10 in range(10)
+-1 in range(10)
+5.0 in range(10)
+5.5 in range(10)
+'a' in range(10)
+True in range(10)
+4 in range(0, 10, 2)
+5 in range(0, 10, 2)
+6 not in range(0, 10, 2)
+
+#===
+range(5) == range(5)
+range(5) == range(0, 5)
+range(0) == range(2, 2, 3)
+range(3) == range(4)
+range(0, 5, 1) == range(0, 5, 2)
+range(0, 4, 4) == range(0, 2, 17)
+range(3) == [0, 1, 2]
+hash(range(5)) == hash(range(0, 5, 1))
+
+#===
+type(range(3))
+isinstance(range(3), range)
+bool(range(0))
+bool(range(1))
+repr(range(2, 8))
+sum(range(101))
+min(range(4, 9))
+max(range(4, 9))
+
+#===
+range(1, 10, 0)
+range(2.5)
+range('a')
+range(5)[1.5]
+range(3)[5]
+
+#===
+for x in 5:
+    pass
+
+#===
+if True: y = 1
+else: y = 2
+
+y
+
+#===
+n = 3
+result = 'positive' if n > 0 else 'other'
+result
+while n > 0: n -= 1
+
+n
+
+#===
+total = 0
+for i in range(3):
+    total += i; total += 10
+
+total
+
+#===
+big = 10 ** 10
+big in range(10 ** 12)
+(10 ** 11) in range(0, 10 ** 12, 7)
+len(range(0, 10 ** 6, 7))
+
+#===
+matrix = [[1, 2], [3, 4]]
+total = 0
+for row in matrix:
+    for v in row:
+        total += v
+
+total
+
+#===
+d = {}
+for i in range(3):
+    d[i] = i * i
+
+d
+d[2]
+
+#===
+s = ''
+for ch in 'abc':
+    s = ch + s
+
+s
+
+#===
+flags = []
+for v in [0, 1, '', 'x', [], [0], None]:
+    if v:
+        flags += [True]
+    else:
+        flags += [False]
+
+flags
+
+#===
+acc = 0
+i = 0
+while i < 100:
+    i += 1
+    if i % 3 != 0:
+        continue
+    acc += i
+    if acc > 100:
+        break
+
+acc
+i

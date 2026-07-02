@@ -45,6 +45,7 @@ object Py {
         is List<*> -> "list"
         is BoaDict -> "dict"
         is BoaSet -> "set"
+        is BoaRange -> "range"
         is BoaType -> "type"
         is BoaCallable -> "builtin_function_or_method"
         else -> v.javaClass.simpleName
@@ -82,6 +83,7 @@ object Py {
         is List<*> -> v.isNotEmpty()
         is BoaDict -> v.size > 0
         is BoaSet -> v.size > 0
+        is BoaRange -> v.length.signum() != 0
         else -> true
     }
 
@@ -99,6 +101,7 @@ object Py {
             a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqEq(a, b)
             a is BoaDict && b is BoaDict -> a.pyEquals(b)
             a is BoaSet && b is BoaSet -> a.pyEquals(b)
+            a is BoaRange && b is BoaRange -> a.pyEquals(b)
             else -> a === b
         }
     }
@@ -188,10 +191,28 @@ object Py {
         is List<*> -> throw TypeError("unhashable type: 'list'")
         is BoaDict -> throw TypeError("unhashable type: 'dict'")
         is BoaSet -> throw TypeError("unhashable type: 'set'")
+        is BoaRange -> v.pyHash()
         else -> v.hashCode()
     }
 
     private fun numHash(v: Any?): Int = exactDecimal(v)!!.stripTrailingZeros().hashCode()
+
+    // ── iteration ───────────────────────────────────────────────────────────
+
+    /**
+     * Python's iteration protocol for Boa's iterable types. Lazy, so
+     * `for i in range(10 ** 12)` doesn't materialize anything. Raises the
+     * CPython TypeError for non-iterables.
+     */
+    fun iterator(v: Any?): Iterator<Any?> = when (v) {
+        is String -> v.map { it.toString() }.iterator()
+        is BoaTuple -> v.items.iterator()
+        is List<*> -> v.iterator()
+        is BoaSet -> v.items().iterator()
+        is BoaDict -> v.keys().iterator()
+        is BoaRange -> v.iterator()
+        else -> throw TypeError("'${typeName(v)}' object is not iterable")
+    }
 
     // ── repr / str ──────────────────────────────────────────────────────────
 
@@ -212,6 +233,7 @@ object Py {
         is BoaSet ->
             if (v.size == 0) "set()"
             else "{" + v.items().joinToString(", ") { repr(it) } + "}"
+        is BoaRange -> v.pyRepr()
         is BoaType -> "<class '" + v.name + "'>"
         is BoaCallable -> "<built-in function " + v.name + ">"
         else -> v.toString()
@@ -399,4 +421,74 @@ class BoaSet {
             return s
         }
     }
+}
+
+/**
+ * Python's `range` type: a lazy arithmetic progression over arbitrary-precision
+ * integers. Immutable, hashable, and equal to another range iff they denote
+ * the same sequence (CPython semantics: `range(0) == range(2, 2, 3)`).
+ */
+class BoaRange(val start: BigInteger, val stop: BigInteger, val step: BigInteger) {
+
+    init {
+        require(step.signum() != 0) { "step must not be zero (checked by the constructor builtin)" }
+    }
+
+    /** Number of elements — `max(0, ceil((stop - start) / step))`. */
+    val length: BigInteger by lazy {
+        val span = if (step.signum() > 0) stop.subtract(start) else start.subtract(stop)
+        val mag = step.abs()
+        if (span.signum() <= 0) BigInteger.ZERO
+        else span.add(mag).subtract(BigInteger.ONE).divide(mag)
+    }
+
+    /** The element at [index]; caller has already normalized/bounds-checked. */
+    fun elementAt(index: BigInteger): BigInteger = start.add(index.multiply(step))
+
+    /** O(1) membership for an exact integer value. */
+    fun containsInt(v: BigInteger): Boolean {
+        val inBounds =
+            if (step.signum() > 0) v >= start && v < stop
+            else v <= start && v > stop
+        return inBounds && v.subtract(start).mod(step.abs()).signum() == 0
+    }
+
+    operator fun iterator(): Iterator<Any?> = object : Iterator<Any?> {
+        private var cur = start
+        private var remaining = length
+        override fun hasNext(): Boolean = remaining.signum() > 0
+        override fun next(): Any? {
+            val v = cur
+            cur = cur.add(step)
+            remaining = remaining.subtract(BigInteger.ONE)
+            return v
+        }
+    }
+
+    /** CPython sequence equality: equal length, and same start/step where they matter. */
+    fun pyEquals(other: BoaRange): Boolean {
+        if (length != other.length) return false
+        if (length.signum() == 0) return true
+        if (start != other.start) return false
+        if (length == BigInteger.ONE) return true
+        return step == other.step
+    }
+
+    /** Hash consistent with [pyEquals]. */
+    fun pyHash(): Int {
+        var h = 0x72616e67
+        h = h * 31 + length.hashCode()
+        if (length.signum() != 0) h = h * 31 + start.hashCode()
+        if (length > BigInteger.ONE) h = h * 31 + step.hashCode()
+        return h
+    }
+
+    /** `range(0, 5)` / `range(1, 10, 2)` — step shown only when it isn't 1. */
+    fun pyRepr(): String =
+        if (step == BigInteger.ONE) "range($start, $stop)"
+        else "range($start, $stop, $step)"
+
+    override fun equals(other: Any?): Boolean = other is BoaRange && pyEquals(other)
+    override fun hashCode(): Int = pyHash()
+    override fun toString(): String = pyRepr()
 }

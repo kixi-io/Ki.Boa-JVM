@@ -1,0 +1,183 @@
+package io.kixi.boa
+
+/**
+ * Line-level source analysis shared by the REPL, the file runner, and the
+ * test harness: when is buffered input a complete chunk, and how does a file
+ * split into top-level chunks?
+ *
+ * A "chunk" is one top-level statement (with its indented block, if any), a
+ * pragma/comment line, or a `;`-separated simple-statement line — the unit
+ * that [Interpreter.exec] consumes.
+ */
+object Input {
+
+    /** What a quick string/comment-aware scan learned about one physical line. */
+    class LineInfo(line: String) {
+        /** Net bracket depth change: `(`/`[`/`{` minus `)`/`]`/`}` outside strings. */
+        var depthDelta = 0
+            private set
+
+        /** True when the line ends with `\` (outside strings/comments). */
+        var continuation = false
+            private set
+
+        /** True when the last significant char is `:` (outside strings/comments). */
+        var endsWithColon = false
+            private set
+
+        /** True when the line holds only whitespace or a comment. */
+        val isTrivia: Boolean
+
+        /** True for blank/whitespace-only lines. */
+        val isBlank: Boolean = line.isBlank()
+
+        /** True when the line's first token is a block-introducing keyword. */
+        val startsCompound: Boolean
+
+        /** True when the line's first token is `elif` or `else` (attaches to a prior chunk). */
+        val startsContinuationClause: Boolean
+
+        /** True when the line starts at column 0 (no leading whitespace). */
+        val isTopLevel: Boolean = line.isNotEmpty() && line[0] != ' ' && line[0] != '\t'
+
+        init {
+            val trimmed = line.trimStart()
+            isTrivia = trimmed.isEmpty() || trimmed.startsWith("#")
+            startsCompound = startsWithWord(trimmed, "if") ||
+                startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for")
+            startsContinuationClause =
+                startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else")
+
+            var quote = '\u0000'
+            var lastSig = '\u0000'
+            var i = 0
+            scan@ while (i < line.length) {
+                val c = line[i]
+                if (quote != '\u0000') {
+                    if (c == '\\') { i += 2; continue }
+                    if (c == quote) quote = '\u0000'
+                } else when (c) {
+                    '\'', '"' -> { quote = c; lastSig = c }
+                    '#' -> break@scan
+                    '(', '[', '{' -> { depthDelta++; lastSig = c }
+                    ')', ']', '}' -> { depthDelta--; lastSig = c }
+                    ' ', '\t', '\r' -> {}
+                    else -> lastSig = c
+                }
+                i++
+            }
+            if (quote == '\u0000') { // a trailing '\' inside a string is string content
+                continuation = lastSig == '\\' && line.trimEnd().endsWith("\\")
+                endsWithColon = lastSig == ':'
+            }
+        }
+
+        private fun startsWithWord(s: String, word: String): Boolean =
+            s.startsWith(word) &&
+                (s.length == word.length || !(s[word.length] == '_' || s[word.length].isLetterOrDigit()))
+    }
+
+    /**
+     * Accumulates interactive input and reports when it forms a complete chunk,
+     * mirroring CPython's REPL: bracketed or backslash-continued lines keep
+     * going, and a compound statement keeps prompting (`... `) until a blank
+     * line — even in its inline form, e.g. `if x: y = 1`.
+     */
+    class Buffer {
+        private val lines = ArrayList<String>()
+        private var depth = 0
+        private var blockMode = false
+        private var continuation = false
+
+        val isEmpty: Boolean get() = lines.isEmpty()
+
+        /** Adds a line; returns true when the buffered chunk is complete. */
+        fun push(line: String): Boolean {
+            if (lines.isEmpty() && line.isBlank()) return true // nothing buffered
+            val info = LineInfo(line)
+            lines.add(line)
+            val startedInBrackets = depth > 0
+            depth = maxOf(0, depth + info.depthDelta)
+            if (lines.size == 1 && info.startsCompound) blockMode = true
+            if (!startedInBrackets && depth == 0 && info.endsWithColon) blockMode = true
+            continuation = info.continuation
+            return depth == 0 && !continuation && (!blockMode || info.isBlank)
+        }
+
+        /** Returns the buffered chunk and resets. */
+        fun take(): String {
+            val src = lines.joinToString("\n")
+            lines.clear()
+            depth = 0
+            blockMode = false
+            continuation = false
+            return src
+        }
+    }
+
+    /**
+     * Splits a full source file into top-level chunks. Comment-only lines at
+     * column 0 become their own chunks when they sit *between* top-level
+     * statements (so `# boa:` pragmas apply there), but stay inside a block
+     * when the block continues after them — comments never terminate a suite.
+     */
+    fun fileChunks(lines: List<String>): List<String> {
+        val chunks = ArrayList<String>()
+        val cur = ArrayList<String>()
+        val pendingTrivia = ArrayList<String>()
+        var depth = 0
+        var continuation = false
+
+        fun flushCur() {
+            if (cur.isNotEmpty()) {
+                chunks.add(cur.joinToString("\n"))
+                cur.clear()
+            }
+        }
+
+        fun flushTriviaAsChunks() {
+            for (t in pendingTrivia) if (!t.isBlank()) chunks.add(t)
+            pendingTrivia.clear()
+        }
+
+        for (line in lines) {
+            val info = LineInfo(line)
+            val joined = depth > 0 || continuation
+            when {
+                joined -> cur.add(line)
+
+                info.isTrivia ->
+                    if (cur.isEmpty()) flushSingleTrivia(chunks, line)
+                    else pendingTrivia.add(line)
+
+                cur.isEmpty() -> {
+                    flushTriviaAsChunks()
+                    cur.add(line)
+                }
+
+                !info.isTopLevel || info.startsContinuationClause -> {
+                    // Still inside the current chunk's block.
+                    cur.addAll(pendingTrivia)
+                    pendingTrivia.clear()
+                    cur.add(line)
+                }
+
+                else -> {
+                    // A new top-level statement begins.
+                    flushCur()
+                    flushTriviaAsChunks()
+                    cur.add(line)
+                }
+            }
+            depth = maxOf(0, depth + if (joined || !info.isTrivia) info.depthDelta else 0)
+            continuation = info.continuation && !info.isTrivia
+        }
+        flushCur()
+        flushTriviaAsChunks()
+        return chunks
+    }
+
+    private fun flushSingleTrivia(chunks: ArrayList<String>, line: String) {
+        if (!line.isBlank()) chunks.add(line)
+    }
+}

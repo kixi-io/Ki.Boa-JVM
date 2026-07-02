@@ -52,16 +52,15 @@ object Run {
     private fun runLines(lines: Sequence<String>) {
         val interp = Interpreter()
         var hadError = false
-        for (raw in lines) {
-            if (raw.isBlank()) continue
-            if (!execAndPrint(interp, raw)) hadError = true
+        for (chunk in Input.fileChunks(lines.toList())) {
+            if (!execAndPrint(interp, chunk)) hadError = true
         }
         if (hadError) exitProcess(1)
     }
 
     /** Returns true on success, false if an error was reported. */
     private fun execAndPrint(interp: Interpreter, src: String): Boolean = try {
-        for (echo in interp.exec(src)) println(echo)
+        interp.exec(src, ::println)
         true
     } catch (e: BoaError) {
         System.err.println(e.render())
@@ -88,10 +87,12 @@ object Run {
               boa -v            Print version
               boa -h            Show this help
 
-            Supported: variables with optional (enforced) type annotations; the core
-            Python types None/bool/int/float/str/list/tuple/dict/set and Ki's Dec;
-            arithmetic, bitwise, comparison, boolean, membership and identity
-            operators; indexing and slicing; builtins like len, type, print.
+            Supported: if/elif/else, while and for loops (with else clauses),
+            break/continue/pass, range(); the Boa 'when' statement/expression;
+            variables with optional (enforced) type
+            annotations; the core Python types None/bool/int/float/str/list/tuple/
+            dict/set and Ki's Dec; the full operator set; indexing and slicing;
+            builtins like len, type, print.
             Constrain a file to the plain Python subset with '# boa: python'.
             Launch the REPL with 'boar'.
             """.trimIndent()

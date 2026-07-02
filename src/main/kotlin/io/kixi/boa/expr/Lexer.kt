@@ -24,24 +24,121 @@ class Lexer(private val src: String) {
     private var i = 0
     private val n = src.length
 
+    // Layout state for multi-line source
+    private val indents = ArrayList<Int>().apply { add(0) }
+    private var bracketDepth = 0
+    private var atLineStart = true
+    private var lineHadContent = false
+
+    /**
+     * At the start of a physical line (outside brackets): measures indentation,
+     * skips blank and comment-only lines entirely, and emits INDENT/DEDENT
+     * tokens against the indent stack. Tabs advance to the next multiple of 8,
+     * like CPython.
+     */
+    private fun handleIndentation(out: ArrayList<Token>) {
+        while (true) {
+            val lineStart = i
+            var width = 0
+            while (i < n && (src[i] == ' ' || src[i] == '\t')) {
+                width = if (src[i] == '\t') (width / 8 + 1) * 8 else width + 1
+                i++
+            }
+            // Blank or comment-only lines have no layout significance.
+            if (i >= n) return
+            if (src[i] == '\r') { i++; if (i < n && src[i] == '\n') i++; continue }
+            if (src[i] == '\n') { i++; continue }
+            if (src[i] == '#') {
+                while (i < n && src[i] != '\n') i++
+                continue
+            }
+
+            val current = indents.last()
+            when {
+                width > current -> {
+                    indents.add(width)
+                    out.add(Token(TokenType.INDENT, src.substring(lineStart, i), lineStart))
+                }
+                width < current -> {
+                    while (indents.last() > width) {
+                        indents.removeAt(indents.size - 1)
+                        out.add(Token(TokenType.DEDENT, "", lineStart))
+                    }
+                    if (indents.last() != width) {
+                        throw IndentationError(
+                            "unindent does not match any outer indentation level", lineStart
+                        )
+                    }
+                }
+            }
+            return
+        }
+    }
+
+    /** Skips spaces, tabs, carriage returns and comments — but not newlines. */
+    private fun skipInlineTrivia() {
+        while (i < n) {
+            val c = src[i]
+            if (c == ' ' || c == '\t' || c == '\r') {
+                i++
+            } else if (c == '#') {
+                while (i < n && src[i] != '\n') i++
+            } else {
+                return
+            }
+        }
+    }
+
+    /** Peeks [offset] chars ahead, treating a CR before LF as transparent. */
+    private fun peekPastCr(offset: Int): Char {
+        var j = i + offset
+        if (j < n && src[j] == '\r') j++
+        return if (j < n) src[j] else '\u0000'
+    }
+
     companion object {
         private val KEYWORDS = mapOf(
             "True" to TokenType.TRUE, "False" to TokenType.FALSE, "None" to TokenType.NONE,
             "and" to TokenType.AND, "or" to TokenType.OR, "not" to TokenType.NOT,
             "in" to TokenType.IN, "is" to TokenType.IS,
-            "if" to TokenType.IF, "else" to TokenType.ELSE
+            "if" to TokenType.IF, "else" to TokenType.ELSE, "elif" to TokenType.ELIF,
+            "while" to TokenType.WHILE, "for" to TokenType.FOR,
+            "break" to TokenType.BREAK, "continue" to TokenType.CONTINUE,
+            "pass" to TokenType.PASS
         )
     }
 
     fun tokenize(): List<Token> {
         val out = ArrayList<Token>()
         while (true) {
-            skipWhitespaceAndComments()
-            if (i >= n) {
-                out.add(Token(TokenType.EOF, "", i))
-                return out
+            if (atLineStart && bracketDepth == 0) {
+                handleIndentation(out)
+                atLineStart = false
             }
+            skipInlineTrivia()
+            if (i >= n) break
             val c = src[i]
+
+            // Line structure
+            if (c == '\n') {
+                i++
+                if (bracketDepth == 0) {
+                    if (lineHadContent) {
+                        out.add(Token(TokenType.NEWLINE, "\n", i - 1))
+                        lineHadContent = false
+                    }
+                    atLineStart = true
+                }
+                continue
+            }
+            if (c == '\\' && peekPastCr(1) == '\n') { // explicit line continuation
+                i++                                   // the backslash
+                if (src[i] == '\r') i++               // optional CR
+                i++                                   // the newline — same logical line
+                continue
+            }
+
+            lineHadContent = true
             when {
                 c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) ->
                     out.add(lexNumber())
@@ -50,22 +147,27 @@ class Lexer(private val src: String) {
 
                 c == '\'' || c == '"' -> out.add(lexString())
 
-                else -> out.add(lexOperator())
+                else -> {
+                    val tok = lexOperator()
+                    when (tok.type) {
+                        TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> bracketDepth++
+                        TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE ->
+                            if (bracketDepth > 0) bracketDepth--
+                        else -> {}
+                    }
+                    out.add(tok)
+                }
             }
         }
-    }
 
-    private fun skipWhitespaceAndComments() {
-        while (i < n) {
-            val c = src[i]
-            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-                i++
-            } else if (c == '#') {
-                while (i < n && src[i] != '\n') i++
-            } else {
-                return
-            }
+        // End of source: close the last logical line and any open blocks.
+        if (lineHadContent) out.add(Token(TokenType.NEWLINE, "", i))
+        while (indents.size > 1) {
+            indents.removeAt(indents.size - 1)
+            out.add(Token(TokenType.DEDENT, "", i))
         }
+        out.add(Token(TokenType.EOF, "", i))
+        return out
     }
 
     // ── identifiers & keywords ──────────────────────────────────────────────

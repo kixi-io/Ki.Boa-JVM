@@ -260,6 +260,7 @@ object Ops {
         is List<*> -> container.any { (item != null && item === it) || Py.eq(item, it) }
         is BoaSet -> container.contains(item)
         is BoaDict -> container.contains(item)
+        is BoaRange -> rangeContains(container, item)
         else -> throw TypeError("argument of type '${Py.typeName(container)}' is not iterable")
     }
 
@@ -289,6 +290,14 @@ object Ops {
         is BoaDict -> {
             if (index is BoaSlice) throw TypeError("unhashable type: 'slice'")
             target.getItem(index)
+        }
+        is BoaRange -> {
+            if (index is BoaSlice) return rangeSlice(target, index)
+            val i = intIndex(index, "range")
+            val j = if (i.signum() < 0) i.add(target.length) else i
+            if (j.signum() < 0 || j >= target.length)
+                throw IndexError("range object index out of range")
+            target.elementAt(j)
         }
         else -> throw TypeError("'${Py.typeName(target)}' object is not subscriptable")
         }
@@ -369,6 +378,57 @@ object Ops {
             while (i > stop) { out.add(i); i += step }
         }
         return out
+    }
+
+    // ── range support ───────────────────────────────────────────────────────
+
+    /**
+     * `x in range(...)` — CPython scans with `==` (O(1) fast path for ints),
+     * so any numerically integral value can match and non-numbers are simply
+     * absent rather than an error.
+     */
+    private fun rangeContains(r: BoaRange, item: Any?): Boolean {
+        val exact: java.math.BigInteger? = when (item) {
+            is Boolean -> Py.asBigInt(item)
+            is java.math.BigInteger -> item
+            is Double ->
+                if (item.isFinite() && Math.floor(item) == item)
+                    java.math.BigDecimal(item).toBigIntegerExact()
+                else null
+            is java.math.BigDecimal ->
+                try { item.toBigIntegerExact() } catch (e: ArithmeticException) { null }
+            else -> null
+        }
+        return exact != null && r.containsInt(exact)
+    }
+
+    /** Slicing a range yields a range (CPython), computed in full precision. */
+    private fun rangeSlice(r: BoaRange, s: BoaSlice): BoaRange {
+        val len = r.length
+        val sstep = s.step ?: java.math.BigInteger.ONE
+        if (sstep.signum() == 0) throw ValueError("slice step cannot be zero")
+        val one = java.math.BigInteger.ONE
+        val zero = java.math.BigInteger.ZERO
+        val negOne = one.negate()
+
+        fun clamp(v: java.math.BigInteger?, def: java.math.BigInteger, negDef: java.math.BigInteger): java.math.BigInteger {
+            if (v == null) return if (sstep.signum() > 0) def else negDef
+            var x: java.math.BigInteger = v
+            if (x.signum() < 0) x = x.add(len)
+            return when {
+                x.signum() < 0 -> if (sstep.signum() > 0) zero else negOne
+                x >= len -> if (sstep.signum() > 0) len else len.subtract(one)
+                else -> x
+            }
+        }
+
+        val istart = clamp(s.lower, zero, len.subtract(one))
+        val istop = clamp(s.upper, len, negOne)
+        return BoaRange(
+            r.start.add(istart.multiply(r.step)),
+            r.start.add(istop.multiply(r.step)),
+            r.step.multiply(sstep)
+        )
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────

@@ -22,7 +22,17 @@ open class BoaError(
 }
 
 /** Raised for malformed input during lexing or parsing. */
-class SyntaxError(detail: String, pos: Int = -1) : BoaError("SyntaxError", detail, pos)
+open class SyntaxError : BoaError {
+    constructor(detail: String, pos: Int = -1) : super("SyntaxError", detail, pos)
+    protected constructor(kind: String, detail: String, pos: Int) : super(kind, detail, pos)
+}
+
+/**
+ * Raised for inconsistent or missing indentation. A [SyntaxError] subclass that
+ * renders as `IndentationError: ...`, matching CPython's hierarchy.
+ */
+class IndentationError(detail: String, pos: Int = -1) :
+    SyntaxError("IndentationError", detail, pos)
 
 /** Raised on division or modulo by zero, matching Python's messages. */
 class ZeroDivisionError(detail: String) : BoaError("ZeroDivisionError", detail)

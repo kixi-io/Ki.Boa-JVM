@@ -1,0 +1,1009 @@
+out = []
+for i in range(2):
+    for j in range(1):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+acc = -4
+for i in [-4, 9, 7, -2]:
+    if i % 2 == 1:
+        continue
+    acc = acc * 2 + i
+    if acc > 7:
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 4
+i = 5
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+len(range(2, 10, 5))
+tuple(range(1, 14, -2))
+range(-5, 16) == range(7, 13)
+#===
+acc = -1
+for i in [-7, -9, 4, -5]:
+    if i % 4 == 0:
+        continue
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+x = -8
+if x > 5:
+    'high'
+elif x > 2:
+    'gt2'
+else:
+    'low'
+#===
+acc = 0
+for i in []:
+    if i % 4 == 0:
+        continue
+    acc += i
+    if acc > 17:
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 2
+i = 4
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+x = -2
+if x > 5:
+    'high'
+elif x > 0:
+    'gt0'
+elif x > -9:
+    'gt-9'
+else:
+    'low'
+#===
+acc = -4
+for i in range(-3, -5, -1):
+    acc = acc * 2 + i
+
+acc
+#===
+list(range(5, 15)[::2])
+list(range(-1, 15, -1))
+list(range(4, 7)[::3])
+tuple(range(2, 12))
+len(range(4, -3, 3))
+#===
+out = []
+for i in range(1):
+    for j in range(2):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+out = []
+for i in range(1):
+    for j in range(1):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+x = 7
+if x > 5:
+    'high'
+elif x > -4:
+    'gt-4'
+elif x > -7:
+    'gt-7'
+else:
+    'low'
+#===
+acc = 0
+i = 3
+while i > 0:
+    i -= 1
+    if i == 3:
+        continue
+    acc += i
+    if acc > 28:
+        break
+
+acc
+#===
+list(range(-3, 9)[::-2])
+list(range(6, 5, 5)[::-2])
+-7 in range(6, 0, 2)
+len(range(-8, 11))
+#===
+out = []
+for i in range(4):
+    for j in range(4):
+        out += [i * j]
+
+out
+len(out)
+#===
+acc = 5
+acc = ''
+for i in 'aa':
+    acc = acc + i
+
+acc
+#===
+acc = 3
+acc = ''
+for i in '':
+    if i == 'a':
+        continue
+    acc = acc + i
+
+acc
+#===
+out = []
+for i in range(1):
+    for j in range(1):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+acc = 4
+acc = ''
+for i in 'eccabe':
+    acc = acc + i
+    if i == 'a':
+        break
+
+acc
+#===
+acc = -1
+for i in [6, -6]:
+    if i % 4 == 1:
+        continue
+    acc += i
+    if acc > 27:
+        break
+
+acc
+#===
+acc = -1
+for i in range(1, 9, 3):
+    if i % 3 == 0:
+        continue
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 4
+i = 2
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+out = []
+for i in range(3):
+    for j in range(4):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+out = []
+for i in range(4):
+    for j in range(4):
+        out += [i * j]
+
+out
+len(out)
+#===
+x = -4
+if x > 5:
+    'high'
+elif x > 1:
+    'gt1'
+else:
+    'low'
+#===
+out = []
+for i in range(3):
+    for j in range(4):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+out = []
+for i in range(2):
+    for j in range(4):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+out = []
+for i in range(1):
+    for j in range(4):
+        out += [i * j]
+
+out
+len(out)
+#===
+len(range(5, -5, 2))
+range(1, 13, -2) == range(6, 10)
+range(-5, -5, 3) == range(3, 3)
+#===
+range(5, -5) == range(-6, 1)
+range(-4, -1, 2) == range(3, 12)
+range(2, 10, 3)
+#===
+acc = -4
+i = 0
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+x = -3
+if x > 5:
+    'high'
+elif x > 2:
+    'gt2'
+elif x > 0:
+    'gt0'
+else:
+    'low'
+#===
+list(range(1, 4, -2))
+-7 in range(2, -7, 5)
+list(range(-1, -3, 5)[::-1])
+-1 in range(7, 13, 2)
+tuple(range(-3, -4))
+list(range(8, -1, 2)[::3])
+#===
+acc = 5
+for i in [2, -1, -7]:
+    acc += i
+
+acc
+#===
+x = 8
+if x > 5:
+    'high'
+elif x > 3:
+    'gt3'
+elif x > -7:
+    'gt-7'
+else:
+    'low'
+#===
+tuple(range(-2, 1, 5))
+range(6, -2) == range(-6, 12)
+len(range(-6, -5, -2))
+sum(range(0, 15, 2))
+len(range(6, -5, 2))
+#===
+list(range(-1, 5, -1))
+range(7, 0, -1)
+tuple(range(6, -3, 2))
+#===
+out = []
+for i in range(2):
+    for j in range(3):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+out = []
+for i in range(4):
+    for j in range(4):
+        out += [i * j]
+
+out
+len(out)
+#===
+sum(range(-8, 2, -2))
+3 in range(-8, 5, -2)
+-6 in range(-2, 7)
+range(-3, 12) == range(5, 1)
+list(range(8, 15, 3))
+#===
+list(range(-1, -1, -1))
+list(range(-7, 8))
+tuple(range(-5, 1, 3))
+list(range(8, 11, 3))
+#===
+out = []
+for i in range(1):
+    for j in range(2):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+len(range(3, -8, 5))
+tuple(range(-4, 0, 5))
+sum(range(-5, 13))
+sum(range(6, 10, 2))
+range(7, -4, -1)
+range(-8, 7, 3) == range(0, 3)
+#===
+x = 7
+if x > 5:
+    'high'
+elif x > 1:
+    'gt1'
+elif x > -2:
+    'gt-2'
+elif x > -3:
+    'gt-3'
+#===
+range(0, 15, 3)
+list(range(1, -8, 2))
+len(range(-5, -5))
+range(0, -2) == range(4, 3)
+list(range(-8, 14, -2))
+#===
+acc = 1
+for i in range(0, 12, 3):
+    if i % 2 == 0:
+        continue
+    acc = acc * 2 + i
+    if acc > 33:
+        break
+
+acc
+#===
+acc = 2
+acc = ''
+for i in 'c':
+    acc = acc + i
+
+acc
+#===
+range(-6, 5) == range(6, -4)
+range(0, -8, -1) == range(-4, 1)
+tuple(range(7, 3, -1))
+11 in range(5, 4, 5)
+sum(range(8, 13, 2))
+#===
+x = -6
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+acc = -4
+acc = ''
+for i in 'e':
+    acc = acc + i
+    if i == 'a':
+        break
+
+acc
+#===
+x = 3
+if x > 5:
+    'high'
+elif x > 1:
+    'gt1'
+elif x > -6:
+    'gt-6'
+else:
+    'low'
+#===
+x = 7
+if x > 5:
+    'high'
+elif x > 0:
+    'gt0'
+elif x > -7:
+    'gt-7'
+elif x > -9:
+    'gt-9'
+else:
+    'low'
+#===
+sum(range(-3, 8, 3))
+len(range(8, 14, 3))
+len(range(8, 0, -2))
+9 in range(-2, 0, -1)
+#===
+range(3, 14, -1) == range(7, 9)
+0 in range(3, 6, 3)
+list(range(3, 2, -1)[::-1])
+#===
+len(range(1, 11, 2))
+8 in range(8, -1, -1)
+range(-2, 0, -1) == range(-5, 12)
+tuple(range(5, 2))
+list(range(8, -8, 2)[::3])
+#===
+acc = -5
+i = 7
+while i > 0:
+    i -= 1
+    if i == 1:
+        continue
+    acc = acc * 2 + i
+    if acc > 32:
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 0
+acc = ''
+for i in '':
+    if i == 'c':
+        continue
+    acc = acc + i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = -3
+acc = ''
+for i in 'bd':
+    acc = acc + i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 4
+acc = ''
+for i in '':
+    if i == 'e':
+        continue
+    acc = acc + i
+    if i == 'c':
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+x = 4
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+tuple(range(0, 2, -1))
+len(range(-8, -5, -2))
+-7 in range(5, 13, -1)
+#===
+acc = -1
+i = 2
+while i > 0:
+    i -= 1
+    if i == 3:
+        continue
+    acc = acc * 2 + i
+    if acc > 38:
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+x = 8
+if x > 5:
+    'high'
+elif x > -5:
+    'gt-5'
+else:
+    'low'
+#===
+tuple(range(3, -8))
+sum(range(-7, -2, -2))
+range(-4, 15, -1) == range(5, 1)
+len(range(0, -4, 3))
+range(3, -4, 2)
+#===
+acc = -1
+for i in [-1, -3, -9]:
+    if i % 4 == 1:
+        continue
+    acc = acc * 2 + i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 0
+i = 8
+while i > 0:
+    i -= 1
+    if i == 3:
+        continue
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+list(range(-1, -1))
+list(range(-6, -3)[::-2])
+tuple(range(-5, 13, 3))
+list(range(-6, -1, 3))
+list(range(-7, -4, 5))
+sum(range(4, 3, 5))
+#===
+acc = 2
+acc = ''
+for i in '':
+    acc = acc + i
+
+acc
+#===
+out = []
+for i in range(2):
+    for j in range(2):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+acc = -2
+for i in range(-1, -2):
+    if i % 3 == 0:
+        continue
+    acc += i
+
+acc
+#===
+range(-3, 8) == range(-3, 13)
+tuple(range(8, -3, 3))
+sum(range(0, 6, 2))
+list(range(5, 3, 5)[::2])
+range(-4, 0, -1)
+#===
+range(-3, -2)
+16 in range(-5, -8, -2)
+list(range(3, -6, -2)[::2])
+range(3, 1, 2) == range(8, 15)
+range(7, 10, 2) == range(7, 3)
+#===
+acc = -2
+for i in range(-4, -5, -2):
+    if i % 2 == 1:
+        continue
+    acc += i
+    if acc > 18:
+        break
+
+acc
+#===
+list(range(-5, 14, 2)[::2])
+range(6, -3, 3) == range(0, 11)
+range(3, 2, 3)
+len(range(1, -3, 5))
+#===
+len(range(2, 0))
+list(range(-8, 2))
+len(range(2, -5))
+list(range(-8, 13, 3))
+4 in range(-6, -7, -1)
+sum(range(-5, 2, -2))
+#===
+out = []
+for i in range(4):
+    for j in range(3):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+acc = -4
+for i in [9, -7]:
+    if i % 2 == 0:
+        continue
+    acc += i
+    if acc > 14:
+        break
+else:
+    acc = acc, 'done'
+
+acc
+#===
+out = []
+for i in range(4):
+    for j in range(2):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+acc = -2
+i = 3
+while i > 0:
+    i -= 1
+    if i == 1:
+        continue
+    acc = acc * 2 + i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+-4 in range(4, -1, 3)
+tuple(range(0, 12, -2))
+len(range(-4, 6, 3))
+sum(range(-3, 0, 2))
+#===
+out = []
+for i in range(2):
+    for j in range(4):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+acc = 5
+i = 2
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+acc = -1
+for i in [0, -3]:
+    if i % 4 == 0:
+        continue
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+range(1, 3)
+tuple(range(3, 0, -2))
+list(range(-2, 15, 3))
+#===
+acc = 2
+acc = ''
+for i in 'ebbdd':
+    if i == 'b':
+        continue
+    acc = acc + i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = -3
+i = 4
+while i > 0:
+    i -= 1
+    acc += i
+
+acc
+#===
+acc = -1
+acc = ''
+for i in 'bd':
+    acc = acc + i
+    if i == 'c':
+        break
+
+acc
+#===
+x = -10
+if x > 5:
+    'high'
+elif x > 0:
+    'gt0'
+elif x > -7:
+    'gt-7'
+elif x > -9:
+    'gt-9'
+#===
+acc = -3
+for i in [-6, -3, 8, 9, 6, 9]:
+    acc += i
+
+acc
+#===
+out = []
+for i in range(2):
+    for j in range(3):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+x = 10
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+x = -9
+if x > 5:
+    'high'
+elif x > 4:
+    'gt4'
+elif x > -5:
+    'gt-5'
+elif x > -8:
+    'gt-8'
+else:
+    'low'
+#===
+out = []
+for i in range(3):
+    for j in range(3):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+acc = 3
+for i in [4, -6]:
+    if i % 3 == 1:
+        continue
+    acc += i
+    if acc > 10:
+        break
+
+acc
+#===
+acc = -3
+for i in [-6, 9, 2, 5, 9]:
+    if i % 2 == 0:
+        continue
+    acc += i
+
+acc
+#===
+x = -6
+if x > 5:
+    'high'
+elif x > 4:
+    'gt4'
+elif x > 0:
+    'gt0'
+elif x > -9:
+    'gt-9'
+#===
+x = 4
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+acc = 3
+acc = ''
+for i in 'bbadb':
+    if i == 'b':
+        continue
+    acc = acc + i
+    if i == 'e':
+        break
+
+acc
+#===
+out = []
+for i in range(1):
+    for j in range(3):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+x = -7
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+list(range(-3, 14, 2)[::2])
+tuple(range(6, 12, 3))
+tuple(range(3, 1, -2))
+15 in range(-8, 4, -1)
+#===
+out = []
+for i in range(4):
+    for j in range(4):
+        if i + j == 3:
+            break
+        out += [i * 10 + j]
+
+out
+len(out)
+#===
+acc = 5
+for i in [0, -4, 9, 6]:
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+acc = 5
+i = 4
+while i > 0:
+    i -= 1
+    if i == 4:
+        continue
+    acc += i
+    if acc > 23:
+        break
+
+acc
+#===
+acc = -3
+i = 7
+while i > 0:
+    i -= 1
+    acc += i
+else:
+    acc = acc, 'done'
+
+acc
+#===
+list(range(7, -4))
+list(range(-3, 0, -1))
+sum(range(-6, 15, 5))
+list(range(-3, 7, -1))
+tuple(range(-6, 6, -2))
+10 in range(0, -5, -1)
+#===
+x = 8
+if x > 5:
+    'high'
+elif x > -1:
+    'gt-1'
+elif x > -7:
+    'gt-7'
+elif x > -9:
+    'gt-9'
+else:
+    'low'
+#===
+out = []
+for i in range(3):
+    for j in range(3):
+        if j == i:
+            continue
+        out += [(i, j)]
+
+out
+len(out)
+#===
+x = -4
+if x > 5:
+    'high'
+elif x > 0:
+    'gt0'
+else:
+    'low'
+#===
+x = -8
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+x = 0
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+out = []
+for i in range(4):
+    for j in range(2):
+        out += [i * j]
+
+out
+len(out)
+#===
+x = 8
+if x > 5:
+    'high'
+else:
+    'low'
+#===
+acc = 3
+for i in []:
+    if i % 2 == 0:
+        continue
+    acc = acc * 2 + i
+
+acc
+#===
+x = 9
+if x > 5:
+    'high'
+elif x > 4:
+    'gt4'
+else:
+    'low'
+#===
+x = 1
+if x > 5:
+    'high'
+elif x > 1:
+    'gt1'
+elif x > -1:
+    'gt-1'
+elif x > -7:
+    'gt-7'
+#===
+x = -7
+if x > 5:
+    'high'
+elif x > 1:
+    'gt1'
+#===
+acc = 0
+acc = ''
+for i in 'aae':
+    if i == 'c':
+        continue
+    acc = acc + i
+else:
+    acc = acc, 'done'
+
+acc

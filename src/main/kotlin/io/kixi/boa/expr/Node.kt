@@ -85,3 +85,74 @@ data class AnnAssign(val target: Name, val annotation: Node, val value: Node?) :
 
 /** Augmented assignment, e.g. `x += 1` or `d['k'] //= 2`. [op] is the base operator. */
 data class AugAssign(val target: Node, val op: TokenType, val value: Node, val pos: Int) : Stmt
+
+// ── Flow control ────────────────────────────────────────────────────────────
+
+/**
+ * `if`/`elif`/`else`. An `elif` chain parses as a nested [If] as the sole
+ * statement of [orElse], exactly like CPython's AST.
+ */
+data class If(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt
+
+/** `while` loop. [orElse] runs when the loop exits without `break`. */
+data class While(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt
+
+/**
+ * `for target in iterable:` loop. [orElse] runs when the loop exhausts the
+ * iterable without `break`. Targets are currently limited to a single [Name]
+ * (tuple-unpacking targets are a flagged deferral).
+ */
+data class For(
+    val target: Name,
+    val iterable: Node,
+    val body: List<Stmt>,
+    val orElse: List<Stmt>
+) : Stmt
+
+/** `break` — validated by the parser to appear only inside a loop body. */
+data class BreakStmt(val pos: Int) : Stmt
+
+/** `continue` — validated by the parser to appear only inside a loop body. */
+data class ContinueStmt(val pos: Int) : Stmt
+
+/** `pass` — does nothing. */
+data class PassStmt(val pos: Int) : Stmt
+
+// ── when (Boa extension: Kotlin's when, Pythonized) ─────────────────────────
+
+/** How a `when` branch matcher relates the branch value to the subject. */
+enum class MatcherKind {
+    EQ,      // plain expression: subject == value (or truthy test if subjectless)
+    IN,      // `in expr`:     subject in expr
+    NOT_IN,  // `not in expr`: subject not in expr
+    IS,      // `is expr`:     isinstance if expr is a type, else identity
+    IS_NOT   // `is not expr`: negation of IS
+}
+
+/** One matcher within a `when` branch, e.g. `301`, `in range(10)`, `is str`. */
+data class WhenMatcher(val kind: MatcherKind, val expr: Node)
+
+/** One `when` branch: comma-separated matchers and a suite. */
+data class WhenBranch(val matchers: List<WhenMatcher>, val body: List<Stmt>)
+
+/**
+ * The `when` statement. [subject] is null for the subjectless form, where
+ * matchers are plain boolean conditions. [orElse] is null when no `else`
+ * branch is present (a statement `when` may match nothing and do nothing).
+ */
+data class WhenStmt(
+    val subject: Node?,
+    val branches: List<WhenBranch>,
+    val orElse: List<Stmt>?
+) : Stmt
+
+/**
+ * The `when` expression — `y = when x:` followed by an indented branch block.
+ * The parser guarantees an `else` branch is present and that every branch
+ * body ends with an expression statement, whose value becomes the result.
+ */
+data class WhenExpr(
+    val subject: Node?,
+    val branches: List<WhenBranch>,
+    val orElse: List<Stmt>
+) : Node

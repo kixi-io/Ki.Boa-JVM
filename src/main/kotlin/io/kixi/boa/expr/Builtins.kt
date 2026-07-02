@@ -62,6 +62,8 @@ object Builtins {
         else throw TypeError("type() takes 1 argument in Boa")
     })
 
+    val RANGE = BoaType("range", { it is BoaRange }, ::ctorRange)
+
     /** Ki addition: arbitrary-precision decimal, backed by [BigDecimal]. */
     val DEC = BoaType("Dec", { it is BigDecimal }, ::ctorDec)
 
@@ -76,6 +78,7 @@ object Builtins {
         is List<*> -> LIST
         is BoaDict -> DICT
         is BoaSet -> SET
+        is BoaRange -> RANGE
         is BoaType -> TYPE
         else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }
@@ -172,14 +175,25 @@ object Builtins {
         }
     }
 
-    /** Python iteration for constructors: str → chars, containers → elements. */
-    private fun iterate(v: Any?): List<Any?> = when (v) {
-        is String -> v.map { it.toString() }
-        is BoaTuple -> v.items
-        is List<*> -> v
-        is BoaSet -> v.items()
-        is BoaDict -> v.keys()
-        else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")
+    private fun asIndex(v: Any?): BigInteger =
+        Py.asBigInt(v)
+            ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
+
+    private fun ctorRange(args: List<Any?>): BoaRange {
+        if (args.isEmpty()) throw TypeError("range expected at least 1 argument, got 0")
+        if (args.size > 3) throw TypeError("range expected at most 3 arguments, got ${args.size}")
+        val start = if (args.size == 1) BigInteger.ZERO else asIndex(args[0])
+        val stop = if (args.size == 1) asIndex(args[0]) else asIndex(args[1])
+        val step = if (args.size == 3) asIndex(args[2]) else BigInteger.ONE
+        if (step.signum() == 0) throw ValueError("range() arg 3 must not be zero")
+        return BoaRange(start, stop, step)
+    }
+
+    /** Python iteration for constructors: materializes [Py.iterator]. */
+    private fun iterate(v: Any?): List<Any?> {
+        val out = ArrayList<Any?>()
+        for (item in Py.iterator(v)) out.add(item)
+        return out
     }
 
     private fun ctorList(args: List<Any?>): MutableList<Any?> =
@@ -210,6 +224,7 @@ object Builtins {
             is List<*> -> BigInteger.valueOf(v.size.toLong())
             is BoaDict -> BigInteger.valueOf(v.size.toLong())
             is BoaSet -> BigInteger.valueOf(v.size.toLong())
+            is BoaRange -> v.length
             else -> throw TypeError("object of type '${Py.typeName(v)}' has no len()")
         }
     }
@@ -302,7 +317,7 @@ object Builtins {
     val python: Map<String, Any> = linkedMapOf(
         "int" to INT, "float" to FLOAT, "bool" to BOOL, "str" to STR,
         "list" to LIST, "tuple" to TUPLE, "dict" to DICT, "set" to SET,
-        "type" to TYPE,
+        "range" to RANGE, "type" to TYPE,
         "len" to LEN, "repr" to REPR, "abs" to ABS, "round" to ROUND,
         "min" to minMax("min", -1), "max" to minMax("max", 1), "sum" to SUM,
         "print" to PRINT, "isinstance" to ISINSTANCE, "hash" to HASH

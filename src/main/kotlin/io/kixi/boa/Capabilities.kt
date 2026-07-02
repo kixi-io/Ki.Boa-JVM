@@ -15,7 +15,16 @@ enum class BoaFeature(val id: String) {
      * constraint checked on every later assignment to `x`. With this feature
      * off, annotations are evaluated and discarded, exactly like CPython.
      */
-    TYPE_ENFORCEMENT("type_enforcement");
+    TYPE_ENFORCEMENT("type_enforcement"),
+
+    /**
+     * Boa syntax extensions beyond Python — currently the `when`
+     * statement/expression. `when` is a *soft* keyword (like Python's own
+     * `match`), so it remains a legal identifier in every mode; with this
+     * feature off the construct is simply never recognized, and `when x:`
+     * fails with the same `SyntaxError: invalid syntax` CPython would give.
+     */
+    KI_SYNTAX("ki_syntax");
 
     companion object {
         fun forId(id: String): BoaFeature? = entries.firstOrNull { it.id == id }

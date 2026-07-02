@@ -15,7 +15,15 @@ import io.kixi.boa.Interpreter
  */
 class Evaluator(private val env: Environment) {
 
+    /**
+     * Executes a list of statements with the given echo sink — injected by the
+     * Interpreter so `when` expressions can run their branch bodies. Null when
+     * this Evaluator is used standalone for pure expressions.
+     */
+    var bodyExecutor: ((List<Stmt>, (String) -> Unit) -> Unit)? = null
+
     fun eval(node: Node): Any? = when (node) {
+        is WhenExpr -> evalWhen(node)
         is Literal -> node.value
         is Name -> env.lookup(node.id, node.pos)
 
@@ -103,5 +111,61 @@ class Evaluator(private val env: Environment) {
 
         /** Parse, evaluate, and render the result the way Python's `repr` would. */
         fun evalToString(src: String): String = Py.repr(eval(src))
+    }
+
+    // ── when (Boa extension) ────────────────────────────────────────────────
+
+    /**
+     * Selects the body of the first matching `when` branch (or the else body,
+     * or null). Shared by the statement form (Interpreter) and the expression
+     * form. The subject is evaluated exactly once, by the caller.
+     */
+    fun selectWhenBody(
+        hasSubject: Boolean,
+        subject: Any?,
+        branches: List<WhenBranch>,
+        orElse: List<Stmt>?
+    ): List<Stmt>? {
+        for (branch in branches) {
+            for (m in branch.matchers) {
+                if (matcherHits(m, hasSubject, subject)) return branch.body
+            }
+        }
+        return orElse
+    }
+
+    private fun matcherHits(m: WhenMatcher, hasSubject: Boolean, subject: Any?): Boolean =
+        when (m.kind) {
+            MatcherKind.EQ ->
+                if (hasSubject) Py.eq(subject, eval(m.expr))
+                else Py.truthy(eval(m.expr))
+            MatcherKind.IN -> Ops.contains(eval(m.expr), subject)
+            MatcherKind.NOT_IN -> !Ops.contains(eval(m.expr), subject)
+            MatcherKind.IS -> isMatch(subject, eval(m.expr))
+            MatcherKind.IS_NOT -> !isMatch(subject, eval(m.expr))
+        }
+
+    /**
+     * `is` in matcher position: a type operand means `isinstance` (the Kotlin
+     * reading — `when x: is int:` tests the type), anything else is Python
+     * identity (so `is None` keeps its Python meaning).
+     */
+    private fun isMatch(subject: Any?, operand: Any?): Boolean =
+        if (operand is BoaType) operand.matches(subject) else Py.identical(subject, operand)
+
+    private fun evalWhen(node: WhenExpr): Any? {
+        val body = selectWhenBody(
+            node.subject != null,
+            node.subject?.let { eval(it) },
+            node.branches,
+            node.orElse
+        )!! // parser guarantees an else branch
+        // All but the final expression run silently; its value is the result.
+        if (body.size > 1) {
+            val exec = bodyExecutor
+                ?: throw IllegalStateException("when expression outside an interpreter")
+            exec(body.subList(0, body.size - 1)) { }
+        }
+        return eval((body.last() as ExprStmt).expr)
     }
 }

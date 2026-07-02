@@ -4,7 +4,44 @@
 Cases are separated by blank lines; lines within a case share a namespace.
 Output format matches the Boa harness for diffing.
 """
-import sys, io, contextlib
+import sys, io, contextlib, codeop
+
+def run_repl_case(idx, lines):
+    """REPL format: lines fed like an interactive session (codeop completeness,
+    'single' compilation). Cases are separated by '#===' lines, so blank lines
+    can terminate blocks *within* a case, exactly as at the real REPL."""
+    print(f"=== case {idx} ===")
+    ns = {}
+    buf = []
+    for line in list(lines) + [""]:          # trailing blank flushes an open block
+        if not buf and not line.strip():
+            continue
+        buf.append(line)
+        src = "\n".join(buf)
+        try:
+            code = codeop.compile_command(src, "<stdin>", "single")
+        except BaseException as e:
+            buf = []
+            kind = type(e).__name__
+            print(f"{kind}: <syntax>")
+            continue
+        if code is None:
+            continue                          # incomplete — keep reading
+        buf = []
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                exec(code, ns)
+            sys.stdout.write(out.getvalue())
+        except BaseException as e:
+            sys.stdout.write(out.getvalue())
+            kind = type(e).__name__
+            if isinstance(e, SyntaxError):
+                print(f"{kind}: <syntax>")
+            elif isinstance(e, KeyError):
+                print(f"{kind}: {e.args[0]!r}")
+            else:
+                print(f"{kind}: {e}")
 
 def run_case(idx, lines):
     print(f"=== case {idx} ===")
@@ -31,10 +68,17 @@ def run_case(idx, lines):
 def main(path):
     with open(path) as f:
         content = f.read()
-    cases = [c.strip("\n") for c in content.split("\n\n") if c.strip()]
-    for i, case in enumerate(cases):
-        lines = [l for l in case.split("\n") if l.strip()]
-        run_case(i, lines)
+    if "\n#===" in content or content.startswith("#==="):
+        # REPL format: '#===' separators; blank lines are significant.
+        cases = [c.strip("\n") for c in content.split("#===") if c.strip()]
+        for i, case in enumerate(cases):
+            run_repl_case(i, case.split("\n"))
+    else:
+        # Legacy format: blank-line separators; one statement per line.
+        cases = [c.strip("\n") for c in content.split("\n\n") if c.strip()]
+        for i, case in enumerate(cases):
+            lines = [l for l in case.split("\n") if l.strip()]
+            run_case(i, lines)
 
 if __name__ == "__main__":
     main(sys.argv[1])

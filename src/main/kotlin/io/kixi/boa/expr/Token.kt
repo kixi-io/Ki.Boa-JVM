@@ -14,6 +14,14 @@ enum class TokenType {
     // Keywords (expression level)
     AND, OR, NOT, IN, IS, IF, ELSE,
 
+    // Keywords (statement level)
+    ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
+
+    // Layout (multi-line source structure)
+    NEWLINE,    // end of a logical line
+    INDENT,     // increase in indentation — opens a block
+    DEDENT,     // decrease in indentation — closes a block
+
     // Arithmetic operators
     PLUS,       // +
     MINUS,      // -

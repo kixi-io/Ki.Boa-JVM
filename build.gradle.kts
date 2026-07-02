@@ -331,3 +331,86 @@ tasks.register("buildAll") {
     description = "Builds JAR, sources JAR, and Javadoc JAR"
     dependsOn("jar", "sourcesJar", "dokkaJavadocJar")
 }
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//  Benchmarks
+//
+//  Usage:
+//      ./gradlew -q bench      Run Boa vs CPython benchmarks from bench/
+//
+//  Scans bench/ for matching NAME.py / NAME.boa pairs, verifies both produce
+//  identical output, then times fresh subprocesses (best of 3). Requires
+//  python3 on the PATH. Boa runs as `java -jar boa-runtime.jar` on the same
+//  JDK 21 toolchain the build uses, so numbers reflect the shipped runtime.
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+tasks.register("bench") {
+    group = "verification"
+    description = "Run Boa vs CPython benchmarks from bench/ (best of 3, outputs verified)"
+    dependsOn("runtimeJar")
+    notCompatibleWithConfigurationCache("launches and times external processes")
+
+    doLast {
+        val benchDir = file("bench")
+        if (!benchDir.isDirectory) throw GradleException("bench/ directory not found")
+
+        val jar = (tasks.named("runtimeJar").get() as Jar).archiveFile.get().asFile
+        val javaExe = javaToolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(21))
+        }.get().executablePath.asFile.absolutePath
+
+        val python = listOf("python3", "python").firstOrNull { candidate ->
+            try {
+                ProcessBuilder(candidate, "--version").start().waitFor() == 0
+            } catch (e: Exception) {
+                false
+            }
+        } ?: throw GradleException("python3 not found on PATH — needed for the CPython side")
+
+        fun capture(cmd: List<String>): String {
+            val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            return out
+        }
+
+        fun bestMs(cmd: List<String>, runs: Int = 3): Long {
+            var best = Long.MAX_VALUE
+            repeat(runs) {
+                val t0 = System.nanoTime()
+                val p = ProcessBuilder(cmd)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                p.waitFor()
+                best = minOf(best, (System.nanoTime() - t0) / 1_000_000)
+            }
+            return best
+        }
+
+        val names = (benchDir.listFiles { f: File -> f.extension == "boa" } ?: emptyArray())
+            .map { it.nameWithoutExtension }
+            .filter { File(benchDir, "$it.py").exists() }
+            .sortedWith(compareBy({ it != "startup" }, { it }))
+        if (names.isEmpty()) throw GradleException("no NAME.py / NAME.boa pairs found in bench/")
+
+        println("Python: ${capture(listOf(python, "--version")).trim()}")
+        println("Boa:    ${jar.name} on JDK 21 toolchain")
+        println()
+
+        val width = names.maxOf { it.length }
+        for (name in names) {
+            val pyCmd = listOf(python, File(benchDir, "$name.py").absolutePath)
+            val boaCmd = listOf(javaExe, "-jar", jar.absolutePath, File(benchDir, "$name.boa").absolutePath)
+
+            if (capture(pyCmd) != capture(boaCmd)) {
+                println("${name.padEnd(width)}  OUTPUT MISMATCH — not timed")
+                continue
+            }
+            val p = bestMs(pyCmd)
+            val b = bestMs(boaCmd)
+            val ratio = if (p > 0) String.format("%.1fx", b.toDouble() / p) else "—"
+            println("${name.padEnd(width)}  python=${"%6d".format(p)} ms   boa=${"%6d".format(b)} ms   ($ratio)")
+        }
+    }
+}

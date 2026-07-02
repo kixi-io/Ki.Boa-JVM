@@ -1,6 +1,7 @@
 package io.kixi.boa.tools
 
 import io.kixi.boa.Boa
+import io.kixi.boa.Input
 import io.kixi.boa.Interpreter
 import io.kixi.boa.expr.BoaError
 import org.jline.reader.EndOfFileException
@@ -33,29 +34,36 @@ fun main() {
         .build()
 
     println(Boa.BANNER)
-    println("Enter statements (e.g. x: int = 2 ** 10). Type 'exit' or Ctrl-D to quit.")
+    println("Enter statements — blocks welcome (end a block with a blank line).")
+    println("Type 'exit' or Ctrl-D to quit.")
 
     val interp = Interpreter()
+    var buffer = Input.Buffer()
 
     while (true) {
         val line = try {
-            reader.readLine(">>> ")
-        } catch (e: UserInterruptException) { // Ctrl-C: clear current line, keep going
+            reader.readLine(if (buffer.isEmpty) ">>> " else "... ")
+        } catch (e: UserInterruptException) { // Ctrl-C: discard buffered input, keep going
+            buffer = Input.Buffer()
             continue
         } catch (e: EndOfFileException) {      // Ctrl-D: quit
             break
         }
 
-        val input = line.trim()
-        if (input.isEmpty()) continue
-        if (input in setOf("exit", "quit", "exit()", "quit()", ":q")) break
-        if (input == ":mode") {
-            println("# boa: ${interp.capabilities}")
-            continue
+        if (buffer.isEmpty) {
+            val input = line.trim()
+            if (input.isEmpty()) continue
+            if (input in setOf("exit", "quit", "exit()", "quit()", ":q")) break
+            if (input == ":mode") {
+                println("# boa: ${interp.capabilities}")
+                continue
+            }
         }
 
+        if (!buffer.push(line)) continue // still inside a block / brackets
+
         try {
-            for (echo in interp.exec(line)) println(echo)
+            interp.exec(buffer.take(), ::println)
         } catch (e: BoaError) {
             println(e.render())
         } catch (e: ArithmeticException) {

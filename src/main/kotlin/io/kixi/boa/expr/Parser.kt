@@ -39,7 +39,11 @@ package io.kixi.boa.expr
  * tighter than a unary minus on its **left** but looser than one on its
  * **right**: `-3 ** 2 == -9` while `2 ** -3 == 0.125`.
  */
-class Parser(private val tokens: List<Token>) {
+class Parser(
+    private val tokens: List<Token>,
+    /** Recognize the `when` soft keyword (the KI_SYNTAX capability). */
+    private val allowWhen: Boolean = true
+) {
 
     private var pos = 0
 
@@ -47,8 +51,12 @@ class Parser(private val tokens: List<Token>) {
         /** Convenience: lex + parse a source string into a single expression AST. */
         fun parse(src: String): Node = Parser(Lexer(src).tokenize()).parseExpr()
 
-        /** Lex + parse one physical line into a list of statements. */
-        fun parseLine(src: String): List<Stmt> = Parser(Lexer(src).tokenize()).parseStatements()
+        /** Lex + parse a source chunk (one or more lines) into statements. */
+        fun parseModule(src: String, allowWhen: Boolean = true): List<Stmt> =
+            Parser(Lexer(src).tokenize(), allowWhen).parseStatements()
+
+        /** Backward-compatible alias for [parseModule]. */
+        fun parseLine(src: String): List<Stmt> = parseModule(src)
 
         private val AUG_OPS = mapOf(
             TokenType.PLUSEQ to TokenType.PLUS,
@@ -65,28 +73,326 @@ class Parser(private val tokens: List<Token>) {
             TokenType.RSHIFTEQ to TokenType.RSHIFT
         )
 
-        private val MUL_OPS = setOf(
+        private val EXPR_START = setOf(
+        TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
+        TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
+        TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
+        TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT
+    )
+
+    private val MUL_OPS = setOf(
             TokenType.STAR, TokenType.SLASH, TokenType.DSLASH, TokenType.PERCENT
         )
     }
 
     // ── statements ──────────────────────────────────────────────────────────
 
+    /** How deep inside loop bodies we are — validates `break`/`continue`. */
+    private var loopDepth = 0
+
     fun parseStatements(): List<Stmt> {
         val out = ArrayList<Stmt>()
+        skipNewlines()
         while (peek().type != TokenType.EOF) {
-            out.add(statement())
-            if (peek().type == TokenType.SEMI) {
-                next()
-            } else {
-                break
-            }
+            if (peek().type == TokenType.INDENT)
+                throw IndentationError("unexpected indent", peek().pos)
+            out.addAll(statementFull())
+            skipNewlines()
         }
         expect(TokenType.EOF)
         return out
     }
 
+    private fun skipNewlines() {
+        while (peek().type == TokenType.NEWLINE) next()
+    }
+
+    /** A full statement: compound (`if`/`while`/`for`/`when`) or a simple-statement line. */
+    private fun statementFull(): List<Stmt> = when {
+        peek().type == TokenType.IF -> listOf(ifStmt())
+        peek().type == TokenType.WHILE -> listOf(whileStmt())
+        peek().type == TokenType.FOR -> listOf(forStmt())
+        atWhenKeyword() -> listOf(whenStmt())
+        else -> simpleLine()
+    }
+
+    /** `small_stmt (';' small_stmt)* [';'] NEWLINE` */
+    private fun simpleLine(): List<Stmt> {
+        val out = ArrayList<Stmt>()
+        while (true) {
+            out.add(statement())
+            if (peek().type == TokenType.SEMI) {
+                next()
+                if (peek().type == TokenType.NEWLINE || peek().type == TokenType.EOF) break
+            } else break
+        }
+        endOfLine()
+        return out
+    }
+
+    private fun endOfLine() {
+        if (rhsBlockClosed) {
+            // The statement ended with a when-expression block, which consumed
+            // its own NEWLINE and DEDENT; whatever follows is the next
+            // statement (or a closing DEDENT / EOF). Nothing to consume.
+            rhsBlockClosed = false
+            return
+        }
+        when (peek().type) {
+            TokenType.NEWLINE -> next()
+            TokenType.EOF -> {}
+            else -> throw SyntaxError("invalid syntax", peek().pos)
+        }
+    }
+
+    // ── when (Boa extension) ────────────────────────────────────────────────
+
+    /**
+     * `when` is a *soft* keyword, like Python's `match`: it only introduces a
+     * when-construct if what follows completes a when header — a subject
+     * expression (or nothing, for the subjectless form) and then `:` at end of
+     * line. Everything else (`when = 5`, `when + 1`, `when: int = 5`,
+     * `when(x)` as a call) parses as the ordinary identifier `when`.
+     */
+    private fun atWhenKeyword(): Boolean {
+        if (!allowWhen) return false
+        val t = peek()
+        if (t.type != TokenType.NAME || t.value != "when") return false
+        val nxt = tokens[pos + 1].type
+        // Subjectless form: `when:` NEWLINE
+        if (nxt == TokenType.COLON) return tokens[pos + 2].type == TokenType.NEWLINE
+        // Subject form: `when <expr>:` NEWLINE — speculative parse
+        if (nxt !in EXPR_START) return false
+        val save = pos
+        return try {
+            next() // 'when'
+            ternary()
+            val hit = peek().type == TokenType.COLON &&
+                tokens[pos + 1].type == TokenType.NEWLINE
+            pos = save
+            hit
+        } catch (e: SyntaxError) {
+            pos = save
+            false
+        }
+    }
+
+    /** Parses the when header + branch block. Statement form. */
+    private fun whenStmt(): Stmt {
+        val parts = whenParts(isExpression = false)
+        return WhenStmt(parts.subject, parts.branches, parts.orElse)
+    }
+
+    /** Parses a when-expression (RHS position); enforces expression rules. */
+    private fun whenExpr(): Node {
+        val parts = whenParts(isExpression = true)
+        return WhenExpr(parts.subject, parts.branches, parts.orElse!!)
+    }
+
+    private class WhenParts(
+        val subject: Node?,
+        val branches: List<WhenBranch>,
+        val orElse: List<Stmt>?
+    )
+
+    private fun whenParts(isExpression: Boolean): WhenParts {
+        val kw = next() // 'when'
+        val subject = if (peek().type == TokenType.COLON) null else ternary()
+        expect(TokenType.COLON)
+        if (peek().type != TokenType.NEWLINE) throw SyntaxError("invalid syntax", peek().pos)
+        next()
+        if (peek().type != TokenType.INDENT)
+            throw IndentationError("expected an indented block after 'when' statement", kw.pos)
+        next()
+
+        val branches = ArrayList<WhenBranch>()
+        var orElse: List<Stmt>? = null
+        while (peek().type != TokenType.DEDENT && peek().type != TokenType.EOF) {
+            if (peek().type == TokenType.ELSE) {
+                if (orElse != null) throw SyntaxError(
+                    "duplicate 'else' branch in 'when'", peek().pos
+                )
+                next()
+                orElse = suite("'else' clause")
+            } else {
+                if (orElse != null) throw SyntaxError(
+                    "'else' must be the last branch of 'when'", peek().pos
+                )
+                branches.add(whenBranch(subject != null))
+            }
+            skipNewlines()
+        }
+        expect(TokenType.DEDENT)
+
+        if (branches.isEmpty() && orElse == null)
+            throw IndentationError("expected an indented block after 'when' statement", kw.pos)
+
+        if (isExpression) {
+            if (orElse == null) throw SyntaxError(
+                "'when' expression requires an 'else' branch", kw.pos
+            )
+            return WhenParts(
+                subject,
+                branches.map { WhenBranch(it.matchers, exprBody(it.body)) },
+                exprBody(orElse)
+            )
+        }
+        return WhenParts(subject, branches, orElse)
+    }
+
+    /**
+     * Normalizes a when-expression branch body: it must end with an
+     * expression statement, whose value is the branch's result. A trailing
+     * nested `when` statement is rewritten into a when-*expression*
+     * (recursively normalized), so `when` composes with itself like Kotlin's.
+     */
+    private fun exprBody(body: List<Stmt>): List<Stmt> {
+        val last = body.lastOrNull()
+        if (last is ExprStmt) return body
+        if (last is WhenStmt) {
+            if (last.orElse == null) throw SyntaxError(
+                "'when' expression requires an 'else' branch"
+            )
+            val nested = WhenExpr(
+                last.subject,
+                last.branches.map { WhenBranch(it.matchers, exprBody(it.body)) },
+                exprBody(last.orElse)
+            )
+            return body.subList(0, body.size - 1) + ExprStmt(nested)
+        }
+        throw SyntaxError("'when' expression branch must end with an expression")
+    }
+
+    /** `matcher (',' matcher)* ':' suite` */
+    private fun whenBranch(hasSubject: Boolean): WhenBranch {
+        val matchers = ArrayList<WhenMatcher>()
+        while (true) {
+            matchers.add(whenMatcher(hasSubject))
+            if (peek().type == TokenType.COMMA) next() else break
+        }
+        val body = suite("'when' branch")
+        return WhenBranch(matchers, body)
+    }
+
+    private fun whenMatcher(hasSubject: Boolean): WhenMatcher {
+        val t = peek()
+        val kind = when {
+            t.type == TokenType.IN -> { next(); MatcherKind.IN }
+            t.type == TokenType.NOT && tokens[pos + 1].type == TokenType.IN -> {
+                next(); next(); MatcherKind.NOT_IN
+            }
+            t.type == TokenType.IS -> {
+                next()
+                if (peek().type == TokenType.NOT) { next(); MatcherKind.IS_NOT }
+                else MatcherKind.IS
+            }
+            else -> MatcherKind.EQ
+        }
+        if (kind != MatcherKind.EQ && !hasSubject) throw SyntaxError(
+            "'${if (kind == MatcherKind.IN || kind == MatcherKind.NOT_IN) "in" else "is"}' " +
+                "matcher requires a 'when' subject", t.pos
+        )
+        return WhenMatcher(kind, ternary())
+    }
+
+    // ── compound statements ─────────────────────────────────────────────────
+
+    private fun ifStmt(): Stmt {
+        next() // 'if' / 'elif'
+        val condition = ternary()
+        val body = suite("'if' statement")
+        val orElse: List<Stmt> = when (peek().type) {
+            TokenType.ELIF -> listOf(ifStmt())
+            TokenType.ELSE -> {
+                next()
+                suite("'else' clause")
+            }
+            else -> emptyList()
+        }
+        return If(condition, body, orElse)
+    }
+
+    private fun whileStmt(): Stmt {
+        next() // 'while'
+        val condition = ternary()
+        loopDepth++
+        val body = suite("'while' statement")
+        loopDepth--
+        val orElse = elseClauseOrEmpty()
+        return While(condition, body, orElse)
+    }
+
+    private fun forStmt(): Stmt {
+        next() // 'for'
+        val t = peek()
+        if (t.type != TokenType.NAME) throw SyntaxError("invalid syntax", t.pos)
+        next()
+        if (peek().type == TokenType.COMMA)
+            throw SyntaxError(
+                "Boa does not yet support tuple targets in 'for' (planned)", peek().pos
+            )
+        val target = Name(t.value as String, t.pos)
+        expect(TokenType.IN)
+        val iterable = testlist()
+        loopDepth++
+        val body = suite("'for' statement")
+        loopDepth--
+        val orElse = elseClauseOrEmpty()
+        return For(target, iterable, body, orElse)
+    }
+
+    /** The optional `else:` clause of a loop. `break`/`continue` are not legal in it. */
+    private fun elseClauseOrEmpty(): List<Stmt> =
+        if (peek().type == TokenType.ELSE) {
+            next()
+            suite("'else' clause")
+        } else emptyList()
+
+    /**
+     * A suite: `':' simple_line` (inline) or `':' NEWLINE INDENT statement+ DEDENT`.
+     * Nested compound statements are not allowed in the inline form, per Python.
+     */
+    private fun suite(owner: String): List<Stmt> {
+        expect(TokenType.COLON)
+        if (peek().type != TokenType.NEWLINE) {
+            // Inline suite: simple statements only.
+            val t = peek().type
+            if (t == TokenType.IF || t == TokenType.WHILE || t == TokenType.FOR)
+                throw SyntaxError("invalid syntax", peek().pos)
+            return simpleLine()
+        }
+        next() // NEWLINE
+        if (peek().type != TokenType.INDENT)
+            throw IndentationError("expected an indented block after $owner", peek().pos)
+        next() // INDENT
+        val out = ArrayList<Stmt>()
+        while (peek().type != TokenType.DEDENT && peek().type != TokenType.EOF) {
+            out.addAll(statementFull())
+            skipNewlines()
+        }
+        expect(TokenType.DEDENT)
+        return out
+    }
+
     private fun statement(): Stmt {
+        // Loop-control simple statements
+        when (peek().type) {
+            TokenType.PASS -> {
+                val t = next()
+                return PassStmt(t.pos)
+            }
+            TokenType.BREAK -> {
+                val t = next()
+                if (loopDepth == 0) throw SyntaxError("'break' outside loop", t.pos)
+                return BreakStmt(t.pos)
+            }
+            TokenType.CONTINUE -> {
+                val t = next()
+                if (loopDepth == 0) throw SyntaxError("'continue' not properly in loop", t.pos)
+                return ContinueStmt(t.pos)
+            }
+            else -> {}
+        }
         val first = testlist()
         val t = peek()
         return when {
@@ -96,7 +402,7 @@ class Parser(private val tokens: List<Token>) {
                 while (peek().type == TokenType.ASSIGN) {
                     next()
                     targets.add(asTarget(value))
-                    value = testlist()
+                    value = assignRhs()
                 }
                 Assign(targets, value)
             }
@@ -107,13 +413,13 @@ class Parser(private val tokens: List<Token>) {
                 val annotation = ternary()
                 val value = if (peek().type == TokenType.ASSIGN) {
                     next()
-                    testlist()
+                    assignRhs()
                 } else null
                 AnnAssign(target, annotation, value)
             }
             AUG_OPS.containsKey(t.type) -> {
                 next()
-                AugAssign(asTarget(first), AUG_OPS[t.type]!!, testlist(), t.pos)
+                AugAssign(asTarget(first), AUG_OPS[t.type]!!, assignRhs(), t.pos)
             }
             else -> ExprStmt(first)
         }
@@ -143,6 +449,7 @@ class Parser(private val tokens: List<Token>) {
     /** Parses a complete expression and requires EOF (public, for `Evaluator.eval`). */
     fun parseExpr(): Node {
         val node = testlist()
+        if (peek().type == TokenType.NEWLINE) next()
         expect(TokenType.EOF)
         return node
     }
@@ -434,6 +741,22 @@ class Parser(private val tokens: List<Token>) {
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true
         else -> false
     }
+
+    /**
+     * Set when a statement's RHS was a when-expression block: the block's
+     * DEDENT already terminated the logical line, so [endOfLine] must not
+     * demand a NEWLINE (the next token is the next statement, a closing
+     * DEDENT, or EOF).
+     */
+    private var rhsBlockClosed = false
+
+    /** An assignment RHS: a when-expression (Boa extension) or a testlist. */
+    private fun assignRhs(): Node =
+        if (atWhenKeyword()) {
+            val e = whenExpr()
+            rhsBlockClosed = true
+            e
+        } else testlist()
 
     // ── token helpers ───────────────────────────────────────────────────────
 
