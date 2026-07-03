@@ -19,10 +19,11 @@ enum class BoaFeature(val id: String) {
 
     /**
      * Boa syntax extensions beyond Python — currently the `when`
-     * statement/expression. `when` is a *soft* keyword (like Python's own
-     * `match`), so it remains a legal identifier in every mode; with this
-     * feature off the construct is simply never recognized, and `when x:`
-     * fails with the same `SyntaxError: invalid syntax` CPython would give.
+     * statement/expression and the range literals `..` / `..<`. `when` is a
+     * *soft* keyword (like Python's own `match`), so it remains a legal
+     * identifier in every mode; with this feature off the constructs are
+     * simply never recognized, and `when x:` or `1..5` fail with the same
+     * `SyntaxError: invalid syntax` CPython would give.
      */
     KI_SYNTAX("ki_syntax");
 

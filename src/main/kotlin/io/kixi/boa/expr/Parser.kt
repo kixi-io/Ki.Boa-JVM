@@ -20,8 +20,9 @@ package io.kixi.boa.expr
  * or         := and ('or' and)*
  * and        := not ('and' not)*
  * not        := 'not' not | comparison
- * comparison := bitor (compop bitor)*                    // chained
+ * comparison := range (compop range)*                    // chained
  * compop     := '==' '!=' '<' '<=' '>' '>=' | 'in' | 'not' 'in' | 'is' ['not']
+ * range      := bitor (('..' | '..<') bitor)?           // Boa ext; non-assoc
  * bitor      := bitxor ('|' bitxor)*
  * bitxor     := bitand ('^' bitand)*
  * bitand     := shift ('&' shift)*
@@ -41,8 +42,8 @@ package io.kixi.boa.expr
  */
 class Parser(
     private val tokens: List<Token>,
-    /** Recognize the `when` soft keyword (the KI_SYNTAX capability). */
-    private val allowWhen: Boolean = true
+    /** Recognize Boa syntax extensions — `when`, `..`/`..<` (the KI_SYNTAX capability). */
+    private val kiSyntax: Boolean = true
 ) {
 
     private var pos = 0
@@ -52,8 +53,8 @@ class Parser(
         fun parse(src: String): Node = Parser(Lexer(src).tokenize()).parseExpr()
 
         /** Lex + parse a source chunk (one or more lines) into statements. */
-        fun parseModule(src: String, allowWhen: Boolean = true): List<Stmt> =
-            Parser(Lexer(src).tokenize(), allowWhen).parseStatements()
+        fun parseModule(src: String, kiSyntax: Boolean = true): List<Stmt> =
+            Parser(Lexer(src).tokenize(), kiSyntax).parseStatements()
 
         /** Backward-compatible alias for [parseModule]. */
         fun parseLine(src: String): List<Stmt> = parseModule(src)
@@ -155,7 +156,7 @@ class Parser(
      * `when(x)` as a call) parses as the ordinary identifier `when`.
      */
     private fun atWhenKeyword(): Boolean {
-        if (!allowWhen) return false
+        if (!kiSyntax) return false
         val t = peek()
         if (t.type != TokenType.NAME || t.value != "when") return false
         val nxt = tokens[pos + 1].type
@@ -492,15 +493,36 @@ class Parser(
     }
 
     private fun comparison(): Node {
-        val first = bitor()
+        val first = rangeExpr()
         val ops = ArrayList<CmpOp>()
         val comparators = ArrayList<Node>()
         while (true) {
             val op = cmpOpOrNull() ?: break
             ops.add(op)
-            comparators.add(bitor())
+            comparators.add(rangeExpr())
         }
         return if (ops.isEmpty()) first else Compare(first, ops, comparators)
+    }
+
+    /**
+     * Range literal `a..b` (inclusive) / `a..<b` (exclusive end) — a Boa
+     * extension gated by KI_SYNTAX, evaluating to a Python `range`. Sits
+     * between comparison and bitwise-or, so `x in 1..n+1` and
+     * `1..n | 4` (= `1..(n|4)`) parse naturally. Non-associative:
+     * `1..2..3` is a SyntaxError. Without KI_SYNTAX the operator is
+     * rejected exactly like CPython (`1..5` → `SyntaxError: invalid syntax`).
+     */
+    private fun rangeExpr(): Node {
+        val left = bitor()
+        val t = peek()
+        if (t.type != TokenType.DOTDOT && t.type != TokenType.DOTDOTLT) return left
+        if (!kiSyntax) throw SyntaxError("invalid syntax", t.pos)
+        next()
+        val node = BinOp(t.type, left, bitor(), t.pos)
+        val trail = peek()
+        if (trail.type == TokenType.DOTDOT || trail.type == TokenType.DOTDOTLT)
+            throw SyntaxError("invalid syntax", trail.pos)  // non-associative
+        return node
     }
 
     private fun cmpOpOrNull(): CmpOp? {

@@ -4,7 +4,7 @@
 # Installed to ~/.ki/boa/bin/boar by install.sh. Launches the interactive
 # JLine REPL. Same fat JAR as `boa`; only the entry class differs.
 #
-# Entry class: io.kixi.boa.tools.ReplKt  (see replJar / runtimeJar)
+# Entry class: io.kixi.boa.tools.REPL  (see replJar / runtimeJar)
 
 set -euo pipefail
 
@@ -23,4 +23,4 @@ else
     JAVA="java"
 fi
 
-exec "$JAVA" -cp "$JAR" io.kixi.boa.tools.ReplKt "$@"
+exec "$JAVA" -cp "$JAR" io.kixi.boa.tools.REPL "$@"

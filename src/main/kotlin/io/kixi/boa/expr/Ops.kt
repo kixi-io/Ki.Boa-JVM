@@ -36,7 +36,27 @@ object Ops {
         TokenType.AMP -> amp(l, r)
         TokenType.CARET -> caret(l, r)
         TokenType.LSHIFT, TokenType.RSHIFT -> shift(op, l, r)
+        TokenType.DOTDOT -> rangeLiteral(l, r, inclusive = true)
+        TokenType.DOTDOTLT -> rangeLiteral(l, r, inclusive = false)
         else -> throw IllegalStateException("bad binary op $op")
+    }
+
+    /**
+     * The Boa range literal: `a..b` (inclusive) and `a..<b` (exclusive end).
+     * Pure surface syntax over the Python `range` type — `1..3` is the same
+     * object as `range(1, 4)`, with all of BoaRange's semantics (laziness,
+     * O(1) membership, slicing, sequence equality). Step is always 1; bounds
+     * must be ints (bool counts, as everywhere in Python). An empty span
+     * (`5..1`) is an empty range, matching both Kotlin and `range(5, 1)`.
+     */
+    private fun rangeLiteral(l: Any?, r: Any?, inclusive: Boolean): BoaRange {
+        val op = if (inclusive) ".." else "..<"
+        val lo = Py.asBigInt(l)
+            ?: throw TypeError("'$op' range bounds must be int, not '${Py.typeName(l)}'")
+        val hi = Py.asBigInt(r)
+            ?: throw TypeError("'$op' range bounds must be int, not '${Py.typeName(r)}'")
+        val stop = if (inclusive) hi.add(java.math.BigInteger.ONE) else hi
+        return BoaRange(lo, stop, java.math.BigInteger.ONE)
     }
 
     private fun plus(l: Any?, r: Any?): Any? = when {

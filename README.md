@@ -74,7 +74,7 @@ values in `gradle.properties` act as the fallback Maven coordinates otherwise.
      not the Run panel.
 
 You can also run `io.kixi.boa.Run` (script runner) or
-`io.kixi.boa.tools.ReplKt` (REPL) directly as run configurations.
+`io.kixi.boa.tools.REPL` (REPL) directly as run configurations.
 
 ---
 

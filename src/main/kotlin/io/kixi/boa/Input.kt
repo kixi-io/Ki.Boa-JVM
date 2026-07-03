@@ -116,6 +116,22 @@ object Input {
     }
 
     /**
+     * True when [src] (one or more newline-separated lines) forms a complete
+     * chunk. This is the readiness test behind the REPL's multi-line editor:
+     * JLine keeps extending the editable buffer until this returns true.
+     *
+     * Semantics are exactly [Buffer]'s — a fresh Buffer is replayed over the
+     * lines, so open brackets and trailing `\` continue, and a compound
+     * statement continues until a blank line.
+     */
+    fun isComplete(src: String): Boolean {
+        val buffer = Buffer()
+        var complete = true
+        for (line in src.split("\n")) complete = buffer.push(line)
+        return complete
+    }
+
+    /**
      * Splits a full source file into top-level chunks. Comment-only lines at
      * column 0 become their own chunks when they sit *between* top-level
      * statements (so `# boa:` pragmas apply there), but stay inside a block

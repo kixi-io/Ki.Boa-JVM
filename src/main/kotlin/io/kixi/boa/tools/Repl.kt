@@ -1,10 +1,12 @@
+@file:JvmName("REPL")
+
 package io.kixi.boa.tools
 
 import io.kixi.boa.Boa
-import io.kixi.boa.Input
 import io.kixi.boa.Interpreter
 import io.kixi.boa.expr.BoaError
 import org.jline.reader.EndOfFileException
+import org.jline.reader.LineReader
 import org.jline.reader.LineReaderBuilder
 import org.jline.reader.UserInterruptException
 import org.jline.terminal.TerminalBuilder
@@ -12,15 +14,19 @@ import org.jline.terminal.TerminalBuilder
 /**
  * The Boa interactive REPL.
  *
- * Compiled entry point: `io.kixi.boa.tools.ReplKt` — this is what the `boar`
- * launcher and the `replJar` / `./gradlew repl` tasks invoke, mirroring KS's
- * `ksr` workflow.
+ * Compiled entry point: `io.kixi.boa.tools.REPL` (via `@file:JvmName`) — this
+ * is what the `boar` launcher and the `replJar` / `./gradlew repl` tasks
+ * invoke, mirroring KS's `ksr` workflow.
  *
- * Uses JLine (same as KS) for line editing, history and arrow-key recall.
- * Prompt is Python's familiar `>>> ` since Boa uses Python syntax.
+ * Multi-line editing is provided by JLine driven by [BoaParser]: an unfinished
+ * chunk (open block, open brackets, trailing `\`) keeps the whole block in one
+ * editable buffer under `... ` continuation prompts. Arrow keys move across
+ * lines of the block, earlier lines can be fixed in place before running, a
+ * block is recalled from history as a single unit, and multi-line paste works.
+ * A compound statement ends with a blank line, exactly as before.
  *
  * The session holds one persistent [Interpreter], so variables survive across
- * lines and a `# boa: python` pragma constrains later lines to the Python
+ * chunks and a `# boa: python` pragma constrains later chunks to the Python
  * subset (`# boa: full` restores the default).
  */
 fun main() {
@@ -29,47 +35,49 @@ fun main() {
         .dumb(true) // don't crash when there's no real TTY (e.g. piped input)
         .build()
 
+    val style = ReplStyle(terminal)
+
     val reader = LineReaderBuilder.builder()
         .terminal(terminal)
+        .parser(BoaParser())
+        // Continuation prompt for the 2nd+ lines of a block.
+        .variable(LineReader.SECONDARY_PROMPT_PATTERN, "... ")
+        // Don't treat '!' as a history designator — Boa needs `!=` verbatim.
+        .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true)
         .build()
 
-    println(Boa.BANNER)
-    println("Enter statements — blocks welcome (end a block with a blank line).")
-    println("Type 'exit' or Ctrl-D to quit.")
+    println(style.banner(Boa.BANNER))
+    println(style.banner("Multi-line blocks welcome — end a block with a blank line."))
+    println(style.banner("Type 'exit' or Ctrl-D to quit."))
 
     val interp = Interpreter()
-    var buffer = Input.Buffer()
 
     while (true) {
-        val line = try {
-            reader.readLine(if (buffer.isEmpty) ">>> " else "... ")
-        } catch (e: UserInterruptException) { // Ctrl-C: discard buffered input, keep going
-            buffer = Input.Buffer()
+        // BoaParser guarantees this is a complete chunk (possibly multi-line).
+        val chunk = try {
+            reader.readLine(">>> ")
+        } catch (e: UserInterruptException) { // Ctrl-C: discard the buffer, keep going
             continue
         } catch (e: EndOfFileException) {      // Ctrl-D: quit
             break
         }
 
-        if (buffer.isEmpty) {
-            val input = line.trim()
-            if (input.isEmpty()) continue
-            if (input in setOf("exit", "quit", "exit()", "quit()", ":q")) break
-            if (input == ":mode") {
-                println("# boa: ${interp.capabilities}")
-                continue
-            }
+        val input = chunk.trim()
+        if (input.isEmpty()) continue
+        if (input in setOf("exit", "quit", "exit()", "quit()", ":q")) break
+        if (input == ":mode") {
+            println("# boa: ${interp.capabilities}")
+            continue
         }
 
-        if (!buffer.push(line)) continue // still inside a block / brackets
-
         try {
-            interp.exec(buffer.take(), ::println)
+            interp.exec(chunk, ::println)
         } catch (e: BoaError) {
-            println(e.render())
+            println(style.error(e.render()))
         } catch (e: ArithmeticException) {
-            println("ArithmeticError: ${e.message}")
+            println(style.error("ArithmeticError: ${e.message}"))
         } catch (e: Exception) {
-            println("Error: ${e.message}")
+            println(style.error("Error: ${e.message}"))
         }
     }
 

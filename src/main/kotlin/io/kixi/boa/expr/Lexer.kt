@@ -12,7 +12,8 @@ import java.math.BigInteger
  *  - String literals in single or double quotes with Python escape sequences.
  *  - Identifiers and the keywords `True False None and or not in is if else`.
  *  - Operators `+ - * / // % ** | ^ & ~ << >> == != < <= > >= =` and the
- *    augmented assignment forms, plus `( ) [ ] { } : , ;`.
+ *    augmented assignment forms, the Boa range operators `..` and `..<`,
+ *    plus `( ) [ ] { } : , ;`.
  *  - `#` comments (ignored to end of line).
  *
  * Note: digit-separator (`_`) placement is validated leniently — underscores are
@@ -260,6 +261,12 @@ class Lexer(private val src: String) {
             ';' -> single(TokenType.SEMI)
             '~' -> single(TokenType.TILDE)
 
+            '.' -> when {
+                peek(1) == '.' && peek(2) == '<' -> triple(TokenType.DOTDOTLT)
+                peek(1) == '.' -> dbl(TokenType.DOTDOT)
+                else -> throw SyntaxError("invalid syntax", start)
+            }
+
             '+' -> if (peek(1) == '=') dbl(TokenType.PLUSEQ) else single(TokenType.PLUS)
             '-' -> if (peek(1) == '=') dbl(TokenType.MINUSEQ) else single(TokenType.MINUS)
             '%' -> if (peek(1) == '=') dbl(TokenType.PERCENTEQ) else single(TokenType.PERCENT)
@@ -337,8 +344,8 @@ class Lexer(private val src: String) {
         // integer part
         while (i < n && (src[i].isDigit() || src[i] == '_')) sb.append(src[i++])
 
-        // fractional part
-        if (i < n && src[i] == '.') {
+        // fractional part — but `..` after digits is a range operator, not a fraction
+        if (i < n && src[i] == '.' && peek(1) != '.') {
             isFloat = true
             sb.append(src[i++]) // '.'
             while (i < n && (src[i].isDigit() || src[i] == '_')) sb.append(src[i++])

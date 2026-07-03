@@ -1,6 +1,6 @@
 @echo off
 REM boar.cmd — Boa REPL, Windows.
-REM Entry class: io.kixi.boa.tools.ReplKt
+REM Entry class: io.kixi.boa.tools.REPL
 
 setlocal
 set "BIN_DIR=%~dp0"
@@ -12,5 +12,5 @@ if defined JAVA_HOME (
     set "JAVA=java"
 )
 
-"%JAVA%" -cp "%JAR%" io.kixi.boa.tools.ReplKt %*
+"%JAVA%" -cp "%JAR%" io.kixi.boa.tools.REPL %*
 endlocal

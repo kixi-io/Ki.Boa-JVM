@@ -31,6 +31,10 @@ enum class TokenType {
     PERCENT,    // %   (modulo)
     DSTAR,      // **  (exponentiation)
 
+    // Range literals (Boa extension — KI_SYNTAX)
+    DOTDOT,     // ..  (inclusive range, e.g. 1..10)
+    DOTDOTLT,   // ..< (exclusive-end range, e.g. 0..<10)
+
     // Bitwise / set operators
     PIPE,       // |
     CARET,      // ^

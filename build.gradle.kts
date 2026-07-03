@@ -18,7 +18,7 @@ val kdVersion = project.property("kdVersion") as String
 
 // `./gradlew run` launches the Boa REPL (development convenience).
 application {
-    mainClass.set("io.kixi.boa.tools.ReplKt")
+    mainClass.set("io.kixi.boa.tools.REPL")
 }
 
 repositories {
@@ -112,7 +112,7 @@ val dokkaJavadocJar by tasks.registering(Jar::class) {
 /** Fat JAR containing the Boa REPL and all dependencies. */
 tasks.register<Jar>("replJar") {
     archiveFileName.set("boa-repl.jar")
-    manifest { attributes("Main-Class" to "io.kixi.boa.tools.ReplKt") }
+    manifest { attributes("Main-Class" to "io.kixi.boa.tools.REPL") }
     from(sourceSets["main"].output)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn(configurations.runtimeClasspath)
@@ -268,7 +268,7 @@ tasks.register("installLocal") {
 tasks.register<JavaExec>("repl") {
     group = "application"
     description = "Launch the Boa interactive REPL (development)"
-    mainClass.set("io.kixi.boa.tools.ReplKt")
+    mainClass.set("io.kixi.boa.tools.REPL")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`
 }
