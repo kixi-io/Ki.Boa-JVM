@@ -57,8 +57,23 @@ data class Subscript(val target: Node, val index: Node, val pos: Int) : Node
 /** Slice `lower:upper:step` inside a subscript; any part may be null. */
 data class SliceNode(val lower: Node?, val upper: Node?, val step: Node?) : Node
 
-/** Call `func(arg, ...)`. */
-data class Call(val func: Node, val args: List<Node>, val pos: Int) : Node
+/**
+ * Call `func(a, *b, k=v, **kw)`. [args] holds positional arguments, where a
+ * [Starred] element is `*iterable` unpacking; [keywords] holds `name=value`
+ * pairs, with a null name meaning `**mapping` unpacking.
+ */
+data class Call(
+    val func: Node,
+    val args: List<Node>,
+    val pos: Int,
+    val keywords: List<Keyword> = emptyList()
+) : Node
+
+/** A keyword argument at a call site; null [name] means `**mapping`. */
+data class Keyword(val name: String?, val value: Node)
+
+/** `*expr` unpacking inside a call's positional arguments. */
+data class Starred(val value: Node, val pos: Int) : Node
 
 // ── Statements ──────────────────────────────────────────────────────────────
 
@@ -118,6 +133,76 @@ data class ContinueStmt(val pos: Int) : Stmt
 /** `pass` — does nothing. */
 data class PassStmt(val pos: Int) : Stmt
 
+// ── Functions ─────────────────────────────────────────────────────────────────
+
+/** The kind of a formal parameter. */
+enum class ParamKind {
+    POSITIONAL,      // ordinary (positional-or-keyword)
+    VAR_POSITIONAL,  // *args
+    KEYWORD_ONLY,    // after `*` / `*args`
+    VAR_KEYWORD      // **kwargs
+}
+
+/**
+ * One formal parameter. [annotation] is evaluated at def time and discarded
+ * (CPython semantics) until enforcement/rules land; [default] is evaluated
+ * once at def time — Python's mutable-default behavior included.
+ */
+data class Param(
+    val name: String,
+    val annotation: Node?,
+    val default: Node?,
+    val kind: ParamKind
+)
+
+/**
+ * `def name(params) [-> returns]:` with the scope analysis CPython does at
+ * compile time baked in by the parser: [localNames] is every name bound in
+ * the body (plus parameters) minus [globalDecls]/[nonlocalDecls] — the set
+ * that decides local vs. enclosing vs. global lookup, and what makes
+ * UnboundLocalError possible.
+ */
+data class FunctionDef(
+    val name: String,
+    val params: List<Param>,
+    val returns: Node?,
+    val body: List<Stmt>,
+    val localNames: Set<String>,
+    val globalDecls: Set<String>,
+    val nonlocalDecls: Set<String>,
+    val pos: Int
+) : Stmt
+
+/** `return [value]` — validated by the parser to appear only inside a def. */
+data class Return(val value: Node?, val pos: Int) : Stmt
+
+/** `global n1, n2, ...` — scope directive; a no-op at execution time. */
+data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
+
+/** `nonlocal n1, n2, ...` — scope directive; a no-op at execution time. */
+data class NonlocalDecl(val names: List<String>, val pos: Int) : Stmt
+
+// ── say (Boa extension: KS's say, Pythonized) ───────────────────────────────
+
+/**
+ * The `say` statement — KS's beloved paren-free output, e.g.
+ * `say score, color="green", bold=True`.
+ *
+ * Takes exactly one [value] expression, rendered with `str()` — for several
+ * values use a list (`say [a, b]`), the KS idiom. The optional trailing
+ * [color] / [bold] / [italic] options style the output with ANSI codes.
+ * Output goes to the Interpreter's `sayOut` sink (stdout by default;
+ * redirectable from Kotlin). Like `when`, `say` is a soft keyword gated by
+ * KI_SYNTAX — `say` remains a legal identifier everywhere.
+ */
+data class Say(
+    val value: Node,
+    val color: Node?,
+    val bold: Node?,
+    val italic: Node?,
+    val pos: Int
+) : Stmt
+
 // ── when (Boa extension: Kotlin's when, Pythonized) ─────────────────────────
 
 /** How a `when` branch matcher relates the branch value to the subject. */
@@ -126,7 +211,8 @@ enum class MatcherKind {
     IN,      // `in expr`:     subject in expr
     NOT_IN,  // `not in expr`: subject not in expr
     IS,      // `is expr`:     isinstance if expr is a type, else identity
-    IS_NOT   // `is not expr`: negation of IS
+    IS_NOT,  // `is not expr`: negation of IS
+    MATCHES  // `matches expr`: full regex match of a str subject
 }
 
 /** One matcher within a `when` branch, e.g. `301`, `in range(10)`, `is str`. */

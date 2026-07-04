@@ -47,6 +47,7 @@ object Py {
         is BoaSet -> "set"
         is BoaRange -> "range"
         is BoaType -> "type"
+        is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
         else -> v.javaClass.simpleName
     }
@@ -235,6 +236,8 @@ object Py {
             else "{" + v.items().joinToString(", ") { repr(it) } + "}"
         is BoaRange -> v.pyRepr()
         is BoaType -> "<class '" + v.name + "'>"
+        is BoaFunction ->
+            String.format("<function %s at 0x%016x>", v.name, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
         else -> v.toString()
     }
@@ -491,4 +494,22 @@ class BoaRange(val start: BigInteger, val stop: BigInteger, val step: BigInteger
     override fun equals(other: Any?): Boolean = other is BoaRange && pyEquals(other)
     override fun hashCode(): Int = pyHash()
     override fun toString(): String = pyRepr()
+}
+
+
+/**
+ * A user-defined function — the value a `def` statement binds.
+ *
+ * [defaults] were evaluated once, at def time (so a mutable default is the
+ * same object across calls, faithfully reproducing Python's classic gotcha).
+ * [closure] is the defining environment; calls create a child frame of it,
+ * which is what makes closures and `nonlocal` work.
+ */
+class BoaFunction(
+    val name: String,
+    val def: FunctionDef,
+    val defaults: Map<String, Any?>,
+    val closure: io.kixi.boa.Environment
+) {
+    override fun toString(): String = Py.repr(this)
 }

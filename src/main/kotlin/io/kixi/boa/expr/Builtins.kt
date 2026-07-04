@@ -64,6 +64,9 @@ object Builtins {
 
     val RANGE = BoaType("range", { it is BoaRange }, ::ctorRange)
 
+    /** What `type(f)` reports for user-defined functions (not constructible). */
+    val FUNCTION = BoaType("function", { it is BoaFunction })
+
     /** Ki addition: arbitrary-precision decimal, backed by [BigDecimal]. */
     val DEC = BoaType("Dec", { it is BigDecimal }, ::ctorDec)
 
@@ -79,6 +82,7 @@ object Builtins {
         is BoaDict -> DICT
         is BoaSet -> SET
         is BoaRange -> RANGE
+        is BoaFunction -> FUNCTION
         is BoaType -> TYPE
         else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }

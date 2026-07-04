@@ -3,30 +3,106 @@ package io.kixi.boa
 import io.kixi.boa.expr.*
 
 /**
- * A variable scope. Resolves names first against user bindings, then the
- * builtin namespaces (which the current [Capabilities] may narrow).
+ * A variable scope — one link in Boa's lexical scope chain.
+ *
+ * The module scope has no [parent]; each function call creates a child of
+ * the function's defining (closure) environment. Name resolution follows
+ * Python's LEGB rule, with the parser-computed [localNames] deciding what is
+ * local (making UnboundLocalError possible), and [globalDecls] /
+ * [nonlocalDecls] rerouting reads *and* writes the way `global`/`nonlocal`
+ * declarations do. Builtins resolve last, narrowed by the current
+ * [Capabilities].
  */
-class Environment(private val owner: Interpreter) {
+class Environment(
+    private val owner: Interpreter,
+    val parent: Environment? = null,
+    private val localNames: Set<String> = emptySet(),
+    private val globalDecls: Set<String> = emptySet(),
+    private val nonlocalDecls: Set<String> = emptySet()
+) {
 
     private val vars = LinkedHashMap<String, Any?>()
 
     /** Enforced annotations (`x: int = ...`) — full Boa mode only. */
     private val declared = HashMap<String, BoaType>()
 
+    val isModule: Boolean get() = parent == null
+
+    private val module: Environment
+        get() {
+            var e = this
+            while (e.parent != null) e = e.parent!!
+            return e
+        }
+
+    /** True when [name] is one of this frame's locals (bound or not yet). */
+    internal fun hasLocal(name: String): Boolean =
+        name in localNames || vars.containsKey(name)
+
+    /** The nearest enclosing *function* frame owning [name], for nonlocal. */
+    private fun nonlocalOwner(name: String): Environment? {
+        var e = parent
+        while (e != null && !e.isModule) {
+            if (e.hasLocal(name)) return e
+            e = e.parent
+        }
+        return null
+    }
+
     fun lookup(name: String, pos: Int): Any? {
-        if (vars.containsKey(name)) return vars[name]
+        if (!isModule) {
+            if (name in globalDecls) return module.lookup(name, pos)
+            if (name in nonlocalDecls) {
+                val o = nonlocalOwner(name)
+                if (o != null && o.vars.containsKey(name)) return o.vars[name]
+                throw NameError(
+                    "cannot access free variable '$name' where it is not " +
+                            "associated with a value in enclosing scope", pos
+                )
+            }
+            if (name in localNames) {
+                if (vars.containsKey(name)) return vars[name]
+                throw UnboundLocalError(
+                    "cannot access local variable '$name' where it is not " +
+                            "associated with a value", pos
+                )
+            }
+        }
+        var e: Environment? = this
+        while (e != null) {
+            if (e.vars.containsKey(name)) return e.vars[name]
+            e = e.parent
+        }
         Builtins.python[name]?.let { return it }
         if (owner.capabilities.has(BoaFeature.KI_TYPES))
             Builtins.ki[name]?.let { return it }
         throw NameError("name '$name' is not defined", pos)
     }
 
-    fun contains(name: String): Boolean =
-        vars.containsKey(name) || Builtins.python.containsKey(name) ||
-            (owner.capabilities.has(BoaFeature.KI_TYPES) && Builtins.ki.containsKey(name))
+    fun contains(name: String): Boolean {
+        var e: Environment? = this
+        while (e != null) {
+            if (e.vars.containsKey(name)) return true
+            e = e.parent
+        }
+        return Builtins.python.containsKey(name) ||
+                (owner.capabilities.has(BoaFeature.KI_TYPES) && Builtins.ki.containsKey(name))
+    }
 
-    /** Plain assignment — re-checks any enforced annotation on [name]. */
+    /** Plain assignment — honors global/nonlocal and enforced annotations. */
     fun assign(name: String, value: Any?) {
+        if (!isModule) {
+            if (name in globalDecls) {
+                module.assign(name, value)
+                return
+            }
+            if (name in nonlocalDecls) {
+                val o = nonlocalOwner(name)
+                    ?: throw NameError("no binding for nonlocal '$name' found")
+                o.vars[name] = value
+                return
+            }
+        }
         if (owner.capabilities.has(BoaFeature.TYPE_ENFORCEMENT)) {
             val t = declared[name]
             if (t != null && !t.matches(value)) {
@@ -58,7 +134,7 @@ class Environment(private val owner: Interpreter) {
         }
     }
 
-    /** Kotlin interop: raw access to the binding map. */
+    /** Kotlin interop: raw access to this frame's binding map. */
     fun bindings(): Map<String, Any?> = vars
 
     fun setRaw(name: String, value: Any?) {
@@ -83,10 +159,26 @@ class Environment(private val owner: Interpreter) {
  */
 class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
+    /**
+     * Where `say` writes. Defaults to stdout; assign from Kotlin to redirect,
+     * e.g. `boa.sayOut = { logView.append(it + "\n") }`. Receives the final
+     * (possibly ANSI-styled) line without a trailing newline.
+     */
+    var sayOut: (String) -> Unit = ::println
+
     val globals = Environment(this)
     private val evaluator = Evaluator(globals).also { ev ->
         ev.bodyExecutor = { stmts, echo -> execStmts(stmts, echo) }
+        ev.functionCaller = { fn, posArgs, kwArgs -> callFunction(fn, posArgs, kwArgs) }
     }
+
+    /** The current frame — module globals at top level, a call frame inside one. */
+    private var env: Environment
+        get() = evaluator.env
+        set(value) { evaluator.env = value }
+
+    /** Guards against runaway recursion, like CPython's recursion limit. */
+    private var callDepth = 0
 
     /**
      * Executes one physical line (which may hold several `;`-separated
@@ -136,94 +228,271 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         override fun fillInStackTrace(): Throwable = this
     }
 
+    private class ReturnSignal(val value: Any?) : RuntimeException() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
     private fun execStmts(stmts: List<Stmt>, echo: (String) -> Unit) {
         for (stmt in stmts) execStmt(stmt, echo)
     }
 
     private fun execStmt(stmt: Stmt, echo: (String) -> Unit) {
         when (stmt) {
-        is ExprStmt -> {
-            val value = evaluator.eval(stmt.expr)
-            if (value != null) echo(Py.repr(value))
-        }
-
-        is If ->
-            if (Py.truthy(evaluator.eval(stmt.condition))) execStmts(stmt.body, echo)
-            else execStmts(stmt.orElse, echo)
-
-        is While -> {
-            var broke = false
-            while (Py.truthy(evaluator.eval(stmt.condition))) {
-                try {
-                    execStmts(stmt.body, echo)
-                } catch (e: BreakSignal) {
-                    broke = true
-                    break
-                } catch (e: ContinueSignal) {
-                    // next iteration
-                }
+            is ExprStmt -> {
+                val value = evaluator.eval(stmt.expr)
+                if (value != null) echo(Py.repr(value))
             }
-            if (!broke) execStmts(stmt.orElse, echo)
-        }
 
-        is For -> {
-            val it = Py.iterator(evaluator.eval(stmt.iterable))
-            var broke = false
-            while (it.hasNext()) {
-                globals.assign(stmt.target.id, it.next())
-                try {
-                    execStmts(stmt.body, echo)
-                } catch (e: BreakSignal) {
-                    broke = true
-                    break
-                } catch (e: ContinueSignal) {
-                    // next iteration
+            is If ->
+                if (Py.truthy(evaluator.eval(stmt.condition))) execStmts(stmt.body, echo)
+                else execStmts(stmt.orElse, echo)
+
+            is While -> {
+                var broke = false
+                while (Py.truthy(evaluator.eval(stmt.condition))) {
+                    try {
+                        execStmts(stmt.body, echo)
+                    } catch (e: BreakSignal) {
+                        broke = true
+                        break
+                    } catch (e: ContinueSignal) {
+                        // next iteration
+                    }
                 }
+                if (!broke) execStmts(stmt.orElse, echo)
             }
-            if (!broke) execStmts(stmt.orElse, echo)
-        }
 
-        is WhenStmt -> {
-            val body = evaluator.selectWhenBody(
-                stmt.subject != null,
-                stmt.subject?.let { evaluator.eval(it) },
-                stmt.branches,
-                stmt.orElse
-            )
-            if (body != null) execStmts(body, echo)
-        }
+            is For -> {
+                val it = Py.iterator(evaluator.eval(stmt.iterable))
+                var broke = false
+                while (it.hasNext()) {
+                    env.assign(stmt.target.id, it.next())
+                    try {
+                        execStmts(stmt.body, echo)
+                    } catch (e: BreakSignal) {
+                        broke = true
+                        break
+                    } catch (e: ContinueSignal) {
+                        // next iteration
+                    }
+                }
+                if (!broke) execStmts(stmt.orElse, echo)
+            }
 
-        is BreakStmt -> throw BreakSignal
-        is ContinueStmt -> throw ContinueSignal
-        is PassStmt -> {}
+            is WhenStmt -> {
+                val body = evaluator.selectWhenBody(
+                    stmt.subject != null,
+                    stmt.subject?.let { evaluator.eval(it) },
+                    stmt.branches,
+                    stmt.orElse
+                )
+                if (body != null) execStmts(body, echo)
+            }
 
-        else -> execSimple(stmt)
+            is Say -> execSay(stmt)
+
+            is FunctionDef -> defineFunction(stmt)
+            is Return -> throw ReturnSignal(stmt.value?.let { evaluator.eval(it) })
+            is GlobalDecl -> {}    // scope directive — applied by the parser's analysis
+            is NonlocalDecl -> {}  // scope directive — applied by the parser's analysis
+
+            is BreakStmt -> throw BreakSignal
+            is ContinueStmt -> throw ContinueSignal
+            is PassStmt -> {}
+
+            else -> execSimple(stmt)
         }
+    }
+
+    /** ANSI color palette for `say`'s color option (256-color indices). */
+    private val sayColors = mapOf(
+        "black" to 0, "red" to 1, "green" to 2, "yellow" to 3, "blue" to 4,
+        "magenta" to 5, "cyan" to 6, "white" to 7, "gray" to 8, "grey" to 8,
+        "orange" to 208, "aqua" to 37, "darkred" to 124, "pink" to 213,
+        "purple" to 129, "teal" to 30
+    )
+
+    private fun execSay(stmt: Say) {
+        val text = Py.str(evaluator.eval(stmt.value))
+        val codes = ArrayList<String>()
+        stmt.color?.let {
+            val c = evaluator.eval(it)
+            if (c != null) {
+                if (c !is String) throw TypeError(
+                    "say color must be str, not '${Py.typeName(c)}'"
+                )
+                val idx = sayColors[c.lowercase()]
+                    ?: throw ValueError(
+                        "unknown say color '$c' (try: ${sayColors.keys.joinToString(", ")})"
+                    )
+                codes.add("38;5;$idx")
+            }
+        }
+        stmt.bold?.let { if (Py.truthy(evaluator.eval(it))) codes.add("1") }
+        stmt.italic?.let { if (Py.truthy(evaluator.eval(it))) codes.add("3") }
+        sayOut(
+            if (codes.isEmpty()) text
+            else "\u001B[${codes.joinToString(";")}m$text\u001B[0m"
+        )
     }
 
     private fun execSimple(stmt: Stmt) {
         when (stmt) {
-        is Assign -> {
-            val value = evaluator.eval(stmt.value)
-            for (target in stmt.targets) assignTo(target, value)
-        }
-        is AnnAssign -> {
-            val annotation = evaluator.eval(stmt.annotation)
-            val hasValue = stmt.value != null
-            val value = if (hasValue) evaluator.eval(stmt.value!!) else null
-            globals.assignAnnotated(stmt.target.id, annotation, value, hasValue)
-        }
-        is AugAssign -> {
-            val current = when (val t = stmt.target) {
-                is Name -> globals.lookup(t.id, t.pos)
-                is Subscript -> evaluator.evalSubscript(t)
-                else -> throw SyntaxError("invalid augmented assignment target")
+            is Assign -> {
+                val value = evaluator.eval(stmt.value)
+                for (target in stmt.targets) assignTo(target, value)
             }
-            val result = augmented(stmt.op, current, evaluator.eval(stmt.value))
-            assignTo(stmt.target, result)
+            is AnnAssign -> {
+                val annotation = evaluator.eval(stmt.annotation)
+                val hasValue = stmt.value != null
+                val value = if (hasValue) evaluator.eval(stmt.value!!) else null
+                env.assignAnnotated(stmt.target.id, annotation, value, hasValue)
+            }
+            is AugAssign -> {
+                val current = when (val t = stmt.target) {
+                    is Name -> env.lookup(t.id, t.pos)
+                    is Subscript -> evaluator.evalSubscript(t)
+                    else -> throw SyntaxError("invalid augmented assignment target")
+                }
+                val result = augmented(stmt.op, current, evaluator.eval(stmt.value))
+                assignTo(stmt.target, result)
+            }
+            else -> throw IllegalStateException("unknown statement $stmt")
         }
-        else -> throw IllegalStateException("unknown statement $stmt")
+    }
+
+    // ── functions ───────────────────────────────────────────────────────────
+
+    /** Executes a `def`: evaluates annotations/defaults now, binds the function. */
+    private fun defineFunction(stmt: FunctionDef) {
+        // nonlocal declarations must resolve to an enclosing function local —
+        // CPython rejects this at compile time; Boa rejects when the def runs.
+        for (nm in stmt.nonlocalDecls) {
+            var e: Environment? = env
+            var found = false
+            while (e != null && !e.isModule) {
+                if (e.hasLocal(nm)) { found = true; break }
+                e = e.parent
+            }
+            if (!found) throw SyntaxError("no binding for nonlocal '$nm' found", stmt.pos)
         }
+        val defaults = LinkedHashMap<String, Any?>()
+        for (p in stmt.params) {
+            p.annotation?.let { evaluator.eval(it) }  // evaluated, discarded (Python)
+            if (p.default != null) defaults[p.name] = evaluator.eval(p.default)
+        }
+        stmt.returns?.let { evaluator.eval(it) }
+        env.assign(stmt.name, BoaFunction(stmt.name, stmt, defaults, env))
+    }
+
+    /**
+     * Calls a user-defined function: binds arguments with CPython's algorithm
+     * and error messages, runs the body in a fresh frame whose parent is the
+     * function's closure, and unwinds `return` via [ReturnSignal]. Expression
+     * statements inside function bodies never echo.
+     */
+    internal fun callFunction(
+        fn: BoaFunction,
+        posArgs: List<Any?>,
+        kwArgs: Map<String, Any?>
+    ): Any? {
+        val d = fn.def
+        val posParams = d.params.filter { it.kind == ParamKind.POSITIONAL }
+        val varPos = d.params.firstOrNull { it.kind == ParamKind.VAR_POSITIONAL }
+        val kwOnly = d.params.filter { it.kind == ParamKind.KEYWORD_ONLY }
+        val varKw = d.params.firstOrNull { it.kind == ParamKind.VAR_KEYWORD }
+        val slots = LinkedHashMap<String, Any?>()
+
+        // positional arguments
+        for (i in posParams.indices) if (i < posArgs.size) slots[posParams[i].name] = posArgs[i]
+        if (posArgs.size > posParams.size) {
+            if (varPos == null) throw TypeError(takesMessage(fn, posParams, posArgs.size))
+            slots[varPos.name] = BoaTuple(posArgs.subList(posParams.size, posArgs.size).toList())
+        } else if (varPos != null) {
+            slots[varPos.name] = BoaTuple(emptyList())
+        }
+
+        // keyword arguments
+        val extra = if (varKw != null) BoaDict() else null
+        for ((k, v) in kwArgs) {
+            val matches = d.params.any {
+                it.name == k &&
+                        (it.kind == ParamKind.POSITIONAL || it.kind == ParamKind.KEYWORD_ONLY)
+            }
+            when {
+                matches -> {
+                    if (slots.containsKey(k)) throw TypeError(
+                        "${fn.name}() got multiple values for argument '$k'"
+                    )
+                    slots[k] = v
+                }
+                extra != null -> extra.setItem(k, v)
+                else -> throw TypeError(
+                    "${fn.name}() got an unexpected keyword argument '$k'"
+                )
+            }
+        }
+        if (varKw != null) slots[varKw.name] = extra!!
+
+        // defaults, then missing-argument errors
+        fun fillOrMissing(params: List<Param>, kindLabel: String) {
+            val missing = ArrayList<String>()
+            for (p in params) {
+                if (slots.containsKey(p.name)) continue
+                if (fn.defaults.containsKey(p.name)) slots[p.name] = fn.defaults[p.name]
+                else missing.add(p.name)
+            }
+            if (missing.isNotEmpty()) {
+                val names = when (missing.size) {
+                    1 -> "'${missing[0]}'"
+                    2 -> "'${missing[0]}' and '${missing[1]}'"
+                    else -> missing.dropLast(1).joinToString(", ") { "'$it'" } +
+                            ", and '${missing.last()}'"
+                }
+                throw TypeError(
+                    "${fn.name}() missing ${missing.size} required $kindLabel " +
+                            "argument${if (missing.size == 1) "" else "s"}: $names"
+                )
+            }
+        }
+        fillOrMissing(posParams, "positional")
+        fillOrMissing(kwOnly, "keyword-only")
+
+        // run the body in a fresh frame
+        if (callDepth >= RECURSION_LIMIT)
+            throw RecursionError("maximum recursion depth exceeded")
+        val frame = Environment(this, fn.closure, d.localNames, d.globalDecls, d.nonlocalDecls)
+        for ((k, v) in slots) frame.setRaw(k, v)
+        val saved = env
+        env = frame
+        callDepth++
+        try {
+            execStmts(d.body) { }  // function bodies never echo
+            return null
+        } catch (e: ReturnSignal) {
+            return e.value
+        } catch (e: StackOverflowError) {
+            // The JVM stack can run out before RECURSION_LIMIT on very deep
+            // recursion; surface it as Python would rather than killing the REPL.
+            throw RecursionError("maximum recursion depth exceeded")
+        } finally {
+            env = saved
+            callDepth--
+        }
+    }
+
+    private fun takesMessage(fn: BoaFunction, posParams: List<Param>, given: Int): String {
+        val required = posParams.count { !fn.defaults.containsKey(it.name) }
+        val total = posParams.size
+        val takes =
+            if (required == total) "$total positional argument${if (total == 1) "" else "s"}"
+            else "from $required to $total positional arguments"
+        val were = if (given == 1) "1 was" else "$given were"
+        return "${fn.name}() takes $takes but $were given"
+    }
+
+    private companion object {
+        const val RECURSION_LIMIT = 1000
     }
 
     /**
@@ -260,7 +529,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
     private fun assignTo(target: Node, value: Any?) {
         when (target) {
-            is Name -> globals.assign(target.id, value)
+            is Name -> env.assign(target.id, value)
             is Subscript -> {
                 val container = evaluator.eval(target.target)
                 val index = evaluator.evalIndex(target.index)

@@ -105,7 +105,9 @@ class Lexer(private val src: String) {
             "if" to TokenType.IF, "else" to TokenType.ELSE, "elif" to TokenType.ELIF,
             "while" to TokenType.WHILE, "for" to TokenType.FOR,
             "break" to TokenType.BREAK, "continue" to TokenType.CONTINUE,
-            "pass" to TokenType.PASS
+            "pass" to TokenType.PASS,
+            "def" to TokenType.DEF, "return" to TokenType.RETURN,
+            "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL
         )
     }
 
@@ -143,6 +145,9 @@ class Lexer(private val src: String) {
             when {
                 c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) ->
                     out.add(lexNumber())
+
+                (c == 'r' || c == 'R') && (peek(1) == '\'' || peek(1) == '"') ->
+                    out.add(lexString(raw = true))
 
                 c == '_' || c.isLetter() -> out.add(lexName())
 
@@ -184,8 +189,15 @@ class Lexer(private val src: String) {
 
     // ── strings ─────────────────────────────────────────────────────────────
 
-    private fun lexString(): Token {
+    /**
+     * Lexes a string literal; [raw] handles Python raw strings (`r"..."` /
+     * `R'...'`), where escape sequences stay verbatim but a backslash still
+     * prevents the following quote from terminating the literal — exactly
+     * CPython's rule, so `r"\d+"` is `\d+` and `r"a\"b"` is `a\"b`.
+     */
+    private fun lexString(raw: Boolean = false): Token {
         val start = i
+        if (raw) i++ // the r/R prefix
         val quote = src[i]
         i++
         val sb = StringBuilder()
@@ -197,6 +209,14 @@ class Lexer(private val src: String) {
                 c == quote -> {
                     i++
                     return Token(TokenType.STRING, src.substring(start, i), start, sb.toString())
+                }
+                c == '\\' && raw -> {
+                    sb.append(c)               // keep the backslash verbatim...
+                    i++
+                    if (i >= n || src[i] == '\n')
+                        throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
+                    sb.append(src[i])          // ...and the char it shields (even a quote)
+                    i++
                 }
                 c == '\\' -> {
                     i++
@@ -268,7 +288,11 @@ class Lexer(private val src: String) {
             }
 
             '+' -> if (peek(1) == '=') dbl(TokenType.PLUSEQ) else single(TokenType.PLUS)
-            '-' -> if (peek(1) == '=') dbl(TokenType.MINUSEQ) else single(TokenType.MINUS)
+            '-' -> when {
+                peek(1) == '=' -> dbl(TokenType.MINUSEQ)
+                peek(1) == '>' -> dbl(TokenType.ARROW)
+                else -> single(TokenType.MINUS)
+            }
             '%' -> if (peek(1) == '=') dbl(TokenType.PERCENTEQ) else single(TokenType.PERCENT)
             '|' -> if (peek(1) == '=') dbl(TokenType.PIPEEQ) else single(TokenType.PIPE)
             '^' -> if (peek(1) == '=') dbl(TokenType.CARETEQ) else single(TokenType.CARET)

@@ -16,6 +16,7 @@ enum class TokenType {
 
     // Keywords (statement level)
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
+    DEF, RETURN, GLOBAL, NONLOCAL,
 
     // Layout (multi-line source structure)
     NEWLINE,    // end of a logical line
@@ -55,6 +56,8 @@ enum class TokenType {
     ASSIGN,     // =
     PLUSEQ, MINUSEQ, STAREQ, SLASHEQ, DSLASHEQ, PERCENTEQ, DSTAREQ,
     PIPEEQ, CARETEQ, AMPEQ, LSHIFTEQ, RSHIFTEQ,
+
+    ARROW,      // ->  (return annotation)
 
     // Delimiters
     LPAREN,     // (

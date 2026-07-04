@@ -38,7 +38,20 @@ class IndentationError(detail: String, pos: Int = -1) :
 class ZeroDivisionError(detail: String) : BoaError("ZeroDivisionError", detail)
 
 /** Raised when a name (variable or builtin) cannot be resolved. */
-class NameError(detail: String, pos: Int = -1) : BoaError("NameError", detail, pos)
+open class NameError : BoaError {
+    constructor(detail: String, pos: Int = -1) : super("NameError", detail, pos)
+    protected constructor(kind: String, detail: String, pos: Int) : super(kind, detail, pos)
+}
+
+/**
+ * Raised when a local variable is read before assignment. A [NameError]
+ * subclass rendering as `UnboundLocalError: ...`, matching CPython.
+ */
+class UnboundLocalError(detail: String, pos: Int = -1) :
+    NameError("UnboundLocalError", detail, pos)
+
+/** Raised when the call stack exceeds the recursion limit. */
+class RecursionError(detail: String) : BoaError("RecursionError", detail)
 
 /** Raised for operations on inappropriate types, matching Python's messages. */
 class TypeError(detail: String, pos: Int = -1) : BoaError("TypeError", detail, pos)

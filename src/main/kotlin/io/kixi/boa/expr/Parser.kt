@@ -74,14 +74,16 @@ class Parser(
             TokenType.RSHIFTEQ to TokenType.RSHIFT
         )
 
-        private val EXPR_START = setOf(
-        TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
-        TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
-        TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
-        TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT
-    )
+        private val SAY_OPTIONS = setOf("color", "bold", "italic")
 
-    private val MUL_OPS = setOf(
+        private val EXPR_START = setOf(
+            TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
+            TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
+            TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
+            TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT
+        )
+
+        private val MUL_OPS = setOf(
             TokenType.STAR, TokenType.SLASH, TokenType.DSLASH, TokenType.PERCENT
         )
     }
@@ -90,6 +92,9 @@ class Parser(
 
     /** How deep inside loop bodies we are — validates `break`/`continue`. */
     private var loopDepth = 0
+
+    /** How deep inside function bodies we are — validates `return`/`nonlocal`. */
+    private var funcDepth = 0
 
     fun parseStatements(): List<Stmt> {
         val out = ArrayList<Stmt>()
@@ -110,6 +115,7 @@ class Parser(
 
     /** A full statement: compound (`if`/`while`/`for`/`when`) or a simple-statement line. */
     private fun statementFull(): List<Stmt> = when {
+        peek().type == TokenType.DEF -> listOf(funcDef())
         peek().type == TokenType.IF -> listOf(ifStmt())
         peek().type == TokenType.WHILE -> listOf(whileStmt())
         peek().type == TokenType.FOR -> listOf(forStmt())
@@ -121,7 +127,7 @@ class Parser(
     private fun simpleLine(): List<Stmt> {
         val out = ArrayList<Stmt>()
         while (true) {
-            out.add(statement())
+            out.add(if (atSayKeyword()) sayStmt() else statement())
             if (peek().type == TokenType.SEMI) {
                 next()
                 if (peek().type == TokenType.NEWLINE || peek().type == TokenType.EOF) break
@@ -146,6 +152,249 @@ class Parser(
         }
     }
 
+    // ── functions ───────────────────────────────────────────────────────────
+
+    /** `NAME (',' NAME)*` — for global/nonlocal declarations. */
+    private fun nameList(): List<String> {
+        val names = ArrayList<String>()
+        names.add(expect(TokenType.NAME).value as String)
+        while (peek().type == TokenType.COMMA) {
+            next()
+            names.add(expect(TokenType.NAME).value as String)
+        }
+        return names
+    }
+
+    /** `'def' NAME '(' params ')' ['->' ternary] ':' suite` */
+    private fun funcDef(): Stmt {
+        val kw = next() // 'def'
+        val nameTok = expect(TokenType.NAME)
+        expect(TokenType.LPAREN)
+        val params = paramList()
+        expect(TokenType.RPAREN)
+        var returns: Node? = null
+        if (peek().type == TokenType.ARROW) {
+            next()
+            returns = ternary()
+        }
+        // A def opens a fresh control-flow context: `break` in the body isn't
+        // "inside" an enclosing loop, and `return` becomes legal.
+        val savedLoop = loopDepth
+        loopDepth = 0
+        funcDepth++
+        val body = suite("function definition")
+        funcDepth--
+        loopDepth = savedLoop
+
+        // Scope analysis — what CPython's symbol table pass does at compile
+        // time: every name bound in the body is local unless declared
+        // global/nonlocal; parameters are always local.
+        val bound = HashSet<String>()
+        val globals = HashSet<String>()
+        val nonlocals = HashSet<String>()
+        collectBindings(body, bound, globals, nonlocals)
+        for (p in params) {
+            if (p.name in globals)
+                throw SyntaxError("name '${p.name}' is parameter and global", kw.pos)
+            if (p.name in nonlocals)
+                throw SyntaxError("name '${p.name}' is parameter and nonlocal", kw.pos)
+        }
+        for (n in globals) if (n in nonlocals)
+            throw SyntaxError("name '$n' is nonlocal and global", kw.pos)
+        val locals = HashSet<String>(params.map { it.name })
+        locals.addAll(bound)
+        locals.removeAll(globals)
+        locals.removeAll(nonlocals)
+        return FunctionDef(
+            nameTok.value as String, params, returns, body,
+            locals, globals, nonlocals, kw.pos
+        )
+    }
+
+    /** Formal parameters: positional [with defaults], `*args`, keyword-only, `**kwargs`. */
+    private fun paramList(): List<Param> {
+        val params = ArrayList<Param>()
+        val seen = HashSet<String>()
+        var afterStar = false      // saw `*` or `*args` — following params are keyword-only
+        var bareStar = false       // saw a bare `*` — must be followed by a named param
+        var sawVarKeyword = false
+        var sawDefault = false
+
+        fun addParam(p: Param, pos: Int) {
+            if (!seen.add(p.name)) throw SyntaxError(
+                "duplicate argument '${p.name}' in function definition", pos
+            )
+            params.add(p)
+        }
+
+        while (peek().type != TokenType.RPAREN) {
+            if (sawVarKeyword) throw SyntaxError("invalid syntax", peek().pos)
+            when (peek().type) {
+                TokenType.STAR -> {
+                    val st = next()
+                    if (afterStar) throw SyntaxError("invalid syntax", st.pos)
+                    afterStar = true
+                    if (peek().type == TokenType.NAME) {
+                        val n = next()
+                        if (peek().type == TokenType.ASSIGN) throw SyntaxError(
+                            "var-positional argument cannot have default value", n.pos
+                        )
+                        addParam(Param(n.value as String, paramAnnotation(), null,
+                            ParamKind.VAR_POSITIONAL), n.pos)
+                    } else {
+                        bareStar = true
+                    }
+                }
+                TokenType.DSTAR -> {
+                    next()
+                    val n = expect(TokenType.NAME)
+                    if (peek().type == TokenType.ASSIGN) throw SyntaxError(
+                        "var-keyword argument cannot have default value", n.pos
+                    )
+                    addParam(Param(n.value as String, paramAnnotation(), null,
+                        ParamKind.VAR_KEYWORD), n.pos)
+                    sawVarKeyword = true
+                }
+                TokenType.NAME -> {
+                    val n = next()
+                    val annotation = paramAnnotation()
+                    var default: Node? = null
+                    if (peek().type == TokenType.ASSIGN) {
+                        next()
+                        default = ternary()
+                    }
+                    val kind = if (afterStar) ParamKind.KEYWORD_ONLY else ParamKind.POSITIONAL
+                    if (kind == ParamKind.POSITIONAL) {
+                        if (default != null) sawDefault = true
+                        else if (sawDefault) throw SyntaxError(
+                            "parameter without a default follows parameter with a default",
+                            n.pos
+                        )
+                    }
+                    if (kind == ParamKind.KEYWORD_ONLY) bareStar = false
+                    addParam(Param(n.value as String, annotation, default, kind), n.pos)
+                }
+                else -> throw SyntaxError("invalid syntax", peek().pos)
+            }
+            if (peek().type != TokenType.COMMA) break
+            next()
+        }
+        if (bareStar) throw SyntaxError(
+            "named arguments must follow bare *", peek().pos
+        )
+        return params
+    }
+
+    /** Optional `':' ternary` parameter annotation. */
+    private fun paramAnnotation(): Node? {
+        if (peek().type != TokenType.COLON) return null
+        next()
+        return ternary()
+    }
+
+    /**
+     * Collects the names a statement list binds (assignment targets, for
+     * targets, nested def names) and its global/nonlocal declarations —
+     * recursing into block bodies and when-expression branch bodies, but
+     * never into nested function bodies, which are their own scopes.
+     */
+    private fun collectBindings(
+        stmts: List<Stmt>,
+        bound: MutableSet<String>,
+        globals: MutableSet<String>,
+        nonlocals: MutableSet<String>
+    ) {
+        fun expr(n: Node?) {
+            if (n is WhenExpr) {
+                for (b in n.branches) collectBindings(b.body, bound, globals, nonlocals)
+                collectBindings(n.orElse, bound, globals, nonlocals)
+            }
+        }
+        for (s in stmts) when (s) {
+            is Assign -> {
+                for (t in s.targets) if (t is Name) bound.add(t.id)
+                expr(s.value)
+            }
+            is AnnAssign -> bound.add(s.target.id)
+            is AugAssign -> {
+                if (s.target is Name) bound.add((s.target as Name).id)
+                expr(s.value)
+            }
+            is For -> {
+                bound.add(s.target.id)
+                collectBindings(s.body, bound, globals, nonlocals)
+                collectBindings(s.orElse, bound, globals, nonlocals)
+            }
+            is While -> {
+                collectBindings(s.body, bound, globals, nonlocals)
+                collectBindings(s.orElse, bound, globals, nonlocals)
+            }
+            is If -> {
+                collectBindings(s.body, bound, globals, nonlocals)
+                collectBindings(s.orElse, bound, globals, nonlocals)
+            }
+            is WhenStmt -> {
+                for (b in s.branches) collectBindings(b.body, bound, globals, nonlocals)
+                s.orElse?.let { collectBindings(it, bound, globals, nonlocals) }
+            }
+            is FunctionDef -> bound.add(s.name) // its body is a separate scope
+            is GlobalDecl -> globals.addAll(s.names)
+            is NonlocalDecl -> nonlocals.addAll(s.names)
+            is ExprStmt -> expr(s.expr)
+            is Return -> expr(s.value)
+            else -> {}
+        }
+    }
+
+    // ── say (Boa extension) ─────────────────────────────────────────────────
+
+    /**
+     * `say` is a *soft* keyword like `when`: it introduces a say statement
+     * only at statement start, followed by something an expression can start
+     * with. Everything else (`say = 5`, `say += 1`, bare `say`, `say: int`)
+     * parses as the ordinary identifier `say`. Note `say(x)` — while it looks
+     * like a call — is a say statement with a parenthesized value; shadow
+     * `say` with a callable and you lose the statement form's terseness, not
+     * correctness.
+     */
+    private fun atSayKeyword(): Boolean {
+        if (!kiSyntax) return false
+        val t = peek()
+        if (t.type != TokenType.NAME || t.value != "say") return false
+        return tokens[pos + 1].type in EXPR_START
+    }
+
+    /** `'say' value (',' option)*` */
+    private fun sayStmt(): Stmt {
+        val kw = next() // 'say'
+        val value = ternary()
+        var color: Node? = null
+        var bold: Node? = null
+        var italic: Node? = null
+        while (peek().type == TokenType.COMMA) {
+            next()
+            val t = peek()
+            if (t.type == TokenType.NEWLINE || t.type == TokenType.EOF ||
+                t.type == TokenType.SEMI) break // trailing comma
+            val isOption = t.type == TokenType.NAME && t.value in SAY_OPTIONS &&
+                    tokens[pos + 1].type == TokenType.ASSIGN
+            if (!isOption) throw SyntaxError(
+                "say takes a single value — for several, use a list: say [a, b]", t.pos
+            )
+            next(); next() // NAME '='
+            val v = ternary()
+            when (t.value) {
+                "color" -> { if (color != null) dupOption(t); color = v }
+                "bold" -> { if (bold != null) dupOption(t); bold = v }
+                else -> { if (italic != null) dupOption(t); italic = v }
+            }
+        }
+        return Say(value, color, bold, italic, kw.pos)
+    }
+
+    private fun dupOption(t: Token): Nothing =
+        throw SyntaxError("duplicate say option '${t.value}'", t.pos)
+
     // ── when (Boa extension) ────────────────────────────────────────────────
 
     /**
@@ -169,7 +418,7 @@ class Parser(
             next() // 'when'
             ternary()
             val hit = peek().type == TokenType.COLON &&
-                tokens[pos + 1].type == TokenType.NEWLINE
+                    tokens[pos + 1].type == TokenType.NEWLINE
             pos = save
             hit
         } catch (e: SyntaxError) {
@@ -287,11 +536,21 @@ class Parser(
                 if (peek().type == TokenType.NOT) { next(); MatcherKind.IS_NOT }
                 else MatcherKind.IS
             }
+            // `matches` is soft even here: only a keyword when followed by an
+            // expression, so a branch on a variable literally named `matches`
+            // (`matches:` / `matches,`) still works.
+            t.type == TokenType.NAME && t.value == "matches" &&
+                    tokens[pos + 1].type in EXPR_START -> {
+                next(); MatcherKind.MATCHES
+            }
             else -> MatcherKind.EQ
         }
         if (kind != MatcherKind.EQ && !hasSubject) throw SyntaxError(
-            "'${if (kind == MatcherKind.IN || kind == MatcherKind.NOT_IN) "in" else "is"}' " +
-                "matcher requires a 'when' subject", t.pos
+            "'${when (kind) {
+                MatcherKind.IN, MatcherKind.NOT_IN -> "in"
+                MatcherKind.MATCHES -> "matches"
+                else -> "is"
+            }}' matcher requires a 'when' subject", t.pos
         )
         return WhenMatcher(kind, ternary())
     }
@@ -386,6 +645,25 @@ class Parser(
                 val t = next()
                 if (loopDepth == 0) throw SyntaxError("'break' outside loop", t.pos)
                 return BreakStmt(t.pos)
+            }
+            TokenType.RETURN -> {
+                val t = next()
+                if (funcDepth == 0) throw SyntaxError("'return' outside function", t.pos)
+                // assignRhs, not testlist: `return when score:` is natural Boa,
+                // so return-position accepts a when-expression like an assignment RHS.
+                val value = if (peek().type in EXPR_START) assignRhs() else null
+                return Return(value, t.pos)
+            }
+            TokenType.GLOBAL -> {
+                val t = next()
+                return GlobalDecl(nameList(), t.pos)
+            }
+            TokenType.NONLOCAL -> {
+                val t = next()
+                if (funcDepth == 0) throw SyntaxError(
+                    "nonlocal declaration not allowed at module level", t.pos
+                )
+                return NonlocalDecl(nameList(), t.pos)
             }
             TokenType.CONTINUE -> {
                 val t = next()
@@ -633,16 +911,55 @@ class Parser(
                 TokenType.LPAREN -> {
                     next()
                     val args = ArrayList<Node>()
+                    val keywords = ArrayList<Keyword>()
+                    var sawKeyword = false
+                    var sawDstarUnpack = false
                     if (peek().type != TokenType.RPAREN) {
-                        args.add(ternary())
-                        while (peek().type == TokenType.COMMA) {
+                        while (true) {
+                            when {
+                                peek().type == TokenType.STAR -> {
+                                    val st = next()
+                                    if (sawDstarUnpack) throw SyntaxError(
+                                        "iterable argument unpacking follows " +
+                                                "keyword argument unpacking", st.pos
+                                    )
+                                    args.add(Starred(ternary(), st.pos))
+                                }
+                                peek().type == TokenType.DSTAR -> {
+                                    next()
+                                    sawKeyword = true
+                                    sawDstarUnpack = true
+                                    keywords.add(Keyword(null, ternary()))
+                                }
+                                peek().type == TokenType.NAME &&
+                                        tokens[pos + 1].type == TokenType.ASSIGN -> {
+                                    val nameTok = next()
+                                    next() // '='
+                                    val nm = nameTok.value as String
+                                    if (keywords.any { it.name == nm }) throw SyntaxError(
+                                        "keyword argument repeated: $nm", nameTok.pos
+                                    )
+                                    sawKeyword = true
+                                    keywords.add(Keyword(nm, ternary()))
+                                }
+                                else -> {
+                                    if (sawKeyword) throw SyntaxError(
+                                        if (sawDstarUnpack)
+                                            "positional argument follows " +
+                                                    "keyword argument unpacking"
+                                        else "positional argument follows keyword argument",
+                                        peek().pos
+                                    )
+                                    args.add(ternary())
+                                }
+                            }
+                            if (peek().type != TokenType.COMMA) break
                             next()
                             if (peek().type == TokenType.RPAREN) break
-                            args.add(ternary())
                         }
                     }
                     expect(TokenType.RPAREN)
-                    Call(node, args, t.pos)
+                    Call(node, args, t.pos, keywords)
                 }
                 TokenType.LBRACKET -> {
                     next()

@@ -13,7 +13,7 @@ import io.kixi.boa.Interpreter
  * val shown  = Evaluator.evalToString("1 / 3")  // "0.3333333333333333"
  * ```
  */
-class Evaluator(private val env: Environment) {
+class Evaluator(var env: Environment) {
 
     /**
      * Executes a list of statements with the given echo sink — injected by the
@@ -21,6 +21,9 @@ class Evaluator(private val env: Environment) {
      * this Evaluator is used standalone for pure expressions.
      */
     var bodyExecutor: ((List<Stmt>, (String) -> Unit) -> Unit)? = null
+
+    /** Calls a user-defined function — injected by the Interpreter. */
+    var functionCaller: ((BoaFunction, List<Any?>, Map<String, Any?>) -> Any?)? = null
 
     fun eval(node: Node): Any? = when (node) {
         is WhenExpr -> evalWhen(node)
@@ -73,10 +76,50 @@ class Evaluator(private val env: Environment) {
 
         is Call -> {
             val f = eval(node.func)
-            val args = node.args.map { eval(it) }
+            val args = ArrayList<Any?>()
+            for (a in node.args) {
+                if (a is Starred) {
+                    val it = Py.iterator(eval(a.value))
+                    while (it.hasNext()) args.add(it.next())
+                } else {
+                    args.add(eval(a))
+                }
+            }
+            val kwargs = LinkedHashMap<String, Any?>()
+            for (k in node.keywords) {
+                if (k.name == null) { // **mapping
+                    val m = eval(k.value)
+                    if (m !is BoaDict) throw TypeError(
+                        "argument after ** must be a mapping, not ${Py.typeName(m)}"
+                    )
+                    for ((key, value) in m.entries()) {
+                        if (key !is String) throw TypeError("keywords must be strings")
+                        if (kwargs.containsKey(key)) throw TypeError(
+                            "got multiple values for keyword argument '$key'"
+                        )
+                        kwargs[key] = value
+                    }
+                } else {
+                    if (kwargs.containsKey(k.name)) throw TypeError(
+                        "got multiple values for keyword argument '${k.name}'"
+                    )
+                    kwargs[k.name] = eval(k.value)
+                }
+            }
             when (f) {
-                is BoaCallable -> f(args)
+                is BoaFunction -> {
+                    val caller = functionCaller
+                        ?: throw IllegalStateException("function call outside an interpreter")
+                    caller(f, args, kwargs)
+                }
+                is BoaCallable -> {
+                    if (kwargs.isNotEmpty())
+                        throw TypeError("${f.name}() takes no keyword arguments")
+                    f(args)
+                }
                 is BoaType -> {
+                    if (kwargs.isNotEmpty())
+                        throw TypeError("${f.name}() takes no keyword arguments")
                     val ctor = f.construct
                         ?: throw TypeError("cannot create '${f.name}' instances")
                     ctor(args)
@@ -86,6 +129,7 @@ class Evaluator(private val env: Environment) {
         }
 
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
+        is Starred -> throw SyntaxError("invalid syntax")   // only legal inside a call
         else -> throw IllegalStateException("unknown node $node")
     }
 
@@ -143,7 +187,29 @@ class Evaluator(private val env: Environment) {
             MatcherKind.NOT_IN -> !Ops.contains(eval(m.expr), subject)
             MatcherKind.IS -> isMatch(subject, eval(m.expr))
             MatcherKind.IS_NOT -> !isMatch(subject, eval(m.expr))
+            MatcherKind.MATCHES -> regexMatch(subject, eval(m.expr))
         }
+
+    /**
+     * `matches` matcher: full-match regex test (Kotlin `Regex.matches`, in the
+     * pattern-matching spirit of `when` — use `.*` to search). The subject and
+     * pattern must both be str; anything else fails loudly rather than
+     * stringifying. Patterns are typically raw strings, e.g. `matches r"\d+"`.
+     */
+    private fun regexMatch(subject: Any?, pattern: Any?): Boolean {
+        if (pattern !is String) throw TypeError(
+            "'matches' pattern must be str, not '${Py.typeName(pattern)}'"
+        )
+        if (subject !is String) throw TypeError(
+            "'matches' requires a str subject, not '${Py.typeName(subject)}'"
+        )
+        val re = try {
+            Regex(pattern)
+        } catch (e: Exception) {
+            throw ValueError("invalid regex pattern: ${e.message?.lineSequence()?.first()}")
+        }
+        return re.matches(subject)
+    }
 
     /**
      * `is` in matcher position: a type operand means `isinstance` (the Kotlin
