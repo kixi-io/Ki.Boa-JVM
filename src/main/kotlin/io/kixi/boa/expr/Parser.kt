@@ -16,7 +16,8 @@ package io.kixi.boa.expr
  *
  * Expression grammar (precedence low → high), matching Python 3:
  * ```
- * ternary    := or ('if' or 'else' ternary)?
+ * ternary    := lambdef | or ('if' or 'else' ternary)?
+ * lambdef    := 'lambda' [params] ':' ternary
  * or         := and ('or' and)*
  * and        := not ('and' not)*
  * not        := 'not' not | comparison
@@ -80,7 +81,8 @@ class Parser(
             TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
-            TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT
+            TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
+            TokenType.LAMBDA
         )
 
         private val MUL_OPS = setOf(
@@ -170,7 +172,7 @@ class Parser(
         val kw = next() // 'def'
         val nameTok = expect(TokenType.NAME)
         expect(TokenType.LPAREN)
-        val params = paramList()
+        val params = paramList(TokenType.RPAREN, allowAnnotations = true)
         expect(TokenType.RPAREN)
         var returns: Node? = null
         if (peek().type == TokenType.ARROW) {
@@ -211,8 +213,14 @@ class Parser(
         )
     }
 
-    /** Formal parameters: positional [with defaults], `*args`, keyword-only, `**kwargs`. */
-    private fun paramList(): List<Param> {
+    /**
+     * Formal parameters: positional [with defaults], `*args`, keyword-only,
+     * `**kwargs`. Shared by `def` (closer `)`, annotations allowed) and
+     * `lambda` (closer `:`, annotations forbidden — in `lambda x: int` the
+     * colon is the body separator, so `lambda x: int: x` is a SyntaxError,
+     * exactly like CPython).
+     */
+    private fun paramList(closer: TokenType, allowAnnotations: Boolean): List<Param> {
         val params = ArrayList<Param>()
         val seen = HashSet<String>()
         var afterStar = false      // saw `*` or `*args` — following params are keyword-only
@@ -227,7 +235,9 @@ class Parser(
             params.add(p)
         }
 
-        while (peek().type != TokenType.RPAREN) {
+        fun maybeAnnotation(): Node? = if (allowAnnotations) paramAnnotation() else null
+
+        while (peek().type != closer) {
             if (sawVarKeyword) throw SyntaxError("invalid syntax", peek().pos)
             when (peek().type) {
                 TokenType.STAR -> {
@@ -239,7 +249,7 @@ class Parser(
                         if (peek().type == TokenType.ASSIGN) throw SyntaxError(
                             "var-positional argument cannot have default value", n.pos
                         )
-                        addParam(Param(n.value as String, paramAnnotation(), null,
+                        addParam(Param(n.value as String, maybeAnnotation(), null,
                             ParamKind.VAR_POSITIONAL), n.pos)
                     } else {
                         bareStar = true
@@ -251,13 +261,13 @@ class Parser(
                     if (peek().type == TokenType.ASSIGN) throw SyntaxError(
                         "var-keyword argument cannot have default value", n.pos
                     )
-                    addParam(Param(n.value as String, paramAnnotation(), null,
+                    addParam(Param(n.value as String, maybeAnnotation(), null,
                         ParamKind.VAR_KEYWORD), n.pos)
                     sawVarKeyword = true
                 }
                 TokenType.NAME -> {
                     val n = next()
-                    val annotation = paramAnnotation()
+                    val annotation = maybeAnnotation()
                     var default: Node? = null
                     if (peek().type == TokenType.ASSIGN) {
                         next()
@@ -290,6 +300,37 @@ class Parser(
         if (peek().type != TokenType.COLON) return null
         next()
         return ternary()
+    }
+
+    /**
+     * `'lambda' [params] ':' ternary` — an anonymous function expression.
+     *
+     * Sits exactly where CPython's grammar puts `lambdef` — the `test`
+     * (ternary) level — so `lambda: a if c else b` binds the conditional
+     * inside the body, `x = lambda: 1, 2` builds a tuple whose first item is
+     * the lambda, and `not lambda: 1` / `1 + lambda: 1` are syntax errors,
+     * just as in Python. Parameters reuse the full `def` machinery (defaults,
+     * `*args`, keyword-only, `**kwargs`), minus annotations.
+     *
+     * Desugars to a [FunctionDef] named `<lambda>` whose body is a single
+     * `return`, so argument binding, closures, the recursion limit, and call
+     * error messages are all shared with `def`. The body is a plain
+     * expression — it can bind nothing and declare nothing — so scope
+     * analysis reduces to "locals = params"; free names resolve through the
+     * closure chain at call time (LEGB), which is what makes
+     * `lambda x: x * n` inside a `def` capture `n`.
+     */
+    private fun lambdaExpr(): Node {
+        val kw = next() // 'lambda'
+        val params = paramList(TokenType.COLON, allowAnnotations = false)
+        expect(TokenType.COLON)
+        val body = ternary()
+        return Lambda(
+            FunctionDef(
+                "<lambda>", params, null, listOf(Return(body, kw.pos)),
+                HashSet(params.map { it.name }), emptySet(), emptySet(), kw.pos
+            )
+        )
     }
 
     /**
@@ -734,6 +775,7 @@ class Parser(
     }
 
     private fun ternary(): Node {
+        if (peek().type == TokenType.LAMBDA) return lambdaExpr()
         val body = or()
         if (peek().type != TokenType.IF) return body
         next()
@@ -1076,7 +1118,7 @@ class Parser(
     private fun startsExpression(t: TokenType): Boolean = when (t) {
         TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.NAME,
         TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
-        TokenType.PLUS, TokenType.MINUS, TokenType.TILDE,
+        TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true
         else -> false
     }

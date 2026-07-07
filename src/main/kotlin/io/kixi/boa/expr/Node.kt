@@ -176,6 +176,16 @@ data class FunctionDef(
 /** `return [value]` — validated by the parser to appear only inside a def. */
 data class Return(val value: Node?, val pos: Int) : Stmt
 
+/**
+ * `lambda params: expr` — an anonymous function expression (CPython
+ * semantics). The parser desugars it into a [FunctionDef] carrier named
+ * `<lambda>` whose body is a single [Return] of the expression, so argument
+ * binding, closures, the recursion limit, and every call error message are
+ * shared with `def`. Parameter defaults are evaluated each time the lambda
+ * expression itself evaluates — exactly CPython's MAKE_FUNCTION timing.
+ */
+data class Lambda(val def: FunctionDef) : Node
+
 /** `global n1, n2, ...` — scope directive; a no-op at execution time. */
 data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 

@@ -95,13 +95,13 @@ class Evaluator(var env: Environment) {
                     for ((key, value) in m.entries()) {
                         if (key !is String) throw TypeError("keywords must be strings")
                         if (kwargs.containsKey(key)) throw TypeError(
-                            "got multiple values for keyword argument '$key'"
+                            "${calleeDesc(f)} got multiple values for keyword argument '$key'"
                         )
                         kwargs[key] = value
                     }
                 } else {
                     if (kwargs.containsKey(k.name)) throw TypeError(
-                        "got multiple values for keyword argument '${k.name}'"
+                        "${calleeDesc(f)} got multiple values for keyword argument '${k.name}'"
                     )
                     kwargs[k.name] = eval(k.value)
                 }
@@ -128,9 +128,35 @@ class Evaluator(var env: Environment) {
             }
         }
 
+        // A lambda expression evaluates to a fresh function closing over the
+        // current frame; defaults are evaluated *now* — on every evaluation of
+        // the lambda expression itself — matching CPython's MAKE_FUNCTION
+        // (which is what makes `lambda i=i: i` inside a loop capture each i).
+        is Lambda -> {
+            val d = node.def
+            val defaults = LinkedHashMap<String, Any?>()
+            for (p in d.params) if (p.default != null) defaults[p.name] = eval(p.default)
+            BoaFunction(d.name, d, defaults, env)
+        }
+
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
         is Starred -> throw SyntaxError("invalid syntax")   // only legal inside a call
         else -> throw IllegalStateException("unknown node $node")
+    }
+
+    /**
+     * How CPython names the callee in call-site kwargs-merge errors
+     * (`X got multiple values for keyword argument 'k'`): functions, builtins
+     * and types as `name()`, anything else by its repr. Documented deviation:
+     * CPython 3.12 prefixes user-defined functions with their defining module
+     * (`__main__.f()`, `__main__.<lambda>()`); Boa has no module system yet,
+     * so the prefix is omitted.
+     */
+    private fun calleeDesc(f: Any?): String = when (f) {
+        is BoaFunction -> "${f.name}()"
+        is BoaCallable -> "${f.name}()"
+        is BoaType -> "${f.name}()"
+        else -> Py.repr(f)
     }
 
     fun evalSubscript(node: Subscript): Any? =

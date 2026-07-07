@@ -12,7 +12,7 @@ enum class TokenType {
     TRUE, FALSE, NONE,
 
     // Keywords (expression level)
-    AND, OR, NOT, IN, IS, IF, ELSE,
+    AND, OR, NOT, IN, IS, IF, ELSE, LAMBDA,
 
     // Keywords (statement level)
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,

@@ -10,7 +10,8 @@ import java.math.BigInteger
  *    and `_` digit separators), and `0x` / `0o` / `0b` based integers.
  *    Integer literals parse to [BigInteger] (arbitrary precision); floats to [Double].
  *  - String literals in single or double quotes with Python escape sequences.
- *  - Identifiers and the keywords `True False None and or not in is if else`.
+ *  - Identifiers and the Python keywords (`True`, `and`, `if`, `lambda`,
+ *    `def`, `return`, ... — see [KEYWORDS]).
  *  - Operators `+ - * / // % ** | ^ & ~ << >> == != < <= > >= =` and the
  *    augmented assignment forms, the Boa range operators `..` and `..<`,
  *    plus `( ) [ ] { } : , ;`.
@@ -107,7 +108,8 @@ class Lexer(private val src: String) {
             "break" to TokenType.BREAK, "continue" to TokenType.CONTINUE,
             "pass" to TokenType.PASS,
             "def" to TokenType.DEF, "return" to TokenType.RETURN,
-            "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL
+            "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL,
+            "lambda" to TokenType.LAMBDA
         )
     }
 
@@ -324,7 +326,7 @@ class Lexer(private val src: String) {
             }
             '=' -> if (peek(1) == '=') dbl(TokenType.EQEQ) else single(TokenType.ASSIGN)
             '!' -> if (peek(1) == '=') dbl(TokenType.NE)
-                   else throw SyntaxError("invalid syntax", start)
+            else throw SyntaxError("invalid syntax", start)
 
             else -> throw SyntaxError("invalid syntax", start)
         }
