@@ -5,33 +5,87 @@ import java.math.BigInteger
 import java.math.RoundingMode
 
 /**
+ * How builtins call back into arbitrary Boa callables (user functions
+ * included): `(callee, positionalArgs) -> result`. The Evaluator supplies the
+ * implementation; higher-order builtins like `map` and `sorted(key=)` capture
+ * it, which keeps lazy iterators bound to the interpreter that created them.
+ */
+typealias BoaCall = (Any?, List<Any?>) -> Any?
+
+/** Placeholder call hook for direct invocations from Kotlin (tests, tools). */
+val NO_CALL: BoaCall = { _, _ ->
+    throw IllegalStateException("builtin call hook unavailable outside an evaluator")
+}
+
+/**
  * A Boa type object — what `type(x)` returns and what names like `int` and
  * `str` resolve to. Calling a type object invokes its constructor; type
  * objects are also what annotations (`x: int = 5`) evaluate to.
+ *
+ * Constructors come in two shapes. [construct] is positional-only; the
+ * Evaluator rejects keyword arguments to it with CPython's generic
+ * `X() takes no keyword arguments`. Types whose CPython constructors accept
+ * keywords (`dict`, `str`, `int`, `zip`, `enumerate`) — or that must call
+ * user code (`map`, `filter`) — define [constructKw] instead, which receives
+ * the keyword map and the [BoaCall] hook and does its own validation.
  */
 class BoaType(
     val name: String,
     val matches: (Any?) -> Boolean,
-    val construct: ((List<Any?>) -> Any?)? = null
+    val construct: ((List<Any?>) -> Any?)? = null,
+    val constructKw: ((List<Any?>, Map<String, Any?>, BoaCall) -> Any?)? = null
 ) {
     override fun toString(): String = Py.repr(this)
 }
 
-/** A builtin function, e.g. `len` or `print`. */
+/**
+ * A builtin function, e.g. `len` or `sorted`.
+ *
+ * Two shapes, like [BoaType]'s constructors: the positional-only form rejects
+ * all keywords with `name() takes no keyword arguments`, while the
+ * keyword-aware form declares its accepted names ([kwNames]) — unknown ones
+ * raise CPython's `'k' is an invalid keyword argument for name()` (using
+ * [kwErrName], which exists because CPython's `sorted` reports `sort()`
+ * there) — and receives the keyword map plus the [BoaCall] hook.
+ *
+ * Builtins whose CPython arity messages don't fit the generic
+ * `takes ... arguments (N given)` template are constructed with wide bounds
+ * and validate arity themselves.
+ */
 class BoaCallable(
     val name: String,
     private val minArgs: Int,
     private val maxArgs: Int,
-    private val fn: (List<Any?>) -> Any?
+    private val kwNames: Set<String>?,
+    private val kwErrName: String = name,
+    private val fn: (List<Any?>, Map<String, Any?>, BoaCall) -> Any?
 ) {
-    operator fun invoke(args: List<Any?>): Any? {
+    /** Positional-only builtin: all keyword arguments are rejected. */
+    constructor(name: String, minArgs: Int, maxArgs: Int, fn: (List<Any?>) -> Any?) :
+            this(name, minArgs, maxArgs, null, name, { a, _, _ -> fn(a) })
+
+    /** Positional-only builtin that can call back into user code. */
+    constructor(name: String, minArgs: Int, maxArgs: Int, fn: (List<Any?>, BoaCall) -> Any?) :
+            this(name, minArgs, maxArgs, null, name, { a, _, c -> fn(a, c) })
+
+    operator fun invoke(
+        args: List<Any?>,
+        kwargs: Map<String, Any?> = emptyMap(),
+        call: BoaCall = NO_CALL
+    ): Any? {
+        if (kwargs.isNotEmpty()) {
+            val allowed = kwNames
+                ?: throw TypeError("$name() takes no keyword arguments")
+            for (k in kwargs.keys) if (k !in allowed)
+                throw TypeError("'$k' is an invalid keyword argument for $kwErrName()")
+        }
         if (args.size < minArgs || (maxArgs >= 0 && args.size > maxArgs)) {
             val expected = if (minArgs == maxArgs) "exactly $minArgs"
             else if (maxArgs < 0) "at least $minArgs"
             else "$minArgs to $maxArgs"
             throw TypeError("$name() takes $expected argument${if (maxArgs == 1) "" else "s"} (${args.size} given)")
         }
-        return fn(args)
+        return fn(args, kwargs, call)
     }
 
     override fun toString(): String = Py.repr(this)
@@ -49,15 +103,16 @@ object Builtins {
     val NONE_TYPE = BoaType("NoneType", { it == null })
 
     // isinstance(True, int) is True in Python: bool is a subtype of int.
-    val INT = BoaType("int", { it is BigInteger || it is Boolean }, ::ctorInt)
+    val INT = BoaType("int", { it is BigInteger || it is Boolean }, constructKw = ::ctorInt)
     val FLOAT = BoaType("float", { it is Double }, ::ctorFloat)
     val BOOL = BoaType("bool", { it is Boolean }, { args -> args.size == 1 && Py.truthy(args[0]) })
-    val STR = BoaType("str", { it is String }, { args -> if (args.isEmpty()) "" else Py.str(args[0]) })
+    val STR = BoaType("str", { it is String }, constructKw = ::ctorStr)
     val LIST = BoaType("list", { it is List<*> && it !is BoaTuple }, ::ctorList)
     val TUPLE = BoaType("tuple", { it is BoaTuple }, { args -> BoaTuple(ctorList(args)) })
-    val DICT = BoaType("dict", { it is BoaDict }, ::ctorDict)
+    val DICT = BoaType("dict", { it is BoaDict }, constructKw = ::ctorDict)
     val SET = BoaType("set", { it is BoaSet }, ::ctorSet)
-    val TYPE = BoaType("type", { it is BoaType }, { args ->
+    val TYPE = BoaType("type", { it is BoaType }, constructKw = { args, kwargs, _ ->
+        if (kwargs.isNotEmpty()) throw TypeError("type() takes 1 or 3 arguments")
         if (args.size == 1) typeOf(args[0])
         else throw TypeError("type() takes 1 argument in Boa")
     })
@@ -83,13 +138,76 @@ object Builtins {
         is BoaSet -> SET
         is BoaRange -> RANGE
         is BoaFunction -> FUNCTION
+        is BoaIterator -> iteratorType(v.pyTypeName)
         is BoaType -> TYPE
         else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }
 
     // ── constructors ────────────────────────────────────────────────────────
 
-    private fun ctorInt(args: List<Any?>): Any {
+    private fun ctorInt(args: List<Any?>, kwargs: Map<String, Any?>, call: BoaCall): Any {
+        for (k in kwargs.keys) if (k != "base")
+            throw TypeError("'$k' is an invalid keyword argument for int()")
+        val total = args.size + kwargs.size
+        if (total > 2) throw TypeError("int() takes at most 2 arguments ($total given)")
+        val hasBase = args.size == 2 || kwargs.containsKey("base")
+        if (!hasBase) return intFromValue(args)
+        if (args.isEmpty()) throw TypeError("int() missing string argument")
+        val baseVal = if (args.size == 2) args[1] else kwargs["base"]
+        val base = Py.asBigInt(baseVal)?.toInt()
+            ?: throw TypeError("'${Py.typeName(baseVal)}' object cannot be interpreted as an integer")
+        if (base != 0 && (base < 2 || base > 36))
+            throw ValueError("int() base must be >= 2 and <= 36, or 0")
+        val v = args[0]
+        if (v !is String) throw TypeError("int() can't convert non-string with explicit base")
+        return parseIntBase(v, base)
+    }
+
+    /** Explicit-base parsing: prefixes, base 0 auto-detection, underscores. */
+    private fun parseIntBase(s: String, declaredBase: Int): BigInteger {
+        fun bad(): Nothing =
+            throw ValueError("invalid literal for int() with base $declaredBase: ${Py.repr(s)}")
+        var body = s.trim()
+        if (body.isEmpty()) bad()
+        var sign = BigInteger.ONE
+        if (body.startsWith("+")) body = body.substring(1)
+        else if (body.startsWith("-")) { sign = BigInteger.valueOf(-1); body = body.substring(1) }
+        var base = declaredBase
+        if (body.length >= 2 && body[0] == '0') {
+            val prefBase = when (body[1].lowercaseChar()) {
+                'b' -> 2; 'o' -> 8; 'x' -> 16; else -> 0
+            }
+            if (prefBase != 0 && (base == 0 || base == prefBase)) {
+                base = prefBase
+                body = body.substring(2)
+                // one underscore is allowed right after the prefix: '0x_ff'
+                if (body.startsWith("_")) body = body.substring(1)
+            }
+        }
+        if (base == 0) {
+            // Prefixless base 0 is decimal, but nonzero values may not have
+            // leading zeros ('010' is invalid; '0' and '00' are fine).
+            base = 10
+            val digits = body.replace("_", "")
+            if (digits.length > 1 && digits[0] == '0' && !digits.all { it == '0' }) bad()
+        }
+        if (body.isEmpty() || body.first() == '_' || body.last() == '_') bad()
+        val sb = StringBuilder()
+        var prevUnderscore = false
+        for (c in body) {
+            if (c == '_') {
+                if (prevUnderscore) bad()
+                prevUnderscore = true
+                continue
+            }
+            prevUnderscore = false
+            if (Character.digit(c, base) < 0) bad()
+            sb.append(c)
+        }
+        return sign.multiply(BigInteger(sb.toString(), base))
+    }
+
+    private fun intFromValue(args: List<Any?>): Any {
         if (args.isEmpty()) return BigInteger.ZERO
         val v = args[0]
         return when (v) {
@@ -162,6 +280,26 @@ object Builtins {
         return sign * (d as Double)
     }
 
+    private fun ctorStr(args: List<Any?>, kwargs: Map<String, Any?>, call: BoaCall): Any {
+        for (k in kwargs.keys) if (k != "object" && k != "encoding" && k != "errors")
+            throw TypeError("'$k' is an invalid keyword argument for str()")
+        val total = args.size + kwargs.size
+        if (total > 3) throw TypeError("str() takes at most 3 arguments ($total given)")
+        if (kwargs.containsKey("object") && args.isNotEmpty())
+            throw TypeError("argument for str() given by name ('object') and position (1)")
+        val hasObject = args.isNotEmpty() || kwargs.containsKey("object")
+        val obj = if (args.isNotEmpty()) args[0] else kwargs["object"]
+        val decoding = args.size >= 2 ||
+                kwargs.containsKey("encoding") || kwargs.containsKey("errors")
+        if (decoding && hasObject) {
+            // Boa has no bytes type, so every decode request fails like CPython's
+            // str(str, encoding=...) / str(other, encoding=...).
+            if (obj is String) throw TypeError("decoding str is not supported")
+            throw TypeError("decoding to str: need a bytes-like object, ${Py.typeName(obj)} found")
+        }
+        return if (hasObject) Py.str(obj) else ""
+    }
+
     private fun ctorDec(args: List<Any?>): Any {
         if (args.isEmpty()) return BigDecimal.ZERO
         val v = args[0]
@@ -209,14 +347,256 @@ object Builtins {
         return s
     }
 
-    private fun ctorDict(args: List<Any?>): BoaDict {
+    private fun ctorDict(args: List<Any?>, kwargs: Map<String, Any?>, call: BoaCall): BoaDict {
+        if (args.size > 1) throw TypeError("dict expected at most 1 argument, got ${args.size}")
         val d = BoaDict()
         if (args.isNotEmpty()) {
-            val v = args[0]
-            if (v !is BoaDict) throw TypeError("'${Py.typeName(v)}' object is not iterable")
-            for ((k, value) in v.entries()) d.setItem(k, value)
+            when (val v = args[0]) {
+                is BoaDict -> for ((k, value) in v.entries()) d.setItem(k, value)
+                else -> {
+                    // An iterable of key/value pairs — dict(zip(ks, vs)) and friends.
+                    var i = 0
+                    for (elem in Py.iterator(v)) {
+                        val pair = try {
+                            val out = ArrayList<Any?>(2)
+                            val inner = Py.iterator(elem)
+                            while (inner.hasNext()) out.add(inner.next())
+                            out
+                        } catch (e: TypeError) {
+                            throw TypeError(
+                                "cannot convert dictionary update sequence element #$i to a sequence"
+                            )
+                        }
+                        if (pair.size != 2) throw ValueError(
+                            "dictionary update sequence element #$i has length ${pair.size}; 2 is required"
+                        )
+                        d.setItem(pair[0], pair[1])
+                        i++
+                    }
+                }
+            }
         }
+        // Keyword arguments are entries; they overwrite the positional source.
+        for ((k, value) in kwargs) d.setItem(k, value)
         return d
+    }
+
+    // ── lazy iterators (map, filter, zip, enumerate, reversed, iter) ────────
+
+    /** Canonical type object per iterator flavor, so type(x) identities hold. */
+    private val iteratorTypes = java.util.concurrent.ConcurrentHashMap<String, BoaType>()
+
+    internal fun iteratorType(n: String): BoaType = when (n) {
+        "map" -> MAP
+        "filter" -> FILTER
+        "zip" -> ZIP
+        "enumerate" -> ENUMERATE
+        "reversed" -> REVERSED
+        else -> iteratorTypes.computeIfAbsent(n) { name ->
+            BoaType(name, { it is BoaIterator && it.pyTypeName == name })
+        }
+    }
+
+    /**
+     * Single-slot lookahead base for lazy builtin iterators. Subclasses
+     * produce the next element — or [END] — in [compute]; callbacks and
+     * strictness checks run inside it, so errors surface on `hasNext`,
+     * exactly when CPython's iterator protocol would raise. Once [END] is
+     * seen the iterator is permanently exhausted (a callable_iterator never
+     * calls its function again after hitting the sentinel).
+     */
+    private val END = Any()
+
+    private abstract class Lookahead : Iterator<Any?> {
+        private var buffered = false
+        private var done = false
+        private var pending: Any? = null
+
+        protected abstract fun compute(): Any?
+
+        final override fun hasNext(): Boolean {
+            if (done) return false
+            if (!buffered) {
+                val v = compute()
+                if (v === END) {
+                    done = true
+                    return false
+                }
+                pending = v
+                buffered = true
+            }
+            return true
+        }
+
+        final override fun next(): Any? {
+            if (!hasNext()) throw NoSuchElementException()
+            buffered = false
+            val v = pending
+            pending = null
+            return v
+        }
+    }
+
+    private fun mapIterator(f: Any?, iters: List<Iterator<Any?>>, call: BoaCall) =
+        BoaIterator("map", object : Lookahead() {
+            override fun compute(): Any? {
+                val row = ArrayList<Any?>(iters.size)
+                for (it in iters) {
+                    if (!it.hasNext()) return END
+                    row.add(it.next())
+                }
+                return call(f, row)
+            }
+        })
+
+    private fun filterIterator(f: Any?, source: Iterator<Any?>, call: BoaCall) =
+        BoaIterator("filter", object : Lookahead() {
+            override fun compute(): Any? {
+                while (source.hasNext()) {
+                    val v = source.next()
+                    val keep = if (f == null) Py.truthy(v)
+                    else Py.truthy(call(f, listOf(v)))
+                    if (keep) return v
+                }
+                return END
+            }
+        })
+
+    private fun zipIterator(iters: List<Iterator<Any?>>, strict: Boolean) =
+        BoaIterator("zip", object : Lookahead() {
+            override fun compute(): Any? {
+                if (iters.isEmpty()) return END
+                val row = ArrayList<Any?>(iters.size)
+                for (i in iters.indices) {
+                    val it = iters[i]
+                    if (!it.hasNext()) {
+                        if (!strict) return END
+                        if (i == 0) {
+                            for (j in 1 until iters.size) if (iters[j].hasNext()) throw ValueError(
+                                "zip() argument ${j + 1} is longer than ${argRange(j)}"
+                            )
+                            return END
+                        }
+                        throw ValueError("zip() argument ${i + 1} is shorter than ${argRange(i)}")
+                    }
+                    row.add(it.next())
+                }
+                return BoaTuple(row)
+            }
+
+            private fun argRange(k: Int) = if (k == 1) "argument 1" else "arguments 1-$k"
+        })
+
+    private fun enumerateIterator(source: Iterator<Any?>, start: BigInteger) =
+        BoaIterator("enumerate", object : Lookahead() {
+            private var count = start
+            override fun compute(): Any? {
+                if (!source.hasNext()) return END
+                val pair = BoaTuple(listOf(count, source.next()))
+                count = count.add(BigInteger.ONE)
+                return pair
+            }
+        })
+
+    private fun callableIterator(f: Any?, sentinel: Any?, call: BoaCall) =
+        BoaIterator("callable_iterator", object : Lookahead() {
+            override fun compute(): Any? {
+                val v = call(f, emptyList())
+                return if (Py.eq(sentinel, v)) END else v
+            }
+        })
+
+    private fun reversedSnapshot(name: String, items: List<Any?>) =
+        BoaIterator(name, object : Lookahead() {
+            private var i = items.size - 1
+            override fun compute(): Any? = if (i < 0) END else items[i--]
+        })
+
+    val MAP = BoaType(
+        "map", { it is BoaIterator && it.pyTypeName == "map" },
+        constructKw = { args, kwargs, call ->
+            if (kwargs.isNotEmpty()) throw TypeError("map() takes no keyword arguments")
+            if (args.size < 2) throw TypeError("map() must have at least two arguments.")
+            mapIterator(args[0], args.drop(1).map { Py.iterator(it) }, call)
+        }
+    )
+
+    val FILTER = BoaType(
+        "filter", { it is BoaIterator && it.pyTypeName == "filter" },
+        constructKw = { args, kwargs, call ->
+            if (kwargs.isNotEmpty()) throw TypeError("filter() takes no keyword arguments")
+            if (args.size != 2) throw TypeError("filter expected 2 arguments, got ${args.size}")
+            filterIterator(args[0], Py.iterator(args[1]), call)
+        }
+    )
+
+    val ZIP = BoaType(
+        "zip", { it is BoaIterator && it.pyTypeName == "zip" },
+        constructKw = { args, kwargs, _ ->
+            if (kwargs.size > 1)
+                throw TypeError("zip() takes at most 1 keyword argument (${kwargs.size} given)")
+            for (k in kwargs.keys) if (k != "strict")
+                throw TypeError("'$k' is an invalid keyword argument for zip()")
+            zipIterator(args.map { Py.iterator(it) }, Py.truthy(kwargs["strict"] ?: false))
+        }
+    )
+
+    val ENUMERATE = BoaType(
+        "enumerate", { it is BoaIterator && it.pyTypeName == "enumerate" },
+        constructKw = { args, kwargs, _ ->
+            if (args.size > 2)
+                throw TypeError("enumerate() takes at most 2 arguments (${args.size} given)")
+            for (k in kwargs.keys) if (k != "iterable" && k != "start")
+                throw TypeError("'$k' is an invalid keyword argument for enumerate()")
+            // CPython reports a keyword that duplicates a positional — or that
+            // is present while `iterable` is missing — as an *invalid* keyword.
+            if (kwargs.containsKey("iterable") && args.isNotEmpty())
+                throw TypeError("'iterable' is an invalid keyword argument for enumerate()")
+            if (kwargs.containsKey("start") && args.size >= 2)
+                throw TypeError("'start' is an invalid keyword argument for enumerate()")
+            val hasIterable = args.isNotEmpty() || kwargs.containsKey("iterable")
+            if (!hasIterable) {
+                if (kwargs.containsKey("start"))
+                    throw TypeError("'start' is an invalid keyword argument for enumerate()")
+                throw TypeError("enumerate() missing required argument 'iterable'")
+            }
+            val iterable = if (args.isNotEmpty()) args[0] else kwargs["iterable"]
+            val start = if (args.size < 2 && !kwargs.containsKey("start")) BigInteger.ZERO
+            else {
+                val s = if (args.size == 2) args[1] else kwargs["start"]
+                Py.asBigInt(s) ?: throw TypeError(
+                    "'${Py.typeName(s)}' object cannot be interpreted as an integer"
+                )
+            }
+            enumerateIterator(Py.iterator(iterable), start)
+        }
+    )
+
+    val REVERSED = BoaType(
+        "reversed", { it is BoaIterator && it.pyTypeName == "reversed" },
+        { args ->
+            if (args.size != 1) throw TypeError("reversed expected 1 argument, got ${args.size}")
+            when (val v = args[0]) {
+                is BoaTuple -> reversedSnapshot("reversed", v.items)
+                is String -> reversedSnapshot("reversed", v.map { it.toString() })
+                is List<*> -> reversedSnapshot("list_reverseiterator", v)
+                is BoaRange -> reversedRange(v)
+                is BoaDict -> reversedSnapshot("dict_reversekeyiterator", v.keys().toList())
+                else -> throw TypeError("'${Py.typeName(v)}' object is not reversible")
+            }
+        }
+    )
+
+    /** Lazy reversal of a range: the mirrored range, without materializing. */
+    private fun reversedRange(r: BoaRange): BoaIterator {
+        val len = r.length
+        val source: Iterator<Any?> = if (len.signum() == 0) emptyList<Any?>().iterator()
+        else BoaRange(
+            r.start.add(len.subtract(BigInteger.ONE).multiply(r.step)),
+            r.start.subtract(r.step),
+            r.step.negate()
+        ).iterator()
+        return BoaIterator("range_iterator", source)
     }
 
     // ── builtin functions ───────────────────────────────────────────────────
@@ -245,9 +625,17 @@ object Builtins {
         }
     }
 
-    private val ROUND = BoaCallable("round", 1, 2) { args ->
-        val v = args[0]
-        val nd = if (args.size == 2) args[1] else null
+    private val ROUND = BoaCallable(
+        "round", 0, -1, setOf("number", "ndigits")
+    ) { args, kwargs, _ ->
+        val total = args.size + kwargs.size
+        if (total > 2) throw TypeError("round() takes at most 2 arguments ($total given)")
+        if (kwargs.containsKey("number") && args.isNotEmpty())
+            throw TypeError("argument for round() given by name ('number') and position (1)")
+        if (!(args.isNotEmpty() || kwargs.containsKey("number")))
+            throw TypeError("round() missing required argument 'number' (pos 1)")
+        val v = if (args.isNotEmpty()) args[0] else kwargs["number"]
+        val nd = if (args.size == 2) args[1] else kwargs["ndigits"]
         val ndigits = if (nd == null) null
         else Py.asBigInt(nd)?.toInt()
             ?: throw TypeError("'${Py.typeName(nd)}' object cannot be interpreted as an integer")
@@ -276,25 +664,64 @@ object Builtins {
         }
     }
 
-    private fun minMax(name: String, want: Int): BoaCallable = BoaCallable(name, 1, -1) { args ->
-        val items = if (args.size == 1) iterate(args[0]) else args
-        if (items.isEmpty()) throw ValueError("$name() iterable argument is empty")
-        var best = items[0]
-        for (i in 1 until items.size) {
-            val cand = items[i]
-            if (Ops.compare(if (want > 0) CmpOp.GT else CmpOp.LT, cand, best)) best = cand
+    private fun minMax(name: String, want: Int): BoaCallable =
+        BoaCallable(name, 0, -1, setOf("key", "default")) { args, kwargs, call ->
+            if (args.isEmpty())
+                throw TypeError("$name expected at least 1 argument, got 0")
+            val hasDefault = kwargs.containsKey("default")
+            if (hasDefault && args.size > 1) throw TypeError(
+                "Cannot specify a default for $name() with multiple positional arguments"
+            )
+            val key = kwargs["key"]  // key=None behaves like no key, as in CPython
+            val op = if (want > 0) CmpOp.GT else CmpOp.LT
+            val source = if (args.size == 1) Py.iterator(args[0]) else args.iterator()
+            var best: Any? = null
+            var bestKey: Any? = null
+            var seen = false
+            for (item in source) {
+                val k = if (key == null) item else call(key, listOf(item))
+                if (!seen || Ops.compare(op, k, bestKey)) {
+                    best = item
+                    bestKey = k
+                    seen = true
+                }
+            }
+            if (seen) best
+            else if (hasDefault) kwargs["default"]
+            else throw ValueError("$name() iterable argument is empty")
         }
-        best
-    }
 
-    private val SUM = BoaCallable("sum", 1, 2) { args ->
-        var acc: Any? = if (args.size == 2) args[1] else BigInteger.ZERO
-        for (item in iterate(args[0])) acc = Ops.binary(TokenType.PLUS, acc, item)
+    private val SUM = BoaCallable("sum", 0, -1, setOf("start")) { args, kwargs, _ ->
+        if (args.isEmpty())
+            throw TypeError("sum() takes at least 1 positional argument (0 given)")
+        val total = args.size + kwargs.size
+        if (total > 2) throw TypeError("sum() takes at most 2 arguments ($total given)")
+        var acc: Any? = when {
+            args.size == 2 -> args[1]
+            kwargs.containsKey("start") -> kwargs["start"]
+            else -> BigInteger.ZERO
+        }
+        if (acc is String)
+            throw TypeError("sum() can't sum strings [use ''.join(seq) instead]")
+        for (item in Py.iterator(args[0])) acc = Ops.binary(TokenType.PLUS, acc, item)
         acc
     }
 
-    private val PRINT = BoaCallable("print", 0, -1) { args ->
-        println(args.joinToString(" ") { Py.str(it) })
+    private val PRINT = BoaCallable(
+        "print", 0, -1, setOf("sep", "end", "file", "flush")
+    ) { args, kwargs, _ ->
+        val sep = kwargs["sep"]
+        if (sep != null && sep !is String)
+            throw TypeError("sep must be None or a string, not ${Py.typeName(sep)}")
+        val end = kwargs["end"]
+        if (end != null && end !is String)
+            throw TypeError("end must be None or a string, not ${Py.typeName(end)}")
+        val file = kwargs["file"]
+        if (file != null)  // Boa writes to stdout; only file=None is meaningful
+            throw AttributeError("'${Py.typeName(file)}' object has no attribute 'write'")
+        val text = args.joinToString(if (sep == null) " " else sep as String) { Py.str(it) }
+        kotlin.io.print(text + (if (end == null) "\n" else end as String))
+        System.out.flush()
         null
     }
 
@@ -315,6 +742,78 @@ object Builtins {
         BigInteger.valueOf(Py.hash(args[0]).toLong())
     }
 
+    private val SORTED = BoaCallable(
+        "sorted", 0, -1, setOf("key", "reverse"), kwErrName = "sort"  // CPython's quirk
+    ) { args, kwargs, call ->
+        if (args.size != 1)
+            throw TypeError("sorted expected 1 argument, got ${args.size}")
+        val items = ArrayList<Any?>()
+        for (v in Py.iterator(args[0])) items.add(v)
+        val key = kwargs["key"]  // key=None behaves like no key
+        val reverse = Py.truthy(kwargs["reverse"] ?: false)
+        val keys: List<Any?> = if (key == null) items
+        else items.map { call(key, listOf(it)) }
+        // Stable sort on `<` only, like list.sort; reverse=True swaps the
+        // operands rather than the result, preserving the order of equal keys.
+        val order = items.indices.sortedWith(Comparator { a, b ->
+            val x = if (reverse) keys[b] else keys[a]
+            val y = if (reverse) keys[a] else keys[b]
+            when {
+                Ops.compare(CmpOp.LT, x, y) -> -1
+                Ops.compare(CmpOp.LT, y, x) -> 1
+                else -> 0
+            }
+        })
+        order.mapTo(ArrayList()) { items[it] }
+    }
+
+    private fun anyAll(name: String, want: Boolean): BoaCallable =
+        BoaCallable(name, 0, -1) { args ->
+            if (args.size != 1)
+                throw TypeError("$name() takes exactly one argument (${args.size} given)")
+            var result = !want
+            for (v in Py.iterator(args[0])) {
+                if (Py.truthy(v) == want) {  // short-circuits, leaving the rest unconsumed
+                    result = want
+                    break
+                }
+            }
+            result
+        }
+
+    private val ITER = BoaCallable("iter", 0, -1) { args: List<Any?>, call: BoaCall ->
+        if (args.isEmpty()) throw TypeError("iter expected at least 1 argument, got 0")
+        if (args.size > 2) throw TypeError("iter expected at most 2 arguments, got ${args.size}")
+        if (args.size == 2) {
+            val f = args[0]
+            if (f !is BoaFunction && f !is BoaCallable && f !is BoaType)
+                throw TypeError("iter(object, sentinel): object must be callable")
+            callableIterator(f, args[1], call)
+        } else when (val v = args[0]) {
+            is BoaIterator -> v  // an iterator is its own iterator
+            is String -> BoaIterator(
+                if (v.all { it.code < 128 }) "str_ascii_iterator" else "str_iterator",
+                v.map { it.toString() }.iterator()
+            )
+            is BoaTuple -> BoaIterator("tuple_iterator", v.items.iterator())
+            is List<*> -> BoaIterator("list_iterator", v.iterator())
+            is BoaSet -> BoaIterator("set_iterator", v.items().iterator())
+            is BoaDict -> BoaIterator("dict_keyiterator", v.keys().iterator())
+            is BoaRange -> BoaIterator("range_iterator", v.iterator())
+            else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")
+        }
+    }
+
+    private val NEXT = BoaCallable("next", 0, -1) { args ->
+        if (args.isEmpty()) throw TypeError("next expected at least 1 argument, got 0")
+        if (args.size > 2) throw TypeError("next expected at most 2 arguments, got ${args.size}")
+        val it = args[0] as? BoaIterator
+            ?: throw TypeError("'${Py.typeName(args[0])}' object is not an iterator")
+        if (it.hasNext()) it.next()
+        else if (args.size == 2) args[1]
+        else throw StopIteration()
+    }
+
     // ── namespaces ──────────────────────────────────────────────────────────
 
     /** Names available in every mode — the Python subset. */
@@ -322,8 +821,12 @@ object Builtins {
         "int" to INT, "float" to FLOAT, "bool" to BOOL, "str" to STR,
         "list" to LIST, "tuple" to TUPLE, "dict" to DICT, "set" to SET,
         "range" to RANGE, "type" to TYPE,
+        "map" to MAP, "filter" to FILTER, "zip" to ZIP,
+        "enumerate" to ENUMERATE, "reversed" to REVERSED,
         "len" to LEN, "repr" to REPR, "abs" to ABS, "round" to ROUND,
         "min" to minMax("min", -1), "max" to minMax("max", 1), "sum" to SUM,
+        "sorted" to SORTED, "any" to anyAll("any", true), "all" to anyAll("all", false),
+        "iter" to ITER, "next" to NEXT,
         "print" to PRINT, "isinstance" to ISINSTANCE, "hash" to HASH
     )
 

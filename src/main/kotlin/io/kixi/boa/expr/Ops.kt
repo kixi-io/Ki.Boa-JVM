@@ -281,6 +281,18 @@ object Ops {
         is BoaSet -> container.contains(item)
         is BoaDict -> container.contains(item)
         is BoaRange -> rangeContains(container, item)
+        is BoaIterator -> {
+            // Membership over an iterator searches (and consumes) it, like CPython.
+            var found = false
+            while (container.hasNext()) {
+                val elem = container.next()
+                if ((item != null && item === elem) || Py.eq(item, elem)) {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
         else -> throw TypeError("argument of type '${Py.typeName(container)}' is not iterable")
     }
 
@@ -288,38 +300,38 @@ object Ops {
 
     fun getItem(target: Any?, index: Any?): Any? {
         return when (target) {
-        is String -> {
-            if (index is BoaSlice) return sliceString(target, index)
-            val i = Py.asBigInt(index)
-                ?: throw TypeError("string indices must be integers, not '${Py.typeName(index)}'")
-            val j = normIndex(i, target.length) ?: throw IndexError("string index out of range")
-            target[j].toString()
-        }
-        is BoaTuple -> {
-            if (index is BoaSlice) return BoaTuple(sliceList(target.items, index))
-            val i = intIndex(index, "tuple")
-            val j = normIndex(i, target.items.size) ?: throw IndexError("tuple index out of range")
-            target.items[j]
-        }
-        is List<*> -> {
-            if (index is BoaSlice) return sliceList(target, index)
-            val i = intIndex(index, "list")
-            val j = normIndex(i, target.size) ?: throw IndexError("list index out of range")
-            target[j]
-        }
-        is BoaDict -> {
-            if (index is BoaSlice) throw TypeError("unhashable type: 'slice'")
-            target.getItem(index)
-        }
-        is BoaRange -> {
-            if (index is BoaSlice) return rangeSlice(target, index)
-            val i = intIndex(index, "range")
-            val j = if (i.signum() < 0) i.add(target.length) else i
-            if (j.signum() < 0 || j >= target.length)
-                throw IndexError("range object index out of range")
-            target.elementAt(j)
-        }
-        else -> throw TypeError("'${Py.typeName(target)}' object is not subscriptable")
+            is String -> {
+                if (index is BoaSlice) return sliceString(target, index)
+                val i = Py.asBigInt(index)
+                    ?: throw TypeError("string indices must be integers, not '${Py.typeName(index)}'")
+                val j = normIndex(i, target.length) ?: throw IndexError("string index out of range")
+                target[j].toString()
+            }
+            is BoaTuple -> {
+                if (index is BoaSlice) return BoaTuple(sliceList(target.items, index))
+                val i = intIndex(index, "tuple")
+                val j = normIndex(i, target.items.size) ?: throw IndexError("tuple index out of range")
+                target.items[j]
+            }
+            is List<*> -> {
+                if (index is BoaSlice) return sliceList(target, index)
+                val i = intIndex(index, "list")
+                val j = normIndex(i, target.size) ?: throw IndexError("list index out of range")
+                target[j]
+            }
+            is BoaDict -> {
+                if (index is BoaSlice) throw TypeError("unhashable type: 'slice'")
+                target.getItem(index)
+            }
+            is BoaRange -> {
+                if (index is BoaSlice) return rangeSlice(target, index)
+                val i = intIndex(index, "range")
+                val j = if (i.signum() < 0) i.add(target.length) else i
+                if (j.signum() < 0 || j >= target.length)
+                    throw IndexError("range object index out of range")
+                target.elementAt(j)
+            }
+            else -> throw TypeError("'${Py.typeName(target)}' object is not subscriptable")
         }
     }
 

@@ -1,0 +1,569 @@
+#===
+print(sorted(map(lambda x: x % 2, [-2, 7, 9, 4, -3]), key=abs))
+#===
+f = lambda x: x * x - 5
+print(list(map(f, range(-1, 0))))
+print(list(filter(lambda x: x > 1, map(f, [6, 10, 10, 6]))))
+#===
+print(list(zip([8], [1, 7, 11])))
+print(dict(zip('abcdef', [-8, 9, -1, -4])))
+print(list(zip(range(4), [4, -6, -6, -1], strict=True)))
+#===
+print(list(enumerate(range(-1, 4), -4)))
+print(list(enumerate('xyz', start=1)))
+#===
+print(list(reversed([10, -8, 9, 6])))
+print(list(reversed(range(2, -6, -2))))
+print(list(reversed('b')))
+#===
+xs = [-8, 6, 12, 12]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * x))
+print(sum(map(lambda x: x + 4, xs), 14))
+print(any(map(lambda x: x - 4, xs)), all(xs))
+#===
+it = iter([8, 11])
+print(next(it))
+print(next(it, 98))
+print(list(it))
+print(next(it, 98))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * x, range(5)))
+print(sorted(apply_all(lambda v: v % 4, [-1, 6, 5])))
+#===
+print(dict(e=4, f=4))
+print(dict({'z': 0}, e=4, f=4))
+#===
+iter(3)
+#===
+print(sorted(filter(lambda x: x % 2 == 0, [-3, -8, 9]), key=abs))
+#===
+f = lambda x: x if x > 5 else 5
+print(list(map(f, filter(lambda x: x > 3, [7, -7, 12, -2, 0, 13]))))
+print(list(filter(None, map(f, [10, -9, 8, -2, 10, 7]))))
+#===
+print(list(zip([7, 7, -3, 1, 3, -6], [4, 8, -4, -8, -5])))
+print(dict(zip('abcdef', [3])))
+print(list(zip(range(5), [12, -2, 6, -8, 6], strict=True)))
+#===
+print(list(enumerate(range(2, 7), 0)))
+print(list(enumerate('xyz', start=3)))
+#===
+print(list(reversed([11, -5])))
+print(list(reversed(range(2, -2, -1))))
+print(list(reversed('ac')))
+#===
+xs = [-5, -9, 14, 2, -7, 1]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * 4))
+print(sum(map(lambda x: x * x, xs), -4))
+print(any(map(lambda x: x < 3, xs)), all(xs))
+#===
+it = iter([12, 11])
+print(next(it))
+print(next(it, 93))
+print(list(it))
+print(next(it, 93))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * 4, range(4)))
+print(sorted(apply_all(lambda v: v % 2, [-3, 8, -4, 12])))
+#===
+print(int('a', 16))
+print(int('1010', base=2))
+print(int('12', 0) if False else int('0o12', 0))
+print(int('10', 0))
+#===
+max([])
+#===
+print(sorted(range(2, 3), key=lambda x: x + 4, reverse=True))
+#===
+f = lambda x: x * x
+print(list(map(f, filter(lambda x: x % 4 == 0, [-9, 13]))))
+print(list(filter(lambda x: x % 4 == 0, map(f, [9, 11, 0, -1, -3, -3]))))
+#===
+print(list(zip([1, -4, 7, 14, -9], [-7, 14, -8])))
+print(dict(zip('abcdef', [9, 8, 2, 2])))
+print(list(zip(range(1), [12], strict=True)))
+#===
+print(list(enumerate(filter(lambda x: x < 4, []), 0)))
+print(list(enumerate('xyz', start=1)))
+#===
+print(list(reversed([10, -8, -7, 3])))
+print(list(reversed(range(-1, 0, 1))))
+print(list(reversed('cebad')))
+#===
+xs = [-1, -3, 7, 9, 9, 6]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * x - 3))
+print(sum(map(lambda x: x + 3, xs), 3))
+print(any(map(None, xs)), all(xs))
+#===
+it = iter([-8])
+print(next(it))
+print(next(it, 95))
+print(list(it))
+print(next(it, 95))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * x - 4, range(4)))
+print(sorted(apply_all(lambda v: v % 4, [0, 6, 13, 10])))
+#===
+print(int('fe', 16))
+print(int('11111110', base=2))
+print(int('376', 0) if False else int('0o376', 0))
+print(int('254', 0))
+#===
+enumerate()
+#===
+print(sorted(['a', 'mango', 'plum', 'cherry']))
+#===
+f = lambda x: x * 5
+print(list(map(f, [-1, 5, 7, -3, 7])))
+print(list(filter(lambda x: x % 3 == 0, map(f, [-2, 4, 13, -2]))))
+#===
+print(list(zip([6, 11, -5, 4, 10], [-9, 4])))
+print(dict(zip('abcdef', [6, -3, -4])))
+print(list(zip(range(1), [-6], strict=True)))
+#===
+print(list(enumerate(range(2, 4), -3)))
+print(list(enumerate('xyz', start=4)))
+#===
+print(list(reversed([8, 3])))
+print(list(reversed(range(-1, 0, 3))))
+print(list(reversed('aee')))
+#===
+xs = [5, 11, -7, -7, 1, 12]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x if x > 2 else 2))
+print(sum(map(lambda x: x if x > 4 else 4, xs), 5))
+print(any(map(lambda x: x % 4 == 0, xs)), all(xs))
+#===
+it = iter([14, 10, 5, 6, -1, 0])
+print(next(it))
+print(next(it, 91))
+print(list(it))
+print(next(it, 91))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * 4, range(4)))
+print(sorted(apply_all(lambda v: v % 3, [-2, 1, 9, 6])))
+#===
+print(round(2851.52, ndigits=1))
+print(round(number=44))
+#===
+enumerate()
+#===
+print(sorted(['banana', 'a'], key=len, reverse=True))
+#===
+f = lambda x: x * 5
+print(list(map(f, map(lambda x: x * x - 3, [-8, 7, 2]))))
+print(list(filter(lambda x: x < 3, map(f, [4, 7, -4, -5, -9]))))
+#===
+print(list(zip([-4, -2, 8, 4], [-4, 5, 13])))
+print(dict(zip('abcdef', [9, -1])))
+print(list(zip(range(4), [-5, 10, -3, -1], strict=True)))
+#===
+print(list(enumerate(map(lambda x: x * 4, [-2, -5, 6, 13, -2]), -4)))
+print(list(enumerate('xyz', start=3)))
+#===
+print(list(reversed([9, -5, -8])))
+print(list(reversed(range(1, 5, 1))))
+print(list(reversed('cefee')))
+#===
+xs = [7, -1, 4, 12, 1]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * x))
+print(sum(map(lambda x: x * x, xs), -3))
+print(any(map(lambda x: -x, xs)), all(xs))
+#===
+it = iter([0, 9, 12, 6, 3, 10])
+print(next(it))
+print(next(it, 96))
+print(list(it))
+print(next(it, 96))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * 2, range(1)))
+print(sorted(apply_all(lambda v: v % 3, [11, 5, 1, -9, 4, 7])))
+#===
+print(int('36', 16))
+print(int('110110', base=2))
+print(int('66', 0) if False else int('0o66', 0))
+print(int('54', 0))
+#===
+sum([13, -8, -9, 7], 'x')
+#===
+print(sorted(['a', 'cherry', 'plum', 'kiwi']))
+#===
+f = lambda x: x + 2
+print(list(map(f, map(lambda x: x + 2, [2, -9, 6, 6]))))
+print(list(filter(None, map(f, [0, -8, -4, 4, 10]))))
+#===
+print(list(zip([10, 14, -6, -4, 13, -5], [-5, 5, 10])))
+print(dict(zip('abcdef', [12])))
+print(list(zip(range(2), [10, 7], strict=True)))
+#===
+print(list(enumerate(filter(lambda x: x < 3, [0, -5, 10, -5]), 0)))
+print(list(enumerate('xyz', start=3)))
+#===
+print(list(reversed([5, 4, 13, -1])))
+print(list(reversed(range(1, 7, 1))))
+print(list(reversed('eefd')))
+#===
+xs = [8, 13, -5, 6]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x if x > 4 else 4))
+print(sum(map(lambda x: x * x, xs), 1))
+print(any(map(lambda x: x > 3, xs)), all(xs))
+#===
+it = iter([3, -8, -9])
+print(next(it))
+print(next(it, 93))
+print(list(it))
+print(next(it, 93))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x if x > 4 else 4, range(3)))
+print(sorted(apply_all(lambda v: v % 3, [4, -1, 0, -8, 14])))
+#===
+print(round(1145.87, ndigits=1))
+print(round(number=-11))
+#===
+map(len)
+#===
+print(sorted(['bb', 'mango', 'cherry', 'plum'], key=len))
+#===
+f = lambda x: x % 3
+print(list(map(f, filter(lambda x: x % 2 == 0, [3, 8, -6, -3]))))
+print(list(filter(lambda x: x > 1, map(f, [2, 9, 1, 4, -8, 5]))))
+#===
+print(list(zip([-8, 1, 14], [10])))
+print(dict(zip('abcdef', [4, 11, 3, -7])))
+print(list(zip(range(4), [7, 3, -7, 14], strict=True)))
+#===
+print(list(enumerate(range(0, 7), 0)))
+print(list(enumerate('xyz', start=2)))
+#===
+print(list(reversed([10, -6, 10, -6, 14, -5])))
+print(list(reversed(range(-1, 3, 1))))
+print(list(reversed('ddc')))
+#===
+xs = [13]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: -x))
+print(sum(map(lambda x: x * x, xs), 1))
+print(any(map(lambda x: x % 3, xs)), all(xs))
+#===
+it = iter([8])
+print(next(it))
+print(next(it, 95))
+print(list(it))
+print(next(it, 95))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x if x > 2 else 2, range(5)))
+print(sorted(apply_all(lambda v: v % 3, [2, 10, 6, -4, 13, 2])))
+#===
+print(dict(d=0))
+print(dict({'z': 0}, d=0))
+#===
+sorted([1, 12, 6, -7], foo=1)
+#===
+print(sorted([1, 5, 8, 3, -8], key=abs))
+#===
+f = lambda x: -x
+print(list(map(f, [2, 8, 12, -3])))
+print(list(filter(lambda x: x > 2, map(f, [2, 2, 10, 4, -1, 10]))))
+#===
+print(list(zip([-2, 6, -6, 1], [-1])))
+print(dict(zip('abcdef', [-1, 7])))
+print(list(zip(range(4), [-7, 0, 1, 13], strict=True)))
+#===
+print(list(enumerate(map(lambda x: x - 2, [-6]), -2)))
+print(list(enumerate('xyz', start=1)))
+#===
+print(list(reversed([-4, 12, 12])))
+print(list(reversed(range(2, 7, 1))))
+print(list(reversed('cafcc')))
+#===
+xs = [-1, 7, -7, -7, -8]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x if x > 3 else 3))
+print(sum(map(lambda x: x % 4, xs), 16))
+print(any(map(lambda x: x % 3 == 0, xs)), all(xs))
+#===
+it = iter([3, -2, -6])
+print(next(it))
+print(next(it, 96))
+print(list(it))
+print(next(it, 96))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x % 5, range(2)))
+print(sorted(apply_all(lambda v: v % 2, [-6, 4])))
+#===
+print(round(5636.82, ndigits=1))
+print(round(number=92))
+#===
+enumerate()
+#===
+print(sorted(range(3, 5), key=abs))
+#===
+f = lambda x: x - 4
+print(list(map(f, map(lambda x: -x, [-6, 3, 1, -7]))))
+print(list(filter(lambda x: x % 2 == 0, map(f, [-2, 0, -5]))))
+#===
+print(list(zip([4, -6, -1, -7, 12], [11, 8, -1])))
+print(dict(zip('abcdef', [14, 12])))
+print(list(zip(range(2), [3, 3], strict=True)))
+#===
+print(list(enumerate(map(lambda x: x * x, [3, 5, 8]), 9)))
+print(list(enumerate('xyz', start=0)))
+#===
+print(list(reversed([2, 5])))
+print(list(reversed(range(2, 2, -2))))
+print(list(reversed('cbd')))
+#===
+xs = [-9, 10, 9, -1, -2]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * x))
+print(sum(map(lambda x: x * 4, xs), 0))
+print(any(map(lambda x: x > 4, xs)), all(xs))
+#===
+it = iter([2, 1, 1, 12])
+print(next(it))
+print(next(it, 90))
+print(list(it))
+print(next(it, 90))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x if x > 3 else 3, range(5)))
+print(sorted(apply_all(lambda v: v % 2, [5, -3, -6, 14])))
+#===
+print(int('68', 16))
+print(int('1101000', base=2))
+print(int('150', 0) if False else int('0o150', 0))
+print(int('104', 0))
+#===
+int(7, 16)
+#===
+print(sorted(filter(lambda x: x % 2 == 0, [-7, 5]), key=abs))
+#===
+f = lambda x: x if x > 3 else 3
+print(list(map(f, [-9, 2, -1])))
+print(list(filter(lambda x: x > 1, map(f, [1, 7]))))
+#===
+print(list(zip([-3], [10, 6, -4, 1, 10, 10])))
+print(dict(zip('abcdef', [-9, -5, 12, -4, 9, 11])))
+print(list(zip(range(4), [-4, -8, -9, -4], strict=True)))
+#===
+print(list(enumerate(map(lambda x: x * x - 3, [3, 7, 3, 9, 12, 6]), 6)))
+print(list(enumerate('xyz', start=0)))
+#===
+print(list(reversed([0, 9, 9, 4])))
+print(list(reversed(range(2, 5, 2))))
+print(list(reversed('f')))
+#===
+xs = [11, 8, 6]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x * 5))
+print(sum(map(lambda x: x if x > 2 else 2, xs), 2))
+print(any(map(None, xs)), all(xs))
+#===
+it = iter([9, 5, -4, 5, 5])
+print(next(it))
+print(next(it, 98))
+print(list(it))
+print(next(it, 98))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x + 2, range(2)))
+print(sorted(apply_all(lambda v: v % 4, [-8, -2])))
+#===
+print(dict(c=6))
+print(dict({'z': 0}, c=6))
+#===
+map(len)
+#===
+print(sorted(filter(lambda x: x < 1, [-6, -6]), key=lambda x: x + 3))
+#===
+f = lambda x: x * x - 2
+print(list(map(f, [-7, -1, -1, 14, 10])))
+print(list(filter(lambda x: x > 2, map(f, [7]))))
+#===
+print(list(zip([0, 11, 11, -4, 1, 3], [-7])))
+print(dict(zip('abcdef', [9, 14, 7, -4, 10, -1])))
+print(list(zip(range(4), [2, -4, -4, -6], strict=True)))
+#===
+print(list(enumerate(range(3, 3), -2)))
+print(list(enumerate('xyz', start=3)))
+#===
+print(list(reversed([-6, 3, 7, 10, 10])))
+print(list(reversed(range(0, -7, -2))))
+print(list(reversed('eab')))
+#===
+xs = [4, 2, -8, 1, 10, -9]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x - 5))
+print(sum(map(lambda x: x * x, xs), 16))
+print(any(map(lambda x: x > 2, xs)), all(xs))
+#===
+it = iter([-8])
+print(next(it))
+print(next(it, 96))
+print(list(it))
+print(next(it, 96))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * x - 4, range(2)))
+print(sorted(apply_all(lambda v: v % 2, [-2, -2, -3, 6])))
+#===
+print(int('f0', 16))
+print(int('11110000', base=2))
+print(int('360', 0) if False else int('0o360', 0))
+print(int('240', 0))
+#===
+any()
+#===
+print(sorted(['kiwi', 'fig', 'cherry', 'apple'], reverse=True))
+#===
+f = lambda x: x if x > 3 else 3
+print(list(map(f, map(lambda x: x * 5, [11, 12, -4]))))
+print(list(filter(lambda x: x % 5 == 0, map(f, [12, -2, -3]))))
+#===
+print(list(zip([11, 1, 6, -8, 11, 5], [-6, 13])))
+print(dict(zip('abcdef', [-2, 7, 11, -3])))
+print(list(zip(range(4), [-9, 4, 14, 3], strict=True)))
+#===
+print(list(enumerate(range(-1, 1), 8)))
+print(list(enumerate('xyz', start=4)))
+#===
+print(list(reversed([-4, 6, -7, 12, 13, 3])))
+print(list(reversed(range(-1, -3, -2))))
+print(list(reversed('cb')))
+#===
+xs = [-2, -6, 10, 14, -8, 8]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x - 3))
+print(sum(map(lambda x: x * x - 2, xs), 13))
+print(any(map(lambda x: x % 5 == 0, xs)), all(xs))
+#===
+it = iter([12, 12, 12, 1])
+print(next(it))
+print(next(it, 95))
+print(list(it))
+print(next(it, 95))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x + 3, range(1)))
+print(sorted(apply_all(lambda v: v % 4, [3, 6, -1, -5, -2])))
+#===
+print(dict(e=3))
+print(dict({'z': 0}, e=3))
+#===
+reversed({1, 2})
+#===
+print(sorted([14, -7, 7]))
+#===
+f = lambda x: x * x - 3
+print(list(map(f, filter(lambda x: x % 4 == 0, [-3, 13, 9, 9, 11]))))
+print(list(filter(None, map(f, [0, -4, 0, 13]))))
+#===
+print(list(zip([11], [-5, -5, 2, 6, 2, -2])))
+print(dict(zip('abcdef', [-2, 4, 14])))
+print(list(zip(range(3), [-8, 13, 1], strict=True)))
+#===
+print(list(enumerate(range(-1, 1), -3)))
+print(list(enumerate('xyz', start=0)))
+#===
+print(list(reversed([3, 13, 8, 0, -3, 3])))
+print(list(reversed(range(-1, 1, 1))))
+print(list(reversed('a')))
+#===
+xs = [-3, -7, 5, 5, -4]
+print(min(xs), max(xs), sum(xs))
+print(max(xs, key=lambda x: x + 4))
+print(sum(map(lambda x: x % 5, xs), 18))
+print(any(map(None, xs)), all(xs))
+#===
+it = iter([5, 1, -3, -8, 3])
+print(next(it))
+print(next(it, 90))
+print(list(it))
+print(next(it, 90))
+#===
+def apply_all(fn, xs):
+    out = []
+    for x in xs:
+        out = out + [fn(x)]
+    return out
+
+print(apply_all(lambda x: x * 3, range(1)))
+print(sorted(apply_all(lambda v: v % 3, [-9, 11, 6])))
+#===
+print(round(1743.18, ndigits=1))
+print(round(number=80))
+#===
+int('kk', 8)

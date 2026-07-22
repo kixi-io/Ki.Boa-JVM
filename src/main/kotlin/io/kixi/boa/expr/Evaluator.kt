@@ -106,26 +106,7 @@ class Evaluator(var env: Environment) {
                     kwargs[k.name] = eval(k.value)
                 }
             }
-            when (f) {
-                is BoaFunction -> {
-                    val caller = functionCaller
-                        ?: throw IllegalStateException("function call outside an interpreter")
-                    caller(f, args, kwargs)
-                }
-                is BoaCallable -> {
-                    if (kwargs.isNotEmpty())
-                        throw TypeError("${f.name}() takes no keyword arguments")
-                    f(args)
-                }
-                is BoaType -> {
-                    if (kwargs.isNotEmpty())
-                        throw TypeError("${f.name}() takes no keyword arguments")
-                    val ctor = f.construct
-                        ?: throw TypeError("cannot create '${f.name}' instances")
-                    ctor(args)
-                }
-                else -> throw TypeError("'${Py.typeName(f)}' object is not callable", node.pos)
-            }
+            invokeCallee(f, args, kwargs, node.pos)
         }
 
         // A lambda expression evaluates to a fresh function closing over the
@@ -158,6 +139,47 @@ class Evaluator(var env: Environment) {
         is BoaType -> "${f.name}()"
         else -> Py.repr(f)
     }
+
+    /**
+     * Calls any callable value. Builtins ([BoaCallable]) and type constructors
+     * ([BoaType]) receive the keyword arguments and [callHook], so builtins
+     * like `map` and `sorted(key=)` can invoke user functions; types without
+     * a keyword-aware constructor reject keywords with CPython's generic
+     * message.
+     */
+    internal fun invokeCallee(
+        f: Any?,
+        args: List<Any?>,
+        kwargs: Map<String, Any?>,
+        pos: Int = -1
+    ): Any? = when (f) {
+        is BoaFunction -> {
+            val caller = functionCaller
+                ?: throw IllegalStateException("function call outside an interpreter")
+            caller(f, args, kwargs)
+        }
+        is BoaCallable -> f(args, kwargs, callHook)
+        is BoaType -> {
+            val ctorKw = f.constructKw
+            if (ctorKw != null) ctorKw(args, kwargs, callHook)
+            else {
+                if (kwargs.isNotEmpty())
+                    throw TypeError("${f.name}() takes no keyword arguments")
+                val ctor = f.construct
+                    ?: throw TypeError("cannot create '${f.name}' instances")
+                ctor(args)
+            }
+        }
+        else -> throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
+    }
+
+    /**
+     * Positional-only re-entry into the call machinery, handed to builtins so
+     * higher-order builtins can call back into user code (`map(f, xs)`,
+     * `sorted(key=f)`, `iter(f, sentinel)`). Captured by lazy iterators at
+     * creation time, keeping them bound to their creating interpreter.
+     */
+    private val callHook: BoaCall = { f, args -> invokeCallee(f, args, emptyMap()) }
 
     fun evalSubscript(node: Subscript): Any? =
         Ops.getItem(eval(node.target), evalIndex(node.index))

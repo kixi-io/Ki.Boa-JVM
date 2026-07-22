@@ -16,7 +16,7 @@ import io.kotest.matchers.string.shouldStartWith
  * A lambda desugars in the parser to a `FunctionDef` named `<lambda>` whose
  * body is a single `return`, so binding, closures, and error messages are the
  * `def` machinery verbatim. Cross-validation against live CPython lives in the
- * two batteries replayed at the bottom (see `harness/oracle.py` /
+ * two cross-check suites replayed at the bottom (see `harness/oracle.py` /
  * `harness/gen_lambda_random.py` for regeneration).
  */
 class LambdaSpec : FunSpec({
@@ -169,7 +169,7 @@ class LambdaSpec : FunSpec({
     // ── kwargs-merge errors now name the callee ─────────────────────────────
     // CPython 3.12 additionally prefixes user functions with the defining
     // module (__main__.f(), __main__.<lambda>()) — a documented deviation
-    // until Boa has modules, which is why these stay out of the batteries.
+    // until Boa has modules, which is why these stay out of the cross-check suites.
 
     test("** duplicate names the callee") {
         fun err(vararg lines: String): String =
@@ -193,7 +193,7 @@ class LambdaSpec : FunSpec({
         run1("f = lambda n: 3 in 1..n", "f(2)") shouldBe "False"
     }
 
-    // ── CPython cross-check batteries ───────────────────────────────────────
+    // ── CPython cross-check cross-check suites ───────────────────────────────────────
 
     fun load(name: String): String =
         javaClass.getResourceAsStream("/crosscheck/$name")!!.bufferedReader().readText()
@@ -221,11 +221,11 @@ class LambdaSpec : FunSpec({
         return sb.toString()
     }
 
-    test("lambda battery matches CPython 3.12") {
+    test("lambda suites matches CPython 3.12") {
         boaReplOutput(load("lambda_cases.txt")) shouldBe load("lambda_expected.txt")
     }
 
-    test("randomized lambda battery matches CPython 3.12") {
+    test("randomized lambda suites matches CPython 3.12") {
         boaReplOutput(load("lambda_random_cases.txt")) shouldBe load("lambda_random_expected.txt")
     }
 })

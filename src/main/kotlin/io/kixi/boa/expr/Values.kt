@@ -46,6 +46,7 @@ object Py {
         is BoaDict -> "dict"
         is BoaSet -> "set"
         is BoaRange -> "range"
+        is BoaIterator -> v.pyTypeName
         is BoaType -> "type"
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
@@ -206,6 +207,7 @@ object Py {
      * CPython TypeError for non-iterables.
      */
     fun iterator(v: Any?): Iterator<Any?> = when (v) {
+        is BoaIterator -> v
         is String -> v.map { it.toString() }.iterator()
         is BoaTuple -> v.items.iterator()
         is List<*> -> v.iterator()
@@ -235,6 +237,8 @@ object Py {
             if (v.size == 0) "set()"
             else "{" + v.items().joinToString(", ") { repr(it) } + "}"
         is BoaRange -> v.pyRepr()
+        is BoaIterator ->
+            String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaType -> "<class '" + v.name + "'>"
         is BoaFunction ->
             String.format("<function %s at 0x%016x>", v.name, System.identityHashCode(v).toLong())
@@ -511,5 +515,27 @@ class BoaFunction(
     val defaults: Map<String, Any?>,
     val closure: io.kixi.boa.Environment
 ) {
+    override fun toString(): String = Py.repr(this)
+}
+
+
+/**
+ * A lazy, single-pass iterator value — what `map`, `filter`, `zip`,
+ * `enumerate`, `reversed`, and `iter` return.
+ *
+ * [pyTypeName] is the CPython type name reported by `type()` and used in
+ * reprs and error messages: `map`, `filter`, `zip`, `enumerate`, `reversed`,
+ * `list_iterator`, `list_reverseiterator`, `range_iterator`,
+ * `str_ascii_iterator`, `callable_iterator`, and so on. Like CPython
+ * iterators, a BoaIterator is its own iterator (`iter(it) is it`), is always
+ * truthy, hashes and compares by identity, and is consumed by iteration —
+ * a second `list(it)` yields `[]`.
+ */
+class BoaIterator(
+    val pyTypeName: String,
+    private val source: Iterator<Any?>
+) : Iterator<Any?> {
+    override fun hasNext(): Boolean = source.hasNext()
+    override fun next(): Any? = source.next()
     override fun toString(): String = Py.repr(this)
 }

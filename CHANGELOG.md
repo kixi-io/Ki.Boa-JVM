@@ -33,4 +33,5 @@ complex, bytes/bytearray, frozenset, range(), attribute access/methods,
 f-strings & `%` formatting, comprehensions, tuple-unpacking targets, `del`,
 slice assignment. Boa sets iterate in insertion order (deterministic) rather
 than CPython's hash order.
- 
+
+## lazy iterators (map, filter, zip with strict=, enumerate, reversed, iter, next) and keyword-argument support across the builtins, all CPython 3.12-verified; plus the CrossCheckDiagnostics tool. 

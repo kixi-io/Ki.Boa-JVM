@@ -1,0 +1,320 @@
+=== case 0 ===
+[1, 2, 3]
+['a', 'b', 'c']
+['a', 'b']
+[3, 1]
+[1, 2]
+=== case 1 ===
+['a', 'bb', 'ccc']
+['ccc', 'bb', 'a']
+[1, -2, -3]
+[1, 2, 3]
+['bb', 'a', 'ccc']
+=== case 2 ===
+[(0, 'z'), (1, 'a'), (1, 'b')]
+[(0, 'z'), (1, 'b'), (1, 'a')]
+[(1, 'b'), (1, 'a'), (0, 'z')]
+=== case 3 ===
+[2, 4, 6]
+[2, 1, 3]
+[11, 22]
+['0', '1', '2', '3']
+30
+=== case 4 ===
+[1, 3, 5, 7]
+[1, 'x', [1]]
+['ab', 'abc']
+=== case 5 ===
+[(1, 'a'), (2, 'b')]
+[]
+[('a',), ('b',), ('c',)]
+[(0, 10, 'x'), (1, 11, 'y'), (2, 12, 'z')]
+{'a': 1, 'b': 2}
+=== case 6 ===
+[(1, 'a'), (2, 'b')]
+ValueError: zip() argument 2 is shorter than argument 1
+=== case 7 ===
+ValueError: zip() argument 2 is longer than argument 1
+=== case 8 ===
+ValueError: zip() argument 3 is longer than arguments 1-2
+=== case 9 ===
+[(0, 'a'), (1, 'b'), (2, 'c')]
+[(5, 'a'), (6, 'b')]
+[(100, 'a'), (101, 'b')]
+[]
+[(-2, 0), (-1, 1), (0, 2)]
+=== case 10 ===
+[3, 2, 1]
+['c', 'b', 'a']
+[8, 7]
+[5, 3, 1]
+[]
+['b', 'a']
+=== case 11 ===
+10
+20
+30
+done
+=== case 12 ===
+x
+y
+None
+=== case 13 ===
+True
+False
+False
+True
+False
+True
+True
+True
+=== case 14 ===
+6
+13
+13
+5050
+4.0
+[1, 2]
+2
+=== case 15 ===
+3
+a
+3
+bbb
+2
+empty
+None
+1
+16
+=== case 16 ===
+1-2-3
+ab
+1 2
+x y
+
+1 2
+=== case 17 ===
+2.6
+2
+2
+1200
+=== case 18 ===
+{'a': 1, 'b': 2}
+{'a': 2, 'c': 3}
+{'a': 1, 'b': 2}
+{'a': 1, 'b': 2}
+{}
+{'a': 2}
+=== case 19 ===
+255
+255
+5
+5
+42
+-255
+255
+35
+15
+=== case 20 ===
+hi
+
+<class 'map'>
+<class 'filter'>
+<class 'zip'>
+<class 'enumerate'>
+<class 'list_reverseiterator'>
+<class 'reversed'>
+<class 'range_iterator'>
+<class 'list_iterator'>
+<class 'tuple_iterator'>
+<class 'str_ascii_iterator'>
+<class 'set_iterator'>
+<class 'dict_keyiterator'>
+<class 'range_iterator'>
+=== case 21 ===
+True
+True
+False
+True
+True
+=== case 22 ===
+['1', '2']
+[]
+True
+[3]
+=== case 23 ===
+TypeError: sorted expected 1 argument, got 0
+=== case 24 ===
+TypeError: sorted expected 1 argument, got 2
+=== case 25 ===
+TypeError: 'foo' is an invalid keyword argument for sort()
+=== case 26 ===
+TypeError: 'int' object is not iterable
+=== case 27 ===
+TypeError: '<' not supported between instances of 'str' and 'int'
+=== case 28 ===
+TypeError: 'int' object is not callable
+=== case 29 ===
+TypeError: max expected at least 1 argument, got 0
+=== case 30 ===
+ValueError: max() iterable argument is empty
+=== case 31 ===
+ValueError: min() iterable argument is empty
+=== case 32 ===
+TypeError: Cannot specify a default for max() with multiple positional arguments
+=== case 33 ===
+TypeError: 'foo' is an invalid keyword argument for max()
+=== case 34 ===
+TypeError: 'foo' is an invalid keyword argument for sum()
+=== case 35 ===
+TypeError: unsupported operand type(s) for +: 'int' and 'str'
+=== case 36 ===
+TypeError: sum() can't sum strings [use ''.join(seq) instead]
+=== case 37 ===
+TypeError: sum() takes at most 2 arguments (3 given)
+=== case 38 ===
+TypeError: any() takes exactly one argument (0 given)
+=== case 39 ===
+TypeError: all() takes exactly one argument (2 given)
+=== case 40 ===
+TypeError: 'int' object is not iterable
+=== case 41 ===
+TypeError: map() must have at least two arguments.
+=== case 42 ===
+TypeError: 'int' object is not iterable
+=== case 43 ===
+TypeError: 'NoneType' object is not callable
+=== case 44 ===
+TypeError: filter expected 2 arguments, got 1
+=== case 45 ===
+TypeError: filter expected 2 arguments, got 3
+=== case 46 ===
+TypeError: 'int' object is not iterable
+=== case 47 ===
+TypeError: 'int' object is not iterable
+=== case 48 ===
+TypeError: 'foo' is an invalid keyword argument for zip()
+=== case 49 ===
+TypeError: enumerate() missing required argument 'iterable'
+=== case 50 ===
+TypeError: 'int' object is not iterable
+=== case 51 ===
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 52 ===
+TypeError: 'foo' is an invalid keyword argument for enumerate()
+=== case 53 ===
+TypeError: enumerate() takes at most 2 arguments (3 given)
+=== case 54 ===
+TypeError: 'set' object is not reversible
+=== case 55 ===
+TypeError: 'int' object is not reversible
+=== case 56 ===
+TypeError: 'list_iterator' object is not reversible
+=== case 57 ===
+TypeError: reversed expected 1 argument, got 0
+=== case 58 ===
+TypeError: reversed() takes no keyword arguments
+=== case 59 ===
+TypeError: 'int' object is not iterable
+=== case 60 ===
+TypeError: iter expected at least 1 argument, got 0
+=== case 61 ===
+TypeError: iter(object, sentinel): object must be callable
+=== case 62 ===
+TypeError: iter expected at most 2 arguments, got 3
+=== case 63 ===
+TypeError: 'list' object is not an iterator
+=== case 64 ===
+TypeError: next expected at least 1 argument, got 0
+=== case 65 ===
+TypeError: next expected at most 2 arguments, got 3
+=== case 66 ===
+TypeError: next() takes no keyword arguments
+=== case 67 ===
+TypeError: sep must be None or a string, not int
+=== case 68 ===
+TypeError: end must be None or a string, not int
+=== case 69 ===
+TypeError: 'foo' is an invalid keyword argument for print()
+=== case 70 ===
+TypeError: 'foo' is an invalid keyword argument for round()
+=== case 71 ===
+TypeError: round() missing required argument 'number' (pos 1)
+=== case 72 ===
+TypeError: round() takes at most 2 arguments (3 given)
+=== case 73 ===
+TypeError: dict expected at most 1 argument, got 2
+=== case 74 ===
+TypeError: cannot convert dictionary update sequence element #0 to a sequence
+=== case 75 ===
+ValueError: dictionary update sequence element #0 has length 3; 2 is required
+=== case 76 ===
+TypeError: set() takes no keyword arguments
+=== case 77 ===
+TypeError: list() takes no keyword arguments
+=== case 78 ===
+TypeError: tuple() takes no keyword arguments
+=== case 79 ===
+TypeError: bool() takes no keyword arguments
+=== case 80 ===
+ValueError: int() base must be >= 2 and <= 36, or 0
+=== case 81 ===
+ValueError: invalid literal for int() with base 2: '2'
+=== case 82 ===
+TypeError: int() can't convert non-string with explicit base
+=== case 83 ===
+TypeError: int() takes at most 2 arguments (3 given)
+=== case 84 ===
+ValueError: invalid literal for int() with base 16: ''
+=== case 85 ===
+TypeError: int() missing string argument
+=== case 86 ===
+TypeError: 'foo' is an invalid keyword argument for str()
+=== case 87 ===
+TypeError: decoding str is not supported
+=== case 88 ===
+TypeError: map() takes no keyword arguments
+=== case 89 ===
+TypeError: object of type 'map' has no len()
+=== case 90 ===
+0
+10
+1
+[20, 30]
+3
+=== case 91 ===
+[0, 2, 4, 6, 8]
+[1, 3, 5, 7, 9, 0, 2, 4, 6, 8]
+=== case 92 ===
+20
+[1, 9, 25, 49, 81]
+7
+=== case 93 ===
+[1, 2, 3]
+[]
+4
+=== case 94 ===
+0 a
+1 b
+2 c
+(1, 'x')
+(2, 'y')
+=== case 95 ===
+['kiwi', 'apple', 'banana']
+['apple', 'banana', 'kiwi']
+kiwi banana
+=== case 96 ===
+[3, 7, 11]
+[(1, 3, 5), (2, 4, 6)]
+[5, 6]
+[[5, 6], [3, 4], [1, 2]]
+=== case 97 ===
+[(1, 'b'), (2, 'a'), (3, 'c')]
+{1: 1, 2: 4, 3: 9}
+[(0, '0'), (1, '1')]
+[3, 2, 1]
+=== case 98 ===
+25
+90
+False
+True

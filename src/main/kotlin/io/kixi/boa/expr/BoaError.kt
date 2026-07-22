@@ -72,6 +72,18 @@ class KeyError(detail: String) : BoaError("KeyError", detail)
 /** Raised when a numeric result is too large to represent (e.g. int → float). */
 class OverflowError(detail: String) : BoaError("OverflowError", detail)
 
+/** Raised when attribute access fails (e.g. `print(x, file=5)` probing `.write`). */
+class AttributeError(detail: String) : BoaError("AttributeError", detail)
+
+/**
+ * Raised by `next()` on an exhausted iterator. CPython renders a bare
+ * `StopIteration` with no message, so [render] omits the `: detail` suffix
+ * when the detail is empty.
+ */
+class StopIteration(detail: String = "") : BoaError("StopIteration", detail) {
+    override fun render(): String = if (detail.isEmpty()) kind else super.render()
+}
+
 /**
  * Raised when an operation is valid Python but not yet supported by Boa
  * (e.g. results that would require complex numbers).
