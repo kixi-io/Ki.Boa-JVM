@@ -73,6 +73,7 @@ class Evaluator(var env: Environment) {
         }
 
         is Subscript -> evalSubscript(node)
+        is Attribute -> Methods.getAttr(eval(node.target), node.name, node.pos)
 
         is Call -> {
             val f = eval(node.func)
@@ -136,6 +137,7 @@ class Evaluator(var env: Environment) {
     private fun calleeDesc(f: Any?): String = when (f) {
         is BoaFunction -> "${f.name}()"
         is BoaCallable -> "${f.name}()"
+        is BoaBoundMethod -> "${f.typeName}.${f.name}()"
         is BoaType -> "${f.name}()"
         else -> Py.repr(f)
     }
@@ -159,6 +161,7 @@ class Evaluator(var env: Environment) {
             caller(f, args, kwargs)
         }
         is BoaCallable -> f(args, kwargs, callHook)
+        is BoaBoundMethod -> f(args, kwargs, callHook)
         is BoaType -> {
             val ctorKw = f.constructKw
             if (ctorKw != null) ctorKw(args, kwargs, callHook)

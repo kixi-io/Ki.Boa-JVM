@@ -32,7 +32,7 @@ package io.kixi.boa.expr
  * mul        := unary (('*' | '/' | '//' | '%') unary)*
  * unary      := ('+' | '-' | '~') unary | power
  * power      := postfix ('**' unary)?                    // right-assoc; RHS is unary
- * postfix    := atom (call | subscript)*
+ * postfix    := atom (call | subscript | '.' NAME)*
  * atom       := INT | FLOAT | STRING | NAME | True | False | None
  *             | '(' [testlist] ')' | '[' [items] ']' | '{' [dict_or_set] '}'
  * ```
@@ -746,7 +746,7 @@ class Parser(
     }
 
     private fun asTarget(node: Node): Node = when (node) {
-        is Name, is Subscript -> node
+        is Name, is Subscript, is Attribute -> node
         is Literal -> throw SyntaxError("cannot assign to literal", -1)
         else -> throw SyntaxError("cannot assign to expression here. Maybe you meant '==' instead of '='?", -1)
     }
@@ -1008,6 +1008,11 @@ class Parser(
                     val index = subscriptIndex(t.pos)
                     expect(TokenType.RBRACKET)
                     Subscript(node, index, t.pos)
+                }
+                TokenType.DOT -> {
+                    next()
+                    val nameTok = expect(TokenType.NAME)
+                    Attribute(node, nameTok.value as String, t.pos)
                 }
                 else -> return node
             }

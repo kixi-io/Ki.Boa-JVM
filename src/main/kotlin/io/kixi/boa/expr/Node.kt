@@ -54,6 +54,16 @@ data class DictLit(val keys: List<Node>, val values: List<Node>) : Node
 /** Subscript `target[index]`; [index] may be a [SliceNode]. */
 data class Subscript(val target: Node, val index: Node, val pos: Int) : Node
 
+/**
+ * Attribute access `target.name` — currently method access on the builtin
+ * types (plus `range`'s `start`/`stop`/`step` data attributes), resolved at
+ * runtime by `Methods.getAttr`, which returns a *bound method* the ordinary
+ * call machinery invokes. Assignment/deletion targets are parsed but rejected
+ * at runtime with CPython's AttributeError messages (nothing user-defined has
+ * settable attributes until classes land).
+ */
+data class Attribute(val target: Node, val name: String, val pos: Int) : Node
+
 /** Slice `lower:upper:step` inside a subscript; any part may be null. */
 data class SliceNode(val lower: Node?, val upper: Node?, val step: Node?) : Node
 

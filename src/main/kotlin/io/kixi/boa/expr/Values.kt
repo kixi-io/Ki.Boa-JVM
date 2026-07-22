@@ -47,9 +47,11 @@ object Py {
         is BoaSet -> "set"
         is BoaRange -> "range"
         is BoaIterator -> v.pyTypeName
+        is BoaDictView -> v.kind.typeName
         is BoaType -> "type"
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
+        is BoaBoundMethod -> "builtin_function_or_method"
         else -> v.javaClass.simpleName
     }
 
@@ -85,6 +87,7 @@ object Py {
         is List<*> -> v.isNotEmpty()
         is BoaDict -> v.size > 0
         is BoaSet -> v.size > 0
+        is BoaDictView -> v.size > 0
         is BoaRange -> v.length.signum() != 0
         else -> true
     }
@@ -103,7 +106,10 @@ object Py {
             a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqEq(a, b)
             a is BoaDict && b is BoaDict -> a.pyEquals(b)
             a is BoaSet && b is BoaSet -> a.pyEquals(b)
+            a is BoaDictView -> a.pyEquals(b)
+            b is BoaDictView -> b.pyEquals(a)
             a is BoaRange && b is BoaRange -> a.pyEquals(b)
+            a is BoaBoundMethod && b is BoaBoundMethod -> a == b
             else -> a === b
         }
     }
@@ -193,6 +199,7 @@ object Py {
         is List<*> -> throw TypeError("unhashable type: 'list'")
         is BoaDict -> throw TypeError("unhashable type: 'dict'")
         is BoaSet -> throw TypeError("unhashable type: 'set'")
+        is BoaDictView -> throw TypeError("unhashable type: '${v.kind.typeName}'")
         is BoaRange -> v.pyHash()
         else -> v.hashCode()
     }
@@ -213,6 +220,7 @@ object Py {
         is List<*> -> v.iterator()
         is BoaSet -> v.items().iterator()
         is BoaDict -> v.keys().iterator()
+        is BoaDictView -> v.elements().iterator()
         is BoaRange -> v.iterator()
         else -> throw TypeError("'${typeName(v)}' object is not iterable")
     }
@@ -237,6 +245,13 @@ object Py {
             if (v.size == 0) "set()"
             else "{" + v.items().joinToString(", ") { repr(it) } + "}"
         is BoaRange -> v.pyRepr()
+        is BoaDictView ->
+            v.kind.typeName + "(" + Py.repr(v.elements()) + ")"
+        is BoaBoundMethod ->
+            String.format(
+                "<built-in method %s of %s object at 0x%016x>",
+                v.name, v.typeName, System.identityHashCode(v.receiver).toLong()
+            )
         is BoaIterator ->
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaType -> "<class '" + v.name + "'>"
@@ -325,6 +340,20 @@ class BoaDict {
         map[PyKey(key)] = value
     }
 
+    /** Removes [key] if present; returns true when a mapping was removed. */
+    fun delItem(key: Any?): Boolean = map.remove(PyKey(key)) != null
+
+    /** Removes and returns the most recently inserted entry (dict.popitem, LIFO). */
+    fun popLastEntry(): Pair<Any?, Any?>? {
+        val last = map.entries.lastOrNull() ?: return null
+        map.remove(last.key)
+        return last.key.v to last.value
+    }
+
+    fun clear() {
+        map.clear()
+    }
+
     fun keys(): List<Any?> = map.keys.map { it.v }
 
     fun entries(): List<Pair<Any?, Any?>> = map.entries.map { it.key.v to it.value }
@@ -377,6 +406,20 @@ class BoaSet {
 
     fun add(item: Any?) {
         set.add(PyKey(item))
+    }
+
+    /** Removes [item] if present; returns true when it was removed. */
+    fun removeItem(item: Any?): Boolean = set.remove(PyKey(item))
+
+    /** Removes and returns the first element in insertion order (set.pop). */
+    fun popFirst(): Any? {
+        val first = set.first()
+        set.remove(first)
+        return first.v
+    }
+
+    fun clear() {
+        set.clear()
     }
 
     fun contains(item: Any?): Boolean = set.contains(PyKey(item))
@@ -537,5 +580,98 @@ class BoaIterator(
 ) : Iterator<Any?> {
     override fun hasNext(): Boolean = source.hasNext()
     override fun next(): Any? = source.next()
+    override fun toString(): String = Py.repr(this)
+}
+
+
+/**
+ * A dict view — what `d.keys()`, `d.values()`, and `d.items()` return.
+ *
+ * Views are *live*: they hold the dict, not a snapshot, so later insertions
+ * show up (`k = d.keys(); d['b'] = 2; list(k)` includes `'b'`), exactly like
+ * CPython. Reprs are `dict_keys([...])` / `dict_values([...])` /
+ * `dict_items([...])`; keys and items views compare equal to sets (and to
+ * each other) set-wise, while values views only ever equal themselves —
+ * CPython's rules, pinned by the attr cross-check suite.
+ */
+class BoaDictView(val kind: Kind, val dict: BoaDict) {
+
+    enum class Kind(val typeName: String, val iterName: String, val reversedName: String) {
+        KEYS("dict_keys", "dict_keyiterator", "dict_reversekeyiterator"),
+        VALUES("dict_values", "dict_valueiterator", "dict_reversevalueiterator"),
+        ITEMS("dict_items", "dict_itemiterator", "dict_reverseitemiterator")
+    }
+
+    val size: Int get() = dict.size
+
+    /** The current elements, in dict insertion order (computed per use — live). */
+    fun elements(): List<Any?> = when (kind) {
+        Kind.KEYS -> dict.keys()
+        Kind.VALUES -> dict.entries().map { it.second }
+        Kind.ITEMS -> dict.entries().map { BoaTuple(listOf(it.first, it.second)) }
+    }
+
+    /** Membership: keys/items are O(1)-ish via the dict; values scan. */
+    fun containsElement(item: Any?): Boolean = when (kind) {
+        Kind.KEYS -> dict.contains(item)
+        Kind.VALUES -> dict.entries().any { Py.eq(it.second, item) }
+        Kind.ITEMS -> item is BoaTuple && item.size == 2 &&
+                dict.contains(item.items[0]) &&
+                Py.eq(dict.getOrNull(item.items[0]), item.items[1])
+    }
+
+    /**
+     * CPython equality: keys and items views are set-like — equal to sets and
+     * other keys/items views with the same elements; values views compare by
+     * identity only (`d.values() == d.values()` is False).
+     */
+    fun pyEquals(other: Any?): Boolean {
+        if (kind == Kind.VALUES) return this === other
+        val otherElems: List<Any?> = when {
+            other is BoaSet -> other.items()
+            other is BoaDictView && other.kind != Kind.VALUES -> other.elements()
+            else -> return false
+        }
+        val mine = elements()
+        if (mine.size != otherElems.size) return false
+        val mineSet = BoaSet()
+        for (e in mine) mineSet.add(e)
+        return otherElems.all { mineSet.contains(it) }
+    }
+
+    override fun equals(other: Any?): Boolean = pyEquals(other)
+    override fun hashCode(): Int = System.identityHashCode(this)
+    override fun toString(): String = Py.repr(this)
+}
+
+
+/**
+ * A builtin method bound to its receiver — what `xs.append` evaluates to.
+ *
+ * Created fresh on every attribute access, but carrying CPython's equality:
+ * two bound methods are `==` iff they are the same method of the *identical*
+ * receiver (`x.append == x.append` is True; `[].append == [].append` is
+ * False; `x.append is x.append` is False). [typeName] is the receiver's
+ * Python type name, used in the repr and in qualified error messages
+ * (`list.append() takes exactly one argument (2 given)`).
+ *
+ * Calling goes through [invoke], which receives the keyword map and the
+ * BoaCall hook — so `xs.sort(key=lambda ...)` can call back into user code
+ * exactly like `sorted(key=)` does.
+ */
+class BoaBoundMethod(
+    val name: String,
+    val typeName: String,
+    val receiver: Any?,
+    private val fn: (Any?, List<Any?>, Map<String, Any?>, BoaCall) -> Any?
+) {
+    operator fun invoke(args: List<Any?>, kwargs: Map<String, Any?>, call: BoaCall): Any? =
+        fn(receiver, args, kwargs, call)
+
+    override fun equals(other: Any?): Boolean =
+        other is BoaBoundMethod && other.name == name &&
+                Py.identical(other.receiver, receiver)
+
+    override fun hashCode(): Int = name.hashCode() * 31 + System.identityHashCode(receiver)
     override fun toString(): String = Py.repr(this)
 }

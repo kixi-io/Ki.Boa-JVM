@@ -352,6 +352,9 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val current = when (val t = stmt.target) {
                     is Name -> env.lookup(t.id, t.pos)
                     is Subscript -> evaluator.evalSubscript(t)
+                    // CPython evaluates the read first: `x.y += 1` fails on
+                    // the read for unknown attributes ('has no attribute').
+                    is Attribute -> evaluator.eval(t)
                     else -> throw SyntaxError("invalid augmented assignment target")
                 }
                 val result = augmented(stmt.op, current, evaluator.eval(stmt.value))
@@ -535,6 +538,9 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val index = evaluator.evalIndex(target.index)
                 Ops.setItem(container, index, value)
             }
+            // No settable attributes until classes: known methods are
+            // read-only, unknown names don't exist (CPython's two messages).
+            is Attribute -> Methods.setAttrError(evaluator.eval(target.target), target.name)
             else -> throw SyntaxError("cannot assign to expression")
         }
     }

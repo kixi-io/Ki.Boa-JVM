@@ -32,6 +32,9 @@ enum class TokenType {
     PERCENT,    // %   (modulo)
     DSTAR,      // **  (exponentiation)
 
+    // Attribute access
+    DOT,        // .   (attribute access, e.g. xs.append)
+
     // Range literals (Boa extension — KI_SYNTAX)
     DOTDOT,     // ..  (inclusive range, e.g. 1..10)
     DOTDOTLT,   // ..< (exclusive-end range, e.g. 0..<10)

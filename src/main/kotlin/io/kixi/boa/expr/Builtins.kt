@@ -122,6 +122,12 @@ object Builtins {
     /** What `type(f)` reports for user-defined functions (not constructible). */
     val FUNCTION = BoaType("function", { it is BoaFunction })
 
+    /** What `type(x)` reports for builtins and bound methods alike, as in CPython. */
+    val BUILTIN_FUNCTION_OR_METHOD = BoaType(
+        "builtin_function_or_method",
+        { it is BoaCallable || it is BoaBoundMethod }
+    )
+
     /** Ki addition: arbitrary-precision decimal, backed by [BigDecimal]. */
     val DEC = BoaType("Dec", { it is BigDecimal }, ::ctorDec)
 
@@ -139,6 +145,8 @@ object Builtins {
         is BoaRange -> RANGE
         is BoaFunction -> FUNCTION
         is BoaIterator -> iteratorType(v.pyTypeName)
+        is BoaDictView -> iteratorType(v.kind.typeName)
+        is BoaCallable, is BoaBoundMethod -> BUILTIN_FUNCTION_OR_METHOD
         is BoaType -> TYPE
         else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }
@@ -582,6 +590,7 @@ object Builtins {
                 is List<*> -> reversedSnapshot("list_reverseiterator", v)
                 is BoaRange -> reversedRange(v)
                 is BoaDict -> reversedSnapshot("dict_reversekeyiterator", v.keys().toList())
+                is BoaDictView -> reversedSnapshot(v.kind.reversedName, v.elements())
                 else -> throw TypeError("'${Py.typeName(v)}' object is not reversible")
             }
         }
@@ -608,6 +617,7 @@ object Builtins {
             is List<*> -> BigInteger.valueOf(v.size.toLong())
             is BoaDict -> BigInteger.valueOf(v.size.toLong())
             is BoaSet -> BigInteger.valueOf(v.size.toLong())
+            is BoaDictView -> BigInteger.valueOf(v.size.toLong())
             is BoaRange -> v.length
             else -> throw TypeError("object of type '${Py.typeName(v)}' has no len()")
         }
@@ -799,6 +809,7 @@ object Builtins {
             is List<*> -> BoaIterator("list_iterator", v.iterator())
             is BoaSet -> BoaIterator("set_iterator", v.items().iterator())
             is BoaDict -> BoaIterator("dict_keyiterator", v.keys().iterator())
+            is BoaDictView -> BoaIterator(v.kind.iterName, v.elements().iterator())
             is BoaRange -> BoaIterator("range_iterator", v.iterator())
             else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")
         }

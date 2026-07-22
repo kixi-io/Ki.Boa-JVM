@@ -1,0 +1,430 @@
+package io.kixi.boa.expr
+
+import java.math.BigInteger
+
+/** A method implementation: (receiver, args, kwargs, callHook) → result. */
+private typealias Impl = (Any?, List<Any?>, Map<String, Any?>, BoaCall) -> Any?
+
+/**
+ * Attribute access on the builtin types: `xs.append`, `d.items`, `s.add`,
+ * `t.index` — plus `range`'s `start`/`stop`/`step` data attributes.
+ *
+ * [getAttr] resolves `target.name` to a [BoaBoundMethod] (or a data-attribute
+ * value); the ordinary call machinery invokes it, threading the keyword map
+ * and the [BoaCall] hook so methods like `xs.sort(key=f)` can call back into
+ * user code. Misses raise CPython's `'X' object has no attribute 'name'`.
+ *
+ * Every message reproduces CPython 3.12 byte-for-byte, inconsistencies
+ * included — the same method family mixes qualified (`list.append() takes
+ * exactly one argument (2 given)`), unqualified (`insert expected 2
+ * arguments, got 1`), and special (`sort() takes no positional arguments`)
+ * shapes, so each method validates its own arity with the template CPython
+ * uses for it.
+ *
+ * Deferrals (documented, raising the right errors meanwhile): attribute
+ * *assignment* (`xs.append = f` → `'list' object attribute 'append' is
+ * read-only`; unknown names → `has no attribute`), and type-level attribute
+ * access (`str.upper` as an unbound method) — both arrive with classes.
+ */
+object Methods {
+
+    // ── message templates (each matches a CPython METH_* calling convention) ──
+
+    /** METH_O: `list.append() takes exactly one argument (2 given)`. */
+    private fun exactlyOne(qual: String, args: List<Any?>, kwargs: Map<String, Any?>) {
+        if (kwargs.isNotEmpty()) throw TypeError("$qual() takes no keyword arguments")
+        if (args.size != 1)
+            throw TypeError("$qual() takes exactly one argument (${args.size} given)")
+    }
+
+    /** METH_NOARGS: `dict.keys() takes no arguments (1 given)`. */
+    private fun noArgs(qual: String, args: List<Any?>, kwargs: Map<String, Any?>) {
+        if (kwargs.isNotEmpty()) throw TypeError("$qual() takes no keyword arguments")
+        if (args.isNotEmpty())
+            throw TypeError("$qual() takes no arguments (${args.size} given)")
+    }
+
+    /** METH_FASTCALL (unqualified): `insert expected 2 arguments, got 3`. */
+    private fun expectRange(
+        name: String, min: Int, max: Int, args: List<Any?>,
+        kwargs: Map<String, Any?>, qual: String
+    ) {
+        if (kwargs.isNotEmpty()) throw TypeError("$qual() takes no keyword arguments")
+        if (min == max) {
+            if (args.size != min)
+                throw TypeError("$name expected $min arguments, got ${args.size}")
+            return
+        }
+        if (args.size < min) throw TypeError(
+            "$name expected at least $min argument${if (min == 1) "" else "s"}, got ${args.size}"
+        )
+        if (max >= 0 && args.size > max) throw TypeError(
+            "$name expected at most $max arguments, got ${args.size}"
+        )
+    }
+
+    private fun asIndex(v: Any?): BigInteger = Py.asBigInt(v)
+        ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
+
+    /** `list.index` start/stop use CPython's slice-index conversion error. */
+    private fun asSliceIndex(v: Any?): BigInteger = Py.asBigInt(v)
+        ?: throw TypeError("slice indices must be integers or have an __index__ method")
+
+    /** Materializes any Boa iterable (raising CPython's non-iterable TypeError). */
+    private fun iterate(v: Any?): List<Any?> {
+        val out = ArrayList<Any?>()
+        for (item in Py.iterator(v)) out.add(item)
+        return out
+    }
+
+    // ── list ────────────────────────────────────────────────────────────────
+
+    @Suppress("UNCHECKED_CAST")
+    private fun asList(recv: Any?): MutableList<Any?> = recv as MutableList<Any?>
+
+    private val listMethods: Map<String, Impl> = linkedMapOf(
+        "append" to { recv, args, kwargs, _ ->
+            exactlyOne("list.append", args, kwargs)
+            asList(recv).add(args[0])
+            null
+        },
+        "extend" to { recv, args, kwargs, _ ->
+            exactlyOne("list.extend", args, kwargs)
+            asList(recv).addAll(iterate(args[0]))
+            null
+        },
+        "insert" to { recv, args, kwargs, _ ->
+            expectRange("insert", 2, 2, args, kwargs, "list.insert")
+            val list = asList(recv)
+            var i = asIndex(args[0]).toInt()
+            if (i < 0) i += list.size
+            list.add(i.coerceIn(0, list.size), args[1])
+            null
+        },
+        "pop" to { recv, args, kwargs, _ ->
+            expectRange("pop", 0, 1, args, kwargs, "list.pop")
+            val list = asList(recv)
+            if (list.isEmpty()) throw IndexError("pop from empty list")
+            var i = if (args.isEmpty()) list.size - 1 else asIndex(args[0]).toInt()
+            if (i < 0) i += list.size
+            if (i < 0 || i >= list.size) throw IndexError("pop index out of range")
+            list.removeAt(i)
+        },
+        "remove" to { recv, args, kwargs, _ ->
+            exactlyOne("list.remove", args, kwargs)
+            val list = asList(recv)
+            val i = list.indexOfFirst { Py.eq(it, args[0]) }
+            if (i < 0) throw ValueError("list.remove(x): x not in list")
+            list.removeAt(i)
+            null
+        },
+        "index" to { recv, args, kwargs, _ ->
+            expectRange("index", 1, 3, args, kwargs, "list.index")
+            seqIndex(asList(recv), args) { ValueError("${Py.repr(args[0])} is not in list") }
+        },
+        "count" to { recv, args, kwargs, _ ->
+            exactlyOne("list.count", args, kwargs)
+            BigInteger.valueOf(asList(recv).count { Py.eq(it, args[0]) }.toLong())
+        },
+        "sort" to { recv, args, kwargs, call ->
+            if (args.isNotEmpty()) throw TypeError("sort() takes no positional arguments")
+            for (k in kwargs.keys) if (k != "key" && k != "reverse")
+                throw TypeError("'$k' is an invalid keyword argument for sort()")
+            sortInPlace(asList(recv), kwargs["key"], Py.truthy(kwargs["reverse"] ?: false), call)
+            null
+        },
+        "reverse" to { recv, args, kwargs, _ ->
+            noArgs("list.reverse", args, kwargs)
+            asList(recv).reverse()
+            null
+        },
+        "clear" to { recv, args, kwargs, _ ->
+            noArgs("list.clear", args, kwargs)
+            asList(recv).clear()
+            null
+        },
+        "copy" to { recv, args, kwargs, _ ->
+            noArgs("list.copy", args, kwargs)
+            ArrayList(asList(recv))
+        }
+    )
+
+    /** Shared by list.index and tuple.index: value with optional start/stop. */
+    private fun seqIndex(
+        items: List<Any?>,
+        args: List<Any?>,
+        miss: () -> BoaError
+    ): BigInteger {
+        var start = if (args.size >= 2) asSliceIndex(args[1]).toInt() else 0
+        var stop = if (args.size >= 3) asSliceIndex(args[2]).toInt() else items.size
+        if (start < 0) start = maxOf(0, start + items.size)
+        if (stop < 0) stop += items.size
+        stop = minOf(stop, items.size)
+        for (i in start until maxOf(start, stop)) {
+            if (Py.eq(items[i], args[0])) return BigInteger.valueOf(i.toLong())
+        }
+        throw miss()
+    }
+
+    /**
+     * `list.sort` — CPython's stable sort on `<` only. `key=None` means no
+     * key; `reverse=True` swaps operands rather than the result, preserving
+     * the order of equal keys (matching `sorted`'s implementation exactly).
+     */
+    private fun sortInPlace(items: MutableList<Any?>, key: Any?, reverse: Boolean, call: BoaCall) {
+        val keys: List<Any?> = if (key == null) ArrayList(items)
+        else items.map { call(key, listOf(it)) }
+        val order = items.indices.sortedWith(Comparator { a, b ->
+            val x = if (reverse) keys[b] else keys[a]
+            val y = if (reverse) keys[a] else keys[b]
+            when {
+                Ops.compare(CmpOp.LT, x, y) -> -1
+                Ops.compare(CmpOp.LT, y, x) -> 1
+                else -> 0
+            }
+        })
+        val sorted = order.map { items[it] }
+        for (i in items.indices) items[i] = sorted[i]
+    }
+
+    // ── tuple ───────────────────────────────────────────────────────────────
+
+    private val tupleMethods: Map<String, Impl> = linkedMapOf(
+        "index" to { recv, args, kwargs, _ ->
+            expectRange("index", 1, 3, args, kwargs, "tuple.index")
+            val t = recv as BoaTuple
+            seqIndex(t.items, args) { ValueError("tuple.index(x): x not in tuple") }
+        },
+        "count" to { recv, args, kwargs, _ ->
+            exactlyOne("tuple.count", args, kwargs)
+            BigInteger.valueOf((recv as BoaTuple).items.count { Py.eq(it, args[0]) }.toLong())
+        }
+    )
+
+    // ── dict ────────────────────────────────────────────────────────────────
+
+    private fun view(kind: BoaDictView.Kind): Impl = { recv, args, kwargs, _ ->
+        noArgs("dict.${kind.name.lowercase()}", args, kwargs)
+        BoaDictView(kind, recv as BoaDict)
+    }
+
+    private val dictMethods: Map<String, Impl> = linkedMapOf(
+        "keys" to view(BoaDictView.Kind.KEYS),
+        "values" to view(BoaDictView.Kind.VALUES),
+        "items" to view(BoaDictView.Kind.ITEMS),
+        "get" to { recv, args, kwargs, _ ->
+            expectRange("get", 1, 2, args, kwargs, "dict.get")
+            val d = recv as BoaDict
+            if (d.contains(args[0])) d.getOrNull(args[0])
+            else if (args.size == 2) args[1] else null
+        },
+        "pop" to { recv, args, kwargs, _ ->
+            expectRange("pop", 1, 2, args, kwargs, "dict.pop")
+            val d = recv as BoaDict
+            if (d.contains(args[0])) {
+                val v = d.getOrNull(args[0])
+                d.delItem(args[0])
+                v
+            } else if (args.size == 2) args[1]
+            else throw KeyError(Py.repr(args[0]))
+        },
+        "popitem" to { recv, args, kwargs, _ ->
+            noArgs("dict.popitem", args, kwargs)
+            val (k, v) = (recv as BoaDict).popLastEntry()
+                ?: throw KeyError(Py.repr("popitem(): dictionary is empty"))
+            BoaTuple(listOf(k, v))
+        },
+        "setdefault" to { recv, args, kwargs, _ ->
+            expectRange("setdefault", 1, 2, args, kwargs, "dict.setdefault")
+            val d = recv as BoaDict
+            if (!d.contains(args[0])) d.setItem(args[0], if (args.size == 2) args[1] else null)
+            d.getOrNull(args[0])
+        },
+        "update" to { recv, args, kwargs, _ ->
+            if (args.size > 1)
+                throw TypeError("update expected at most 1 argument, got ${args.size}")
+            val d = recv as BoaDict
+            if (args.isNotEmpty()) dictMergeFrom(d, args[0])
+            for ((k, v) in kwargs) d.setItem(k, v)
+            null
+        },
+        "clear" to { recv, args, kwargs, _ ->
+            noArgs("dict.clear", args, kwargs)
+            (recv as BoaDict).clear()
+            null
+        },
+        "copy" to { recv, args, kwargs, _ ->
+            noArgs("dict.copy", args, kwargs)
+            val out = BoaDict()
+            for ((k, v) in (recv as BoaDict).entries()) out.setItem(k, v)
+            out
+        }
+    )
+
+    /** dict.update's positional source: a mapping or an iterable of pairs. */
+    private fun dictMergeFrom(d: BoaDict, source: Any?) {
+        when (source) {
+            is BoaDict -> for ((k, v) in source.entries()) d.setItem(k, v)
+            is BoaDictView -> for (e in source.elements()) mergePair(d, e, 0)
+            else -> {
+                var i = 0
+                for (elem in Py.iterator(source)) mergePair(d, elem, i++)
+            }
+        }
+    }
+
+    private fun mergePair(d: BoaDict, elem: Any?, i: Int) {
+        val pair = try {
+            iterate(elem)
+        } catch (e: TypeError) {
+            throw TypeError("cannot convert dictionary update sequence element #$i to a sequence")
+        }
+        if (pair.size != 2) throw ValueError(
+            "dictionary update sequence element #$i has length ${pair.size}; 2 is required"
+        )
+        d.setItem(pair[0], pair[1])
+    }
+
+    // ── set ─────────────────────────────────────────────────────────────────
+
+    private fun setAlgebra(
+        name: String,
+        atLeastOne: Boolean,
+        op: (BoaSet, List<BoaSet>) -> BoaSet
+    ): Impl = { recv, args, kwargs, _ ->
+        if (kwargs.isNotEmpty()) throw TypeError("set.$name() takes no keyword arguments")
+        if (atLeastOne && args.isEmpty())
+            throw TypeError("set.$name() takes exactly one argument (0 given)")
+        val others = args.map { arg ->
+            if (arg is BoaSet) arg else {
+                val s = BoaSet()
+                for (item in iterate(arg)) s.add(item)
+                s
+            }
+        }
+        op(recv as BoaSet, others)
+    }
+
+    private val setMethods: Map<String, Impl> = linkedMapOf(
+        "add" to { recv, args, kwargs, _ ->
+            exactlyOne("set.add", args, kwargs)
+            (recv as BoaSet).add(args[0])
+            null
+        },
+        "remove" to { recv, args, kwargs, _ ->
+            exactlyOne("set.remove", args, kwargs)
+            if (!(recv as BoaSet).removeItem(args[0])) throw KeyError(Py.repr(args[0]))
+            null
+        },
+        "discard" to { recv, args, kwargs, _ ->
+            exactlyOne("set.discard", args, kwargs)
+            (recv as BoaSet).removeItem(args[0])
+            null
+        },
+        "pop" to { recv, args, kwargs, _ ->
+            noArgs("set.pop", args, kwargs)
+            val s = recv as BoaSet
+            if (s.size == 0) throw KeyError(Py.repr("pop from an empty set"))
+            s.popFirst()
+        },
+        "clear" to { recv, args, kwargs, _ ->
+            noArgs("set.clear", args, kwargs)
+            (recv as BoaSet).clear()
+            null
+        },
+        "copy" to { recv, args, kwargs, _ ->
+            noArgs("set.copy", args, kwargs)
+            val out = BoaSet()
+            for (item in (recv as BoaSet).items()) out.add(item)
+            out
+        },
+        "update" to { recv, args, kwargs, _ ->
+            if (kwargs.isNotEmpty()) throw TypeError("set.update() takes no keyword arguments")
+            val s = recv as BoaSet
+            for (arg in args) for (item in iterate(arg)) s.add(item)
+            null
+        },
+        "union" to setAlgebra("union", false) { s, others ->
+            others.fold(s.copyBoa()) { acc, o -> acc.also { a -> o.items().forEach(a::add) } }
+        },
+        "intersection" to setAlgebra("intersection", false) { s, others ->
+            others.fold(s.copyBoa()) { acc, o -> acc.intersection(o) }
+        },
+        "difference" to setAlgebra("difference", false) { s, others ->
+            others.fold(s.copyBoa()) { acc, o -> acc.difference(o) }
+        },
+        "symmetric_difference" to { recv, args, kwargs, _ ->
+            exactlyOne("set.symmetric_difference", args, kwargs)
+            val other = BoaSet()
+            for (item in iterate(args[0])) other.add(item)
+            (recv as BoaSet).symmetricDifference(other)
+        },
+        "issubset" to { recv, args, kwargs, _ ->
+            exactlyOne("set.issubset", args, kwargs)
+            val other = BoaSet()
+            for (item in iterate(args[0])) other.add(item)
+            (recv as BoaSet).isSubsetOf(other)
+        },
+        "issuperset" to { recv, args, kwargs, _ ->
+            exactlyOne("set.issuperset", args, kwargs)
+            val other = BoaSet()
+            for (item in iterate(args[0])) other.add(item)
+            other.isSubsetOf(recv as BoaSet)
+        }
+    )
+
+    private fun BoaSet.copyBoa(): BoaSet {
+        val out = BoaSet()
+        for (item in items()) out.add(item)
+        return out
+    }
+
+    // ── dispatch ────────────────────────────────────────────────────────────
+
+    /** The method table for a receiver, or null when its type has none (yet). */
+    private fun tableFor(receiver: Any?): Map<String, Impl>? = when (receiver) {
+        is BoaTuple -> tupleMethods
+        is MutableList<*> -> listMethods
+        is BoaDict -> dictMethods
+        is BoaSet -> setMethods
+        else -> null
+    }
+
+    /**
+     * Resolves `target.name`: `range` data attributes come back as values;
+     * everything else known is a fresh [BoaBoundMethod]. Misses raise
+     * CPython's message (the 3.12 "Did you mean" suggestion is a traceback
+     * *display* feature, absent from `str(e)`, so Boa correctly omits it).
+     */
+    fun getAttr(receiver: Any?, name: String, pos: Int = -1): Any? {
+        if (receiver is BoaRange) {
+            when (name) {
+                "start" -> return receiver.start
+                "stop" -> return receiver.stop
+                "step" -> return receiver.step
+            }
+        }
+        val impl = tableFor(receiver)?.get(name)
+            ?: throw AttributeError(
+                "'${Py.typeName(receiver)}' object has no attribute '$name'"
+            )
+        return BoaBoundMethod(name, Py.typeName(receiver), receiver, impl)
+    }
+
+    /**
+     * Attribute assignment/augmented-assignment target — always an error until
+     * classes: known method names are read-only, unknown names don't exist.
+     */
+    fun setAttrError(receiver: Any?, name: String): Nothing {
+        // range's start/stop/step are getset descriptors — CPython's message
+        // for those is the bare "readonly attribute", unlike method slots.
+        if (receiver is BoaRange && name in RANGE_ATTRS)
+            throw AttributeError("readonly attribute")
+        val typeName = Py.typeName(receiver)
+        if (tableFor(receiver)?.containsKey(name) == true)
+            throw AttributeError("'$typeName' object attribute '$name' is read-only")
+        throw AttributeError("'$typeName' object has no attribute '$name'")
+    }
+
+    private val RANGE_ATTRS = setOf("start", "stop", "step")
+}

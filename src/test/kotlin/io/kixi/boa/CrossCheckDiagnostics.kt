@@ -27,7 +27,9 @@ class CrossCheckDiagnostics : FunSpec({
         "lambda_cases.txt",
         "lambda_random_cases.txt",
         "hof_cases.txt",
-        "hof_random_cases.txt"
+        "hof_random_cases.txt",
+        "attr_cases.txt",
+        "attr_random_cases.txt"
     )
 
     fun load(name: String): String =

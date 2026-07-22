@@ -280,6 +280,7 @@ object Ops {
         is List<*> -> container.any { (item != null && item === it) || Py.eq(item, it) }
         is BoaSet -> container.contains(item)
         is BoaDict -> container.contains(item)
+        is BoaDictView -> container.containsElement(item)
         is BoaRange -> rangeContains(container, item)
         is BoaIterator -> {
             // Membership over an iterator searches (and consumes) it, like CPython.

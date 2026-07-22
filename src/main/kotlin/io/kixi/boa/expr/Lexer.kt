@@ -13,8 +13,8 @@ import java.math.BigInteger
  *  - Identifiers and the Python keywords (`True`, `and`, `if`, `lambda`,
  *    `def`, `return`, ... — see [KEYWORDS]).
  *  - Operators `+ - * / // % ** | ^ & ~ << >> == != < <= > >= =` and the
- *    augmented assignment forms, the Boa range operators `..` and `..<`,
- *    plus `( ) [ ] { } : , ;`.
+ *    augmented assignment forms, attribute access `.`, the Boa range
+ *    operators `..` and `..<`, plus `( ) [ ] { } : , ;`.
  *  - `#` comments (ignored to end of line).
  *
  * Note: digit-separator (`_`) placement is validated leniently — underscores are
@@ -286,7 +286,7 @@ class Lexer(private val src: String) {
             '.' -> when {
                 peek(1) == '.' && peek(2) == '<' -> triple(TokenType.DOTDOTLT)
                 peek(1) == '.' -> dbl(TokenType.DOTDOT)
-                else -> throw SyntaxError("invalid syntax", start)
+                else -> single(TokenType.DOT)
             }
 
             '+' -> if (peek(1) == '=') dbl(TokenType.PLUSEQ) else single(TokenType.PLUS)
