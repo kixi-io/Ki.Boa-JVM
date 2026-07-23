@@ -1,0 +1,287 @@
+=== case 0 ===
+[3, 1, 2]
+None
+[3, 1, 2, 5]
+TypeError: list.append() takes exactly one argument (0 given)
+TypeError: list.append() takes exactly one argument (2 given)
+TypeError: list.append() takes no keyword arguments
+=== case 1 ===
+[1, 2, 3, 'a', 'b', 0, 1]
+TypeError: list.extend() takes exactly one argument (0 given)
+TypeError: 'int' object is not iterable
+TypeError: list.extend() takes exactly one argument (2 given)
+=== case 2 ===
+[1, 2, 3]
+[0, 1, 2, 3, 4]
+[0, 1, 2, 3.5, 3, 4]
+TypeError: insert expected 2 arguments, got 1
+TypeError: insert expected 2 arguments, got 3
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 3 ===
+3
+1
+[2]
+2
+[]
+IndexError: pop from empty list
+IndexError: pop from empty list
+IndexError: pop from empty list
+20
+[10]
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 4 ===
+[2, 1, 3]
+ValueError: list.remove(x): x not in list
+TypeError: list.remove() takes exactly one argument (0 given)
+[1]
+=== case 5 ===
+1
+3
+1
+3
+ValueError: 9 is not in list
+TypeError: index expected at least 1 argument, got 0
+TypeError: slice indices must be integers or have an __index__ method
+0
+1
+2
+0
+TypeError: list.count() takes exactly one argument (0 given)
+=== case 6 ===
+None
+[1, 2, 3]
+[3, 2, 1]
+TypeError: object of type 'int' has no len()
+['a', 'bb', 'ccc']
+[3, 2, 1]
+TypeError: sort() takes no positional arguments
+TypeError: 'badkw' is an invalid keyword argument for sort()
+[1, 2, 3]
+TypeError: '<' not supported between instances of 'str' and 'int'
+=== case 7 ===
+[(0, 'z'), (1, 'b'), (1, 'a')]
+[(1, 'b'), (1, 'a'), (0, 'z')]
+=== case 8 ===
+[3, 2, 1]
+TypeError: list.reverse() takes no arguments (1 given)
+[]
+TypeError: list.clear() takes no arguments (1 given)
+[1, [2]]
+[1, [2], 3]
+True
+TypeError: list.copy() takes no arguments (1 given)
+=== case 9 ===
+2
+0
+1
+2
+ValueError: tuple.index(x): x not in tuple
+TypeError: tuple.count() takes exactly one argument (0 given)
+TypeError: index expected at least 1 argument, got 0
+TypeError: slice indices must be integers or have an __index__ method
+=== case 10 ===
+dict_keys(['a', 'b'])
+dict_values([1, 2])
+dict_items([('a', 1), ('b', 2)])
+['a', 'b']
+[1, 2]
+[('a', 1), ('b', 2)]
+2
+2
+2
+TypeError: dict.keys() takes no arguments (1 given)
+TypeError: dict.values() takes no keyword arguments
+=== case 11 ===
+['a', 'b']
+[1, 2]
+[('a', 1), ('b', 2)]
+2
+=== case 12 ===
+True
+False
+True
+False
+True
+False
+False
+True
+False
+False
+=== case 13 ===
+True
+False
+False
+True
+False
+True
+True
+TypeError: unhashable type: 'dict_keys'
+=== case 14 ===
+['a', 'b']
+[('a', 1), ('b', 2)]
+(('a', 1), ('b', 2))
+3
+('b', 2)
+'a'
+True
+True
+[('a', 1), ('b', 2)]
+['b', 'a']
+[('b', 2), ('a', 1)]
+[2, 1]
+['a', 'b']
+=== case 15 ===
+1
+None
+9
+TypeError: get expected at least 1 argument, got 0
+TypeError: get expected at most 2 arguments, got 3
+TypeError: dict.get() takes no keyword arguments
+=== case 16 ===
+1
+{'b': 2}
+9
+KeyError: 'zz'
+TypeError: pop expected at least 1 argument, got 0
+TypeError: pop expected at most 2 arguments, got 3
+=== case 17 ===
+('b', 2)
+{'a': 1}
+('a', 1)
+KeyError: 'popitem(): dictionary is empty'
+TypeError: dict.popitem() takes no arguments (1 given)
+=== case 18 ===
+1
+5
+{'a': 1, 'b': 5}
+None
+{'a': 1, 'b': 5, 'c': None}
+TypeError: setdefault expected at least 1 argument, got 0
+TypeError: setdefault expected at most 2 arguments, got 3
+=== case 19 ===
+None
+{'a': 1, 'b': 2}
+{'a': 1, 'b': 2, 'c': 3, 'd': 4}
+{'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5}
+{'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7}
+{'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7}
+TypeError: 'int' object is not iterable
+TypeError: update expected at most 1 argument, got 2
+ValueError: dictionary update sequence element #0 has length 3; 2 is required
+TypeError: cannot convert dictionary update sequence element #0 to a sequence
+=== case 20 ===
+{'a': 1}
+{'a': 1, 'b': 2}
+None
+{}
+TypeError: dict.clear() takes no arguments (1 given)
+TypeError: dict.copy() takes no arguments (1 given)
+=== case 21 ===
+{'b': 2, 'a': 1}
+{'x': 9, 'b': 2, 'a': 1}
+=== case 22 ===
+None
+[1, 2]
+2
+TypeError: unhashable type: 'list'
+TypeError: set.add() takes exactly one argument (0 given)
+TypeError: set.add() takes exactly one argument (2 given)
+=== case 23 ===
+None
+[1, 3]
+KeyError: 9
+TypeError: set.remove() takes exactly one argument (0 given)
+set()
+=== case 24 ===
+None
+None
+[2]
+TypeError: set.discard() takes exactly one argument (0 given)
+=== case 25 ===
+7
+set()
+KeyError: 'pop from an empty set'
+TypeError: set.pop() takes no arguments (1 given)
+=== case 26 ===
+None
+set()
+TypeError: set.clear() takes no arguments (1 given)
+[1]
+[1, 2]
+TypeError: set.copy() takes no arguments (1 given)
+=== case 27 ===
+[1, 2, 3, 4]
+[1, 2]
+[1, 2]
+[2]
+[1, 2]
+[1]
+[1, 3]
+TypeError: 'int' object is not iterable
+TypeError: set.union() takes no keyword arguments
+TypeError: set.symmetric_difference() takes exactly one argument (0 given)
+=== case 28 ===
+True
+True
+False
+True
+False
+TypeError: set.issubset() takes exactly one argument (0 given)
+TypeError: 'int' object is not iterable
+None
+[1, 2, 3]
+TypeError: set.update() takes no keyword arguments
+=== case 29 ===
+AttributeError: 'list' object has no attribute 'foo'
+AttributeError: 'dict' object has no attribute 'get2'
+AttributeError: 'tuple' object has no attribute 'appendx'
+AttributeError: 'set' object has no attribute 'addd'
+AttributeError: 'NoneType' object has no attribute 'foo'
+AttributeError: 'bool' object has no attribute 'foo'
+AttributeError: 'float' object has no attribute 'foo'
+AttributeError: 'int' object has no attribute 'foo'
+=== case 30 ===
+AttributeError: 'list' object attribute 'append' is read-only
+AttributeError: 'list' object has no attribute 'x'
+AttributeError: 'list' object has no attribute 'y'
+AttributeError: 'dict' object attribute 'get' is read-only
+AttributeError: 'dict' object has no attribute 'z'
+=== case 31 ===
+[1, 2]
+True
+False
+False
+False
+<class 'builtin_function_or_method'>
+<class 'builtin_function_or_method'>
+True
+=== case 32 ===
+None
+[1, 3]
+1
+42
+=== case 33 ===
+0
+3
+1
+1
+10
+2
+AttributeError: 'range' object has no attribute 'foo'
+AttributeError: readonly attribute
+=== case 34 ===
+[1, 2, 3, 3]
+['a', 'bb']
+[1, 2]
+[('a', 1), ('b', 2)]
+1
+{'a': 1, 'b': 2}
+=== case 35 ===
+['fig', 'pear', 'apple']
+[(3, ['fig']), (4, ['pear']), (5, ['apple'])]
+=== case 36 ===
+False
+False
+<class 'dict_keys'>
+<class 'dict_values'>
+<class 'dict_items'>

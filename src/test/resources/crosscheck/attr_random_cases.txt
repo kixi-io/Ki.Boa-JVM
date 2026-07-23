@@ -1,0 +1,423 @@
+x = [7, 1, -4, 1]
+x.pop(-5)
+x.count(4)
+x.pop()
+x
+#===
+d = {'b': 3, 'c': 4}
+d.setdefault('kiwi', 9)
+d.pop('a', 'gone')
+d.setdefault('b', 0)
+d.update({'kiwi': 2, 'fig': 1, 'pear': 8})
+d
+sorted(d.items())
+#===
+s = set([])
+sorted(s.intersection([5, 8]))
+sorted(s.difference([]))
+sorted(s.difference([1, 9]))
+s.discard(2)
+s.add(-5)
+sorted(s)
+#===
+d = {'kiwi': 5, 'c': 1, 'pear': 7}
+xs = [-2, 0, 0, 8]
+any(d.values())
+sorted(d.keys())
+any(d.values())
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+d.get()
+d.get()
+x.append(1, 2)
+x.append()
+#===
+x = [-3, 2, 3, 3]
+x.sort()
+x.count(-2)
+x.remove(7)
+x.insert(4, -1)
+x.pop()
+x
+#===
+d = {'b': 1, 'a': 4}
+d.items()
+d
+d.get('kiwi', 7)
+d.items()
+d.get('a', 7)
+list(d.values())
+sorted(d.items())
+#===
+s = set([0, 6])
+s.issuperset([])
+s.issubset([-5, 6, 9])
+s.issuperset([-5, -3, 9])
+-1 in s
+s.issuperset([])
+sorted(s)
+#===
+d = {'fig': 9}
+xs = [4, -4, 6, 4]
+e = d.copy()
+sorted(d.keys())
+list(map(len, d.keys()))
+list(zip(d.keys(), d.values()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.index(99)
+x.reverse(1)
+d.pop('zz')
+x.pop('a')
+#===
+x = [9]
+x.index(4)
+x.append(-3)
+x.reverse()
+x.insert(4, 4)
+x.insert(-6, 7)
+x
+x
+#===
+d = {'a': 7, 'b': 9}
+sorted(d.items())
+d.setdefault('kiwi', 1)
+d.update({'c': 9, 'b': 1, 'kiwi': 9, 'fig': 8})
+d.get('fig', -2)
+d.setdefault('b', -1)
+d
+sorted(d.items())
+#===
+s = set([])
+1 in s
+sorted(s.symmetric_difference([-1, 1, 3, 9]))
+s.discard(9)
+sorted(s.intersection([]))
+sorted(s)
+#===
+d = {}
+xs = [1, 9]
+xs.sort()
+list(map(len, d.keys()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.append()
+s.remove(99)
+x.index(99)
+x.pop(9)
+#===
+x = [4]
+x.sort()
+x.insert(-4, 9)
+x.extend([-1, 8, 4, 9, 2])
+x
+#===
+d = {'fig': 8, 'kiwi': -1}
+d.pop('b', 'gone')
+d.get('b')
+d
+d.pop('fig', 'gone')
+sorted(d.items())
+sorted(d.items())
+#===
+s = set([-5, 5, 7])
+sorted(s.difference([-5, -3]))
+sorted(s.symmetric_difference([-1, 6]))
+0 in s
+s.add(2)
+sorted(s)
+#===
+d = {'kiwi': 7, 'a': -1}
+xs = [-3, 6, -1, 4, 8]
+xs.append(len(d.keys()))
+e = d.copy()
+xs.append(len(d.keys()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.index(1, 'a')
+t.nope
+#===
+x = [0, -5, -5]
+x.sort(key=lambda v: -v)
+x
+x.extend([8, 7, 9, -5, 6])
+x.insert(-3, 6)
+x.append(7)
+x
+#===
+d = {}
+list(d.keys())
+'b' in d.keys()
+d.pop('kiwi', 'gone')
+d.pop('pear', 'gone')
+'c' in d.keys()
+d.update({'pear': 2, 'c': -1, 'kiwi': 1, 'fig': -1})
+sorted(d.items())
+#===
+s = set([-5, -3, -1, 3])
+sorted(s.symmetric_difference([-3, -1, 7, 9]))
+s.add(0)
+sorted(s.symmetric_difference([-2, 4, 6, 9]))
+s.add(-2)
+s.discard(9)
+sorted(s)
+#===
+d = {}
+xs = [-3, 2, -1]
+list(reversed(xs))
+xs.append(len(d.keys()))
+sum(d.values())
+xs.sort()
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.append = 1
+x.sort(1)
+#===
+x = []
+x.remove(8)
+x
+x.reverse()
+x.pop(-1)
+x.index(1)
+x
+#===
+d = {'fig': 4, 'c': 7, 'kiwi': 2}
+d.get('a')
+d.pop('pear', 'gone')
+list(d.keys())
+d.pop('c', 'gone')
+d.update({})
+d
+sorted(d.items())
+#===
+s = set([0, 1, 4, 8])
+s.add(4)
+3 in s
+s.add(-5)
+sorted(s.symmetric_difference([1, 4, 5, 6]))
+s.discard(5)
+sorted(s)
+#===
+d = {}
+xs = [1, 7]
+list(zip(d.keys(), d.values()))
+e = d.copy()
+sum(d.values())
+sorted(d.keys())
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.sort(1)
+x.nope
+#===
+x = [-3, 0, 9]
+x.reverse()
+x.extend([6, 3, 7, -4])
+x.extend([7, 1])
+x.sort(reverse=True)
+x.append(0)
+x
+#===
+d = {'fig': 1, 'c': 7}
+d.setdefault('b', 4)
+d.update({'a': -3, 'pear': 1, 'kiwi': 9, 'b': 2})
+d.pop('c', 'gone')
+d.setdefault('c', -1)
+sorted(d.items())
+sorted(d.items())
+#===
+s = set([-5])
+sorted(s.difference([0, 7, 8]))
+s.discard(5)
+sorted(s.intersection([-3, 5, 8]))
+sorted(s.union([-1, 9]))
+sorted(s)
+#===
+d = {}
+xs = [4, -2, 0, -4, 9]
+list(zip(d.keys(), d.values()))
+sorted(d.keys())
+xs.extend(d.values())
+list(map(len, d.keys()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+t.count()
+x.nope = 1
+d.keys(1)
+#===
+x = [3, 7]
+x.remove(5)
+x.remove(9)
+x.index(1)
+x
+#===
+d = {'a': 0, 'b': -5, 'pear': 3, 'c': 2}
+d.update({'c': -4})
+d.setdefault('a', 3)
+d.pop('fig', 'gone')
+sorted(d.items())
+#===
+s = set([-4, 4, 8])
+sorted(s.difference([]))
+s.add(-2)
+sorted(s.union([-4, -3]))
+sorted(s)
+#===
+d = {'b': 1, 'a': 0, 'fig': -1, 'pear': 2}
+xs = [8, 3, 2, 4]
+list(reversed(xs))
+xs.sort()
+xs.append(len(d.keys()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.sort(1)
+x.remove(99)
+s.remove(99)
+#===
+x = [6, -4, -2]
+x.extend([4, 9, -4])
+x.append(3)
+x
+x.index(-4)
+x
+#===
+d = {'pear': -1, 'kiwi': 9}
+sorted(d.items())
+d.pop('b', 'gone')
+d
+d.pop('fig', 'gone')
+d.update({'a': 2, 'b': 1, 'c': 0, 'pear': 6})
+sorted(d.items())
+#===
+s = set([])
+sorted(s.difference([]))
+s.discard(6)
+s.add(9)
+sorted(s)
+#===
+d = {'a': -3, 'fig': -2}
+xs = [-1, 4, 3, 4, -4]
+xs.sort()
+xs.extend(d.values())
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.reverse(1)
+t.index(99)
+x.nope = 1
+x.remove(99)
+#===
+x = [1, 8, -4, 5]
+x.insert(-4, 3)
+x
+x.append(-2)
+x.remove(4)
+x
+#===
+d = {'b': 2, 'a': 0}
+d.update({'a': -2, 'b': 3, 'c': -4})
+d
+'kiwi' in d.keys()
+d.pop('kiwi', 'gone')
+d
+d.items()
+sorted(d.items())
+#===
+s = set([-3, 5, 7, 8])
+s.issubset([])
+s.issuperset([-4, 3, 8])
+s.add(9)
+s.issubset([-4, 0, 1, 9])
+sorted(s)
+#===
+d = {'c': 1, 'pear': -1, 'fig': 3, 'kiwi': 6}
+xs = []
+e = d.copy()
+xs.extend(d.values())
+any(d.values())
+list(reversed(xs))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.nope
+x.nope
+x.reverse(1)
+x.remove(99)
+#===
+x = [-2, 8, -5, 0]
+x.count(0)
+x.sort(reverse=True)
+x.pop(0)
+x.remove(4)
+x.remove(5)
+x
+#===
+d = {}
+d.update({'kiwi': 4, 'a': 8, 'pear': 2, 'fig': 1})
+d
+d.setdefault('c', 0)
+d
+sorted(d.items())
+#===
+s = set([0])
+sorted(s.symmetric_difference([-4]))
+0 in s
+s.issubset([6, 8])
+sorted(s)
+#===
+d = {'fig': -1, 'b': 7}
+xs = [0, 3, 2, -1]
+list(zip(d.keys(), d.values()))
+list(reversed(xs))
+sorted(d.keys())
+xs.append(len(d.keys()))
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+s.remove(99)
+x.index(99)
+#===
+x = [-2, -1, 4, -4, 3]
+x.index(-2)
+x.extend([3])
+x.extend([-2, 8, 6, 4])
+x
+x.index(-1)
+x.append(1)
+x
+#===
+d = {'b': 1, 'fig': -4, 'kiwi': 8}
+d.pop('fig', 'gone')
+d.get('b', 8)
+d.setdefault('kiwi', 8)
+d.items()
+d
+d.keys()
+sorted(d.items())
+#===
+s = set([2, 9])
+s.add(0)
+s.add(-1)
+sorted(s.intersection([]))
+s.discard(6)
+sorted(s)
+#===
+d = {'a': 8, 'fig': -2}
+xs = [8, 9, -3, 1]
+list(map(len, d.keys()))
+list(zip(d.keys(), d.values()))
+list(zip(d.keys(), d.values()))
+xs.extend(d.values())
+xs
+#===
+x = [1, 2]; d = {'a': 1}; s = {3}; t = (4,)
+x.reverse(1)
+x.remove(99)
+x.remove(99)

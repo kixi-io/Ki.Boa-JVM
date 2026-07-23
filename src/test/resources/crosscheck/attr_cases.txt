@@ -1,0 +1,386 @@
+x = [3, 1]
+x.append(2)
+x
+print(x.append(5))
+x
+x.append()
+x.append(1, 2)
+x.append(1, y=2)
+#===
+x = [1]
+x.extend((2, 3))
+x.extend('ab')
+x.extend(range(2))
+x
+x.extend()
+x.extend(1)
+x.extend([9], [9])
+#===
+x = [1, 3]
+x.insert(1, 2)
+x
+x.insert(99, 4)
+x.insert(-99, 0)
+x
+x.insert(-2, 3.5)
+x
+x.insert(1)
+x.insert(1, 2, 3)
+x.insert('a', 1)
+#===
+x = [1, 2, 3]
+x.pop()
+x.pop(0)
+x
+x.pop(-1)
+x
+x.pop()
+x.pop()
+x.pop(5)
+x = [10, 20]
+x.pop(True)
+x
+x.pop('a')
+#===
+x = [1, 2, 1, 3]
+x.remove(1)
+x
+x.remove(9)
+x.remove()
+x = [1, 2]
+x.remove(2.0)
+x
+#===
+x = [1, 2, 3, 2]
+x.index(2)
+x.index(2, 2)
+x.index(2, 0, 2)
+x.index(2, -1)
+x.index(9)
+x.index()
+x.index(1, 'a')
+x.index(True, 0, 10)
+[0, 1].index(True)
+x.count(2)
+x.count(9)
+x.count()
+#===
+x = [3, 1, 2]
+print(x.sort())
+x
+x.sort(reverse=True)
+x
+x.sort(key=len)
+y = ['bb', 'a', 'ccc']
+y.sort(key=len)
+y
+z = [3, 1, 2]
+z.sort(key=lambda v: -v)
+z
+z.sort(1)
+z.sort(badkw=1)
+z.sort(key=None)
+z
+w = [1, 'a']
+w.sort()
+#===
+pairs = [(1, 'b'), (0, 'z'), (1, 'a')]
+pairs.sort(key=lambda p: p[0])
+pairs
+pairs.sort(key=lambda p: p[0], reverse=True)
+pairs
+#===
+x = [1, 2, 3]
+x.reverse()
+x
+x.reverse(1)
+x.clear()
+x
+x.clear(1)
+x = [1, [2]]
+c = x.copy()
+c.append(3)
+x
+c
+x[1] is c[1]
+x.copy(1)
+#===
+t = (1, 2, 2, 3)
+t.count(2)
+t.count(9)
+t.index(2)
+t.index(2, 2)
+t.index(9)
+t.count()
+t.index()
+t.index(1, 'a')
+#===
+d = {'a': 1, 'b': 2}
+d.keys()
+d.values()
+d.items()
+list(d.keys())
+list(d.values())
+list(d.items())
+len(d.keys())
+len(d.values())
+len(d.items())
+d.keys(1)
+d.values(x=1)
+#===
+d = {'a': 1}
+k = d.keys()
+v = d.values()
+it = d.items()
+d['b'] = 2
+list(k)
+list(v)
+list(it)
+len(k)
+#===
+d = {'a': 1, 'b': 2}
+'a' in d.keys()
+'z' in d.keys()
+1 in d.values()
+9 in d.values()
+('a', 1) in d.items()
+('a', 2) in d.items()
+'a' in d.items()
+bool(d.keys())
+e = {}
+bool(e.keys())
+bool(e.values())
+#===
+d = {'a': 1, 'b': 2}
+d.keys() == {'a', 'b'}
+d.keys() == {'a'}
+d.keys() == ['a', 'b']
+d.items() == {('a', 1), ('b', 2)}
+d.values() == d.values()
+e = {}
+e.keys() == e.keys()
+d.keys() == d.keys()
+hash(d.keys())
+#===
+d = {'a': 1, 'b': 2}
+sorted(d.keys())
+sorted(d.items())
+tuple(d.items())
+sum(d.values())
+max(d.items())
+min(d.keys())
+any(d.values())
+all({}.values())
+list(zip(d.keys(), d.values()))
+list(reversed(d.keys()))
+list(reversed(d.items()))
+list(reversed(d.values()))
+list(iter(d.keys()))
+#===
+d = {'a': 1, 'b': 2}
+d.get('a')
+print(d.get('z'))
+d.get('z', 9)
+d.get()
+d.get(1, 2, 3)
+d.get('a', default=3)
+#===
+d = {'a': 1, 'b': 2}
+d.pop('a')
+d
+d.pop('a', 9)
+d.pop('zz')
+d.pop()
+d.pop(1, 2, 3)
+#===
+d = {'a': 1, 'b': 2}
+d.popitem()
+d
+d.popitem()
+d.popitem()
+d.popitem(1)
+#===
+d = {'a': 1}
+d.setdefault('a', 5)
+d.setdefault('b', 5)
+d
+print(d.setdefault('c'))
+d
+d.setdefault()
+d.setdefault(1, 2, 3)
+#===
+d = {'a': 1}
+print(d.update({'b': 2}))
+d
+d.update([('c', 3), ('d', 4)])
+d
+d.update(e=5)
+d
+d.update({'f': 6}, g=7)
+d
+d.update()
+d
+d.update(1)
+d.update({'x': 1}, {'y': 2})
+d.update([(1, 2, 3)])
+d.update([5])
+#===
+d = {'a': 1}
+d2 = d.copy()
+d2['b'] = 2
+d
+d2
+print(d.clear())
+d
+d.clear(1)
+d.copy(1)
+#===
+d = {'b': 2, 'a': 1}
+d.update(d.copy())
+d
+e = {'x': 9}
+e.update(d.items())
+e
+#===
+s = {1}
+print(s.add(2))
+sorted(s)
+s.add(2)
+len(s)
+s.add([1])
+s.add()
+s.add(1, 2)
+#===
+s = {1, 2, 3}
+print(s.remove(2))
+sorted(s)
+s.remove(9)
+s.remove()
+s = {(1, 2)}
+s.remove((1, 2))
+s
+#===
+s = {1, 2}
+print(s.discard(9))
+print(s.discard(1))
+sorted(s)
+s.discard()
+#===
+s = {7}
+s.pop()
+s
+s.pop()
+s.pop(1)
+#===
+s = {1, 2}
+print(s.clear())
+s
+s.clear(1)
+s = {1}
+c = s.copy()
+c.add(2)
+sorted(s)
+sorted(c)
+s.copy(1)
+#===
+s = {1, 2}
+sorted(s.union({3}, [4]))
+sorted(s)
+sorted(s.union())
+sorted(s.intersection({2, 3}))
+sorted(s.intersection())
+sorted(s.difference({2}))
+sorted(s.symmetric_difference({2, 3}))
+s.union(1)
+s.union(x=1)
+s.symmetric_difference()
+#===
+s = {1}
+s.issubset({1, 2})
+s.issubset([1, 2])
+s.issubset({2})
+{1, 2}.issuperset({1})
+{1}.issuperset({1, 2})
+s.issubset()
+s.issubset(1)
+print(s.update({2}, [3]))
+sorted(s)
+s.update(x=1)
+#===
+[].foo
+{}.get2
+().appendx
+set().addd
+None.foo
+True.foo
+(1.5).foo
+x = 5
+x.foo
+#===
+x = [1]
+x.append = 5
+x.x = 1
+x.y += 1
+d = {}
+d.get = 1
+d.z = 1
+#===
+x = []
+f = x.append
+f(1)
+f(2)
+x
+x.append == x.append
+[].append == [].append
+x.append is x.append
+x.append == x.pop
+type(x.append)
+g = {}.get
+type(g)
+bool(f)
+#===
+x = [3, 1]
+srt = x.sort
+print(srt())
+x
+d = {'a': 1}
+gi = d.get
+gi('a')
+gi('z', 42)
+#===
+r = range(3)
+r.start
+r.stop
+r.step
+r2 = range(1, 10, 2)
+r2.start
+r2.stop
+r2.step
+r.foo
+r.start = 5
+#===
+d = {'n': 3}
+xs = [1, 2, 3]
+xs.append(d.get('n'))
+xs
+sorted(['bb', 'a'], key=len)
+list(map(len, [[1], [1, 2]]))
+d2 = dict(zip(['a', 'b'], [1, 2]))
+sorted(d2.items())
+d2.copy().pop('a')
+d2
+#===
+words = ['pear', 'fig', 'apple']
+words.sort(key=len)
+words
+counts = {}
+for w in words:
+    counts.setdefault(len(w), []).append(w)
+
+sorted(counts.items())
+#===
+isinstance([].append, int)
+isinstance({}.keys(), dict)
+type({'a': 1}.keys())
+type({'a': 1}.values())
+type({'a': 1}.items())

@@ -1,0 +1,279 @@
+=== case 0 ===
+IndexError: pop index out of range
+0
+1
+[7, 1, -4]
+=== case 1 ===
+9
+'gone'
+3
+{'b': 3, 'c': 4, 'kiwi': 2, 'fig': 1, 'pear': 8}
+[('b', 3), ('c', 4), ('fig', 1), ('kiwi', 2), ('pear', 8)]
+=== case 2 ===
+[]
+[]
+[]
+[-5]
+=== case 3 ===
+True
+['c', 'kiwi', 'pear']
+True
+[-2, 0, 0, 8]
+=== case 4 ===
+TypeError: get expected at least 1 argument, got 0
+TypeError: get expected at least 1 argument, got 0
+TypeError: list.append() takes exactly one argument (2 given)
+TypeError: list.append() takes exactly one argument (0 given)
+=== case 5 ===
+0
+ValueError: list.remove(x): x not in list
+-1
+[-3, 2, 3, 3]
+=== case 6 ===
+dict_items([('b', 1), ('a', 4)])
+{'b': 1, 'a': 4}
+7
+dict_items([('b', 1), ('a', 4)])
+4
+[1, 4]
+[('a', 4), ('b', 1)]
+=== case 7 ===
+True
+False
+False
+False
+True
+[0, 6]
+=== case 8 ===
+['fig']
+[3]
+[('fig', 9)]
+[4, -4, 6, 4]
+=== case 9 ===
+ValueError: 99 is not in list
+TypeError: list.reverse() takes no arguments (1 given)
+KeyError: 'zz'
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 10 ===
+ValueError: 4 is not in list
+[7, -3, 9, 4]
+[7, -3, 9, 4]
+=== case 11 ===
+[('a', 7), ('b', 9)]
+1
+8
+1
+{'a': 7, 'b': 1, 'kiwi': 9, 'c': 9, 'fig': 8}
+[('a', 7), ('b', 1), ('c', 9), ('fig', 8), ('kiwi', 9)]
+=== case 12 ===
+False
+[-1, 1, 3, 9]
+[]
+[]
+=== case 13 ===
+[]
+[1, 9]
+=== case 14 ===
+TypeError: list.append() takes exactly one argument (0 given)
+KeyError: 99
+ValueError: 99 is not in list
+IndexError: pop index out of range
+=== case 15 ===
+[9, 4, -1, 8, 4, 9, 2]
+=== case 16 ===
+'gone'
+{'fig': 8, 'kiwi': -1}
+8
+[('kiwi', -1)]
+[('kiwi', -1)]
+=== case 17 ===
+[5, 7]
+[-5, -1, 5, 6, 7]
+False
+[-5, 2, 5, 7]
+=== case 18 ===
+[-3, 6, -1, 4, 8, 2, 2]
+=== case 19 ===
+TypeError: slice indices must be integers or have an __index__ method
+AttributeError: 'tuple' object has no attribute 'nope'
+=== case 20 ===
+[0, -5, -5]
+[0, -5, -5, 8, 7, 6, 9, -5, 6, 7]
+=== case 21 ===
+[]
+False
+'gone'
+'gone'
+False
+[('c', -1), ('fig', -1), ('kiwi', 1), ('pear', 2)]
+=== case 22 ===
+[-5, 3, 7, 9]
+[-5, -3, -2, -1, 0, 3, 4, 6, 9]
+[-5, -3, -2, -1, 0, 3]
+=== case 23 ===
+[-1, 2, -3]
+0
+[-3, -1, 0, 2]
+=== case 24 ===
+AttributeError: 'list' object attribute 'append' is read-only
+TypeError: sort() takes no positional arguments
+=== case 25 ===
+ValueError: list.remove(x): x not in list
+[]
+IndexError: pop from empty list
+ValueError: 1 is not in list
+[]
+=== case 26 ===
+'gone'
+['fig', 'c', 'kiwi']
+7
+{'fig': 4, 'kiwi': 2}
+[('fig', 4), ('kiwi', 2)]
+=== case 27 ===
+False
+[-5, 0, 5, 6, 8]
+[-5, 0, 1, 4, 8]
+=== case 28 ===
+[]
+0
+[]
+[1, 7]
+=== case 29 ===
+TypeError: sort() takes no positional arguments
+AttributeError: 'list' object has no attribute 'nope'
+=== case 30 ===
+[9, 7, 7, 6, 3, 1, 0, -3, -4, 0]
+=== case 31 ===
+4
+7
+-1
+[('a', -3), ('b', 2), ('c', -1), ('fig', 1), ('kiwi', 9), ('pear', 1)]
+[('a', -3), ('b', 2), ('c', -1), ('fig', 1), ('kiwi', 9), ('pear', 1)]
+=== case 32 ===
+[-5]
+[]
+[-5, -1, 9]
+[-5]
+=== case 33 ===
+[]
+[]
+[]
+[4, -2, 0, -4, 9]
+=== case 34 ===
+TypeError: tuple.count() takes exactly one argument (0 given)
+AttributeError: 'list' object has no attribute 'nope'
+TypeError: dict.keys() takes no arguments (1 given)
+=== case 35 ===
+ValueError: list.remove(x): x not in list
+ValueError: list.remove(x): x not in list
+ValueError: 1 is not in list
+[3, 7]
+=== case 36 ===
+0
+'gone'
+[('a', 0), ('b', -5), ('c', -4), ('pear', 3)]
+=== case 37 ===
+[-4, 4, 8]
+[-4, -3, -2, 4, 8]
+[-4, -2, 4, 8]
+=== case 38 ===
+[4, 2, 3, 8]
+[2, 3, 4, 8, 4]
+=== case 39 ===
+TypeError: sort() takes no positional arguments
+ValueError: list.remove(x): x not in list
+KeyError: 99
+=== case 40 ===
+[6, -4, -2, 4, 9, -4, 3]
+1
+[6, -4, -2, 4, 9, -4, 3]
+=== case 41 ===
+[('kiwi', 9), ('pear', -1)]
+'gone'
+{'pear': -1, 'kiwi': 9}
+'gone'
+[('a', 2), ('b', 1), ('c', 0), ('kiwi', 9), ('pear', 6)]
+=== case 42 ===
+[]
+[9]
+=== case 43 ===
+[-4, -1, 3, 4, 4, -3, -2]
+=== case 44 ===
+TypeError: list.reverse() takes no arguments (1 given)
+ValueError: tuple.index(x): x not in tuple
+AttributeError: 'list' object has no attribute 'nope'
+ValueError: list.remove(x): x not in list
+=== case 45 ===
+[3, 1, 8, -4, 5]
+ValueError: list.remove(x): x not in list
+[3, 1, 8, -4, 5, -2]
+=== case 46 ===
+{'b': 3, 'a': -2, 'c': -4}
+False
+'gone'
+{'b': 3, 'a': -2, 'c': -4}
+dict_items([('b', 3), ('a', -2), ('c', -4)])
+[('a', -2), ('b', 3), ('c', -4)]
+=== case 47 ===
+False
+False
+False
+[-3, 5, 7, 8, 9]
+=== case 48 ===
+True
+[6, 3, -1, 1]
+[1, -1, 3, 6]
+=== case 49 ===
+AttributeError: 'list' object has no attribute 'nope'
+AttributeError: 'list' object has no attribute 'nope'
+TypeError: list.reverse() takes no arguments (1 given)
+ValueError: list.remove(x): x not in list
+=== case 50 ===
+1
+8
+ValueError: list.remove(x): x not in list
+ValueError: list.remove(x): x not in list
+[0, -2, -5]
+=== case 51 ===
+{'kiwi': 4, 'a': 8, 'pear': 2, 'fig': 1}
+0
+{'kiwi': 4, 'a': 8, 'pear': 2, 'fig': 1, 'c': 0}
+[('a', 8), ('c', 0), ('fig', 1), ('kiwi', 4), ('pear', 2)]
+=== case 52 ===
+[-4, 0]
+True
+False
+[0]
+=== case 53 ===
+[('fig', -1), ('b', 7)]
+[-1, 2, 3, 0]
+['b', 'fig']
+[0, 3, 2, -1, 2]
+=== case 54 ===
+KeyError: 99
+ValueError: 99 is not in list
+=== case 55 ===
+0
+[-2, -1, 4, -4, 3, 3, -2, 8, 6, 4]
+1
+[-2, -1, 4, -4, 3, 3, -2, 8, 6, 4, 1]
+=== case 56 ===
+-4
+1
+8
+dict_items([('b', 1), ('kiwi', 8)])
+{'b': 1, 'kiwi': 8}
+dict_keys(['b', 'kiwi'])
+[('b', 1), ('kiwi', 8)]
+=== case 57 ===
+[]
+[-1, 0, 2, 9]
+=== case 58 ===
+[1, 3]
+[('a', 8), ('fig', -2)]
+[('a', 8), ('fig', -2)]
+[8, 9, -3, 1, 8, -2]
+=== case 59 ===
+TypeError: list.reverse() takes no arguments (1 given)
+ValueError: list.remove(x): x not in list
+ValueError: list.remove(x): x not in list
