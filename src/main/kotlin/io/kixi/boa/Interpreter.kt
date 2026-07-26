@@ -166,10 +166,41 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      */
     var sayOut: (String) -> Unit = ::println
 
+    /**
+     * Where the `print` builtin writes. Defaults to stdout; assign from
+     * Kotlin to redirect, e.g. `boa.printOut = { pane.append(it) }`.
+     *
+     * Unlike [sayOut], this is a **character stream, not a line stream**.
+     * The text arrives exactly as `print` would have written it to stdout,
+     * including its terminator, so `print("a", end="")` delivers `"a"` with
+     * no newline. A host that wants lines must accumulate until it sees
+     * `\n` and flush any remainder when execution ends. Funnel both hooks
+     * into the same accumulator to keep `print("a", end="")` followed by
+     * `say "b"` in the right order.
+     *
+     * Reassignment takes effect immediately, including mid-execution: the
+     * binding installed below reads this property on every call rather than
+     * capturing it.
+     */
+    var printOut: (String) -> Unit = { text ->
+        kotlin.io.print(text)
+        System.out.flush()
+    }
+
     val globals = Environment(this)
     private val evaluator = Evaluator(globals).also { ev ->
         ev.bodyExecutor = { stmts, echo -> execStmts(stmts, echo) }
         ev.functionCaller = { fn, posArgs, kwArgs -> callFunction(fn, posArgs, kwArgs) }
+    }
+
+    init {
+        // Bind a per-interpreter `print` into module globals, shadowing the
+        // shared stdout builtin in Builtins.python. Name resolution reaches
+        // globals before builtins, so this wins for every lookup in this
+        // interpreter and in no other, which keeps concurrent interpreters
+        // (an editor's Run on a worker thread alongside a REPL) from
+        // fighting over one process-wide sink.
+        globals.setRaw("print", Builtins.printCallable { printOut(it) })
     }
 
     /** The current frame — module globals at top level, a call frame inside one. */

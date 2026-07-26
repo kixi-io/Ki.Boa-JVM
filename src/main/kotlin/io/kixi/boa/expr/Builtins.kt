@@ -717,7 +717,25 @@ object Builtins {
         acc
     }
 
-    private val PRINT = BoaCallable(
+    /**
+     * Builds the `print` builtin over a redirectable sink.
+     *
+     * [out] receives the text **exactly as `print` would have written it to
+     * stdout**, including the terminator, so `print("a", end="")` delivers
+     * `"a"` with no newline and `print("a")` delivers `"a\n"`. A sink is
+     * therefore a character stream, not a line stream: an embedder that
+     * needs lines must accumulate until it sees `\n` and flush any
+     * remainder when execution ends. This differs from
+     * [Interpreter.sayOut], which always receives a complete line.
+     *
+     * The `flush` keyword is accepted for CPython compatibility and
+     * ignored: the stdout sink always flushes, and flushing is meaningless
+     * for a redirected sink.
+     *
+     * @see Interpreter.printOut for the per-interpreter binding that makes
+     *      redirection reachable from Boa code.
+     */
+    internal fun printCallable(out: (String) -> Unit): BoaCallable = BoaCallable(
         "print", 0, -1, setOf("sep", "end", "file", "flush")
     ) { args, kwargs, _ ->
         val sep = kwargs["sep"]
@@ -730,9 +748,19 @@ object Builtins {
         if (file != null)  // Boa writes to stdout; only file=None is meaningful
             throw AttributeError("'${Py.typeName(file)}' object has no attribute 'write'")
         val text = args.joinToString(if (sep == null) " " else sep as String) { Py.str(it) }
-        kotlin.io.print(text + (if (end == null) "\n" else end as String))
-        System.out.flush()
+        out(text + (if (end == null) "\n" else end as String))
         null
+    }
+
+    /**
+     * The default `print`, writing to stdout. Registered in [python], so
+     * this is what resolves for any interpreter that has not shadowed the
+     * name (see [Interpreter.printOut]), and what the REPL, the script
+     * runner, and the test suite all use.
+     */
+    private val PRINT = printCallable {
+        kotlin.io.print(it)
+        System.out.flush()
     }
 
     private val ISINSTANCE = BoaCallable("isinstance", 2, 2) { args ->
