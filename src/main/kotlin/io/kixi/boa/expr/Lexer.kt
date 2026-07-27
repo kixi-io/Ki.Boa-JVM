@@ -151,6 +151,9 @@ class Lexer(private val src: String) {
                 (c == 'r' || c == 'R') && (peek(1) == '\'' || peek(1) == '"') ->
                     out.add(lexString(raw = true))
 
+                (c == 'f' || c == 'F') && (peek(1) == '\'' || peek(1) == '"') ->
+                    out.add(lexString(fstring = true))
+
                 c == '_' || c.isLetter() -> out.add(lexName())
 
                 c == '\'' || c == '"' -> out.add(lexString())
@@ -192,14 +195,28 @@ class Lexer(private val src: String) {
     // ── strings ─────────────────────────────────────────────────────────────
 
     /**
-     * Lexes a string literal; [raw] handles Python raw strings (`r"..."` /
-     * `R'...'`), where escape sequences stay verbatim but a backslash still
-     * prevents the following quote from terminating the literal — exactly
-     * CPython's rule, so `r"\d+"` is `\d+` and `r"a\"b"` is `a\"b`.
+     * Lexes a string literal.
+     *
+     * [raw] handles Python raw strings (`r"..."` / `R'...'`), where escape
+     * sequences stay verbatim but a backslash still prevents the following
+     * quote from terminating the literal — exactly CPython's rule, so
+     * `r"\d+"` is `\d+` and `r"a\"b"` is `a\"b`.
+     *
+     * [fstring] handles f-strings (`f"..."` / `F'...'`), producing a
+     * [TokenType.FSTRING] instead of a [TokenType.STRING]. Scanning is
+     * otherwise identical: escapes are processed exactly as in a plain
+     * string, so `f"a\nb"` carries a real newline. Braces are **not**
+     * touched here. `{`, `}`, `{{` and `}}` all reach the token value
+     * unchanged, and the parser splits the template and parses the embedded
+     * expressions. That keeps the lexer free of any expression grammar.
+     *
+     * The two flags are mutually exclusive: combined `rf` / `fr` prefixes
+     * are not supported, and lex as a name followed by a string, which is a
+     * syntax error in every position.
      */
-    private fun lexString(raw: Boolean = false): Token {
+    private fun lexString(raw: Boolean = false, fstring: Boolean = false): Token {
         val start = i
-        if (raw) i++ // the r/R prefix
+        if (raw || fstring) i++ // the r/R or f/F prefix
         val quote = src[i]
         i++
         val sb = StringBuilder()
@@ -210,7 +227,8 @@ class Lexer(private val src: String) {
             when {
                 c == quote -> {
                     i++
-                    return Token(TokenType.STRING, src.substring(start, i), start, sb.toString())
+                    val type = if (fstring) TokenType.FSTRING else TokenType.STRING
+                    return Token(type, src.substring(start, i), start, sb.toString())
                 }
                 c == '\\' && raw -> {
                     sb.append(c)               // keep the backslash verbatim...

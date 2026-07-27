@@ -855,6 +855,231 @@ object Builtins {
 
     // ── namespaces ──────────────────────────────────────────────────────────
 
+    // ── format ──────────────────────────────────────────────────────────────
+
+    /**
+     * `format(value[, spec])` — the builtin behind f-string format specs, and
+     * a Python builtin in its own right.
+     *
+     * Implements a useful subset of Python's format mini-language:
+     *
+     * ```
+     * [[fill]align][sign][#][0][width][,][.precision][type]
+     * ```
+     *
+     * with `align` one of `< > ^ =`, `sign` one of `+ - space`, and `type` one
+     * of `d x X o b f F e E g G % s` or omitted.
+     *
+     * Not supported, and rejected with CPython's `Invalid format specifier`:
+     * `n` (locale-aware), and nested specs such as `{:{width}}`, which the
+     * f-string parser never produces.
+     *
+     * Rounding is half-even, matching CPython, so `format(2.675, '.2f')` is
+     * `2.67` rather than the half-up `2.68`.
+     */
+    private val FORMAT = BoaCallable("format", 1, 2, emptySet()) { args, kwargs, _ ->
+        if (kwargs.isNotEmpty()) throw TypeError("format() takes no keyword arguments")
+        val spec = if (args.size > 1) {
+            args[1] as? String
+                ?: throw TypeError("format() argument 2 must be str, not ${Py.typeName(args[1])}")
+        } else ""
+        formatValue(args[0], spec)
+    }
+
+    /** Widens any Boa number to [BigDecimal] for decimal-typed formatting. */
+    private fun formatDecimal(v: Any?, type: Char): BigDecimal = when (v) {
+        is BigInteger -> BigDecimal(v)
+        is Double -> BigDecimal.valueOf(v)
+        is BigDecimal -> v
+        else -> throw ValueError(
+            "Unknown format code '$type' for object of type '${Py.typeName(v)}'"
+        )
+    }
+
+    /** Groups an integer part into thousands, leaving any fraction alone. */
+    private fun groupThousands(body: String): String {
+        val dot = body.indexOf('.')
+        val intPart = if (dot < 0) body else body.substring(0, dot)
+        val rest = if (dot < 0) "" else body.substring(dot)
+        val sb = StringBuilder()
+        var count = 0
+        for (k in intPart.length - 1 downTo 0) {
+            sb.append(intPart[k])
+            count++
+            if (count % 3 == 0 && k > 0) sb.append(',')
+        }
+        return sb.reverse().toString() + rest
+    }
+
+    /**
+     * Renders [value] according to [spec]. See [FORMAT] for the grammar.
+     *
+     * The sign is held apart from the digits until padding is applied, which
+     * is what lets `format(-7, '05d')` produce `-0007` rather than `00-07`:
+     * zero padding implies `=` alignment, where the fill goes between the sign
+     * and the number.
+     */
+    private fun formatValue(value: Any?, spec: String): String {
+        if (spec.isEmpty()) return Py.str(value)
+
+        var idx = 0
+        var fill = ' '
+        var align = '\u0000'
+
+        if (idx + 1 < spec.length && spec[idx + 1] in "<>^=") {
+            fill = spec[idx]; align = spec[idx + 1]; idx += 2
+        } else if (idx < spec.length && spec[idx] in "<>^=") {
+            align = spec[idx]; idx++
+        }
+
+        var sign = '\u0000'
+        if (idx < spec.length && spec[idx] in "+- ") { sign = spec[idx]; idx++ }
+
+        var alternate = false
+        if (idx < spec.length && spec[idx] == '#') { alternate = true; idx++ }
+
+        var zeroPad = false
+        if (idx < spec.length && spec[idx] == '0') { zeroPad = true; idx++ }
+
+        var width = 0
+        while (idx < spec.length && spec[idx].isDigit()) {
+            width = width * 10 + (spec[idx] - '0'); idx++
+        }
+
+        var comma = false
+        if (idx < spec.length && spec[idx] == ',') { comma = true; idx++ }
+
+        var precision = -1
+        if (idx < spec.length && spec[idx] == '.') {
+            idx++
+            precision = 0
+            while (idx < spec.length && spec[idx].isDigit()) {
+                precision = precision * 10 + (spec[idx] - '0'); idx++
+            }
+        }
+
+        var type = '\u0000'
+        if (idx < spec.length) { type = spec[idx]; idx++ }
+        if (idx != spec.length) throw ValueError("Invalid format specifier '$spec'")
+
+        val isNumber = value is BigInteger || value is Double || value is BigDecimal
+        var negative = false
+        var body: String
+
+        when (type) {
+            'd' -> {
+                val n = Py.asBigInt(value) ?: throw ValueError(
+                    "Unknown format code 'd' for object of type '${Py.typeName(value)}'"
+                )
+                negative = n.signum() < 0
+                body = n.abs().toString()
+            }
+
+            'x', 'X', 'o', 'b' -> {
+                val n = Py.asBigInt(value) ?: throw ValueError(
+                    "Unknown format code '$type' for object of type '${Py.typeName(value)}'"
+                )
+                negative = n.signum() < 0
+                val radix = when (type) { 'x', 'X' -> 16; 'o' -> 8; else -> 2 }
+                var digits = n.abs().toString(radix)
+                if (type == 'X') digits = digits.uppercase()
+                if (alternate) digits = when (type) {
+                    'x' -> "0x"; 'X' -> "0X"; 'o' -> "0o"; else -> "0b"
+                } + digits
+                body = digits
+            }
+
+            'f', 'F' -> {
+                val bd = formatDecimal(value, type)
+                negative = bd.signum() < 0
+                body = bd.abs()
+                    .setScale(if (precision < 0) 6 else precision, RoundingMode.HALF_EVEN)
+                    .toPlainString()
+            }
+
+            '%' -> {
+                val bd = formatDecimal(value, type).multiply(BigDecimal(100))
+                negative = bd.signum() < 0
+                body = bd.abs()
+                    .setScale(if (precision < 0) 6 else precision, RoundingMode.HALF_EVEN)
+                    .toPlainString() + "%"
+            }
+
+            'e', 'E', 'g', 'G' -> {
+                val d = formatDecimal(value, type).toDouble()
+                negative = d < 0.0
+                val p = if (precision < 0) 6 else precision
+                val conv = if (type == 'e' || type == 'E') "e" else "g"
+                var t = String.format(java.util.Locale.ROOT, "%.${p}$conv", Math.abs(d))
+                // CPython's `g` drops trailing zeros; Java's keeps them.
+                if (conv == "g" && !alternate && t.contains('.')) {
+                    val ePos = t.indexOfFirst { it == 'e' || it == 'E' }
+                    val mantissa = if (ePos < 0) t else t.substring(0, ePos)
+                    val exponent = if (ePos < 0) "" else t.substring(ePos)
+                    t = mantissa.trimEnd('0').trimEnd('.') + exponent
+                }
+                if (type == 'E' || type == 'G') t = t.uppercase()
+                body = t
+            }
+
+            's' -> {
+                if (isNumber) throw ValueError(
+                    "Unknown format code 's' for object of type '${Py.typeName(value)}'"
+                )
+                body = Py.str(value)
+                if (precision >= 0 && body.length > precision) body = body.substring(0, precision)
+            }
+
+            '\u0000' -> {
+                if (isNumber) {
+                    val bd = formatDecimal(value, 'f')
+                    negative = bd.signum() < 0
+                    body = if (precision >= 0)
+                        bd.abs().setScale(precision, RoundingMode.HALF_EVEN).toPlainString()
+                    else Py.str(value).removePrefix("-")
+                } else {
+                    body = Py.str(value)
+                    if (precision >= 0 && body.length > precision) body = body.substring(0, precision)
+                }
+            }
+
+            else -> throw ValueError("Invalid format specifier '$spec'")
+        }
+
+        if (comma) body = groupThousands(body)
+
+        val signText = when {
+            negative -> "-"
+            sign == '+' -> "+"
+            sign == ' ' -> " "
+            else -> ""
+        }
+
+        val numericResult = isNumber && type != 's'
+        val effectiveAlign = when {
+            align != '\u0000' -> align
+            zeroPad && numericResult -> '='
+            numericResult -> '>'
+            else -> '<'
+        }
+        val padChar = if (zeroPad && align == '\u0000') '0' else fill
+
+        val used = signText.length + body.length
+        if (used >= width) return signText + body
+
+        val pad = padChar.toString().repeat(width - used)
+        return when (effectiveAlign) {
+            '<' -> signText + body + pad
+            '>' -> pad + signText + body
+            '=' -> signText + pad + body
+            '^' -> {
+                val left = pad.length / 2
+                pad.substring(0, left) + signText + body + pad.substring(left)
+            }
+            else -> signText + body
+        }
+    }
+
     /** Names available in every mode — the Python subset. */
     val python: Map<String, Any> = linkedMapOf(
         "int" to INT, "float" to FLOAT, "bool" to BOOL, "str" to STR,
@@ -866,7 +1091,8 @@ object Builtins {
         "min" to minMax("min", -1), "max" to minMax("max", 1), "sum" to SUM,
         "sorted" to SORTED, "any" to anyAll("any", true), "all" to anyAll("all", false),
         "iter" to ITER, "next" to NEXT,
-        "print" to PRINT, "isinstance" to ISINSTANCE, "hash" to HASH
+        "print" to PRINT, "isinstance" to ISINSTANCE, "hash" to HASH,
+        "format" to FORMAT
     )
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

@@ -572,8 +572,53 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             // No settable attributes until classes: known methods are
             // read-only, unknown names don't exist (CPython's two messages).
             is Attribute -> Methods.setAttrError(evaluator.eval(target.target), target.name)
+
+            // Sequence unpacking. Both bracket styles behave identically, as
+            // in CPython, so `a, b = pair` and `[a, b] = pair` are the same.
+            is TupleLit -> unpackTo(target.items, value)
+            is ListLit -> unpackTo(target.items, value)
+
             else -> throw SyntaxError("cannot assign to expression")
         }
+    }
+
+    /**
+     * Binds a sequence of targets from one iterable value.
+     *
+     * The value is fully evaluated before any target is bound, which is what
+     * makes the swap idiom work: in `a, b = b, a + b` the right-hand tuple is
+     * built from the old bindings, so neither name is clobbered while the
+     * other is still being read.
+     *
+     * Targets bind recursively through [assignTo], so nested forms such as
+     * `a, (b, c) = 1, (2, 3)` work, and each element may itself be a name, a
+     * subscript, or another sequence.
+     *
+     * Counts must match exactly. Starred targets (`a, *rest = xs`) are not
+     * supported, so there is no variable-width slot to reconcile.
+     */
+    private fun unpackTo(targets: List<Node>, value: Any?) {
+        val iterator = try {
+            Py.iterator(value)
+        } catch (e: TypeError) {
+            // CPython reports unpacking failures differently from a plain
+            // "not iterable", and this is the message a user sees for
+            // `a, b = 5`.
+            throw TypeError("cannot unpack non-iterable ${Py.typeName(value)} object")
+        }
+
+        val items = ArrayList<Any?>(targets.size)
+        while (iterator.hasNext()) {
+            if (items.size == targets.size) throw ValueError(
+                "too many values to unpack (expected ${targets.size})"
+            )
+            items.add(iterator.next())
+        }
+        if (items.size < targets.size) throw ValueError(
+            "not enough values to unpack (expected ${targets.size}, got ${items.size})"
+        )
+
+        for (k in targets.indices) assignTo(targets[k], items[k])
     }
 
     // ── Kotlin interop ──────────────────────────────────────────────────────

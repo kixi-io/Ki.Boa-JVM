@@ -6,6 +6,7 @@ enum class TokenType {
     INT,        // integer literal      -> BigInteger value
     FLOAT,      // float literal        -> Double value
     STRING,     // string literal       -> String value (unescaped)
+    FSTRING,    // f-string template    -> String value (unescaped, braces intact)
     NAME,       // identifier
 
     // Keyword literals
