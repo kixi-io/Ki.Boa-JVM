@@ -382,11 +382,339 @@ object Methods {
     // ── dispatch ────────────────────────────────────────────────────────────
 
     /** The method table for a receiver, or null when its type has none (yet). */
+    // ── str ─────────────────────────────────────────────────────────────────
+
+    private fun asStr(recv: Any?): String = recv as String
+
+    /**
+     * CPython's arity shape for str methods with optional arguments:
+     * `str.replace() takes at least 2 arguments (1 given)` /
+     * `str.strip() takes at most 1 argument (2 given)`.
+     */
+    private fun strArity(
+        qual: String, min: Int, max: Int,
+        args: List<Any?>, kwargs: Map<String, Any?>
+    ) {
+        if (kwargs.isNotEmpty()) throw TypeError("$qual() takes no keyword arguments")
+        if (args.size < min) throw TypeError(
+            "$qual() takes at least $min argument${if (min == 1) "" else "s"} (${args.size} given)"
+        )
+        if (args.size > max) throw TypeError(
+            "$qual() takes at most $max argument${if (max == 1) "" else "s"} (${args.size} given)"
+        )
+    }
+
+    private fun requireStr(v: Any?, message: String): String =
+        v as? String ?: throw TypeError("$message, not ${Py.typeName(v)}")
+
+    /**
+     * Resolves the optional `start` / `end` arguments the search methods share,
+     * beginning at [from]. Negative values count from the end, both are clamped
+     * into range, and an end before start collapses to an empty span, matching
+     * CPython's slice semantics.
+     */
+    private fun strBounds(s: String, args: List<Any?>, from: Int): Pair<Int, Int> {
+        var start = if (args.size > from && args[from] != null)
+            asSliceIndex(args[from]).toInt() else 0
+        var end = if (args.size > from + 1 && args[from + 1] != null)
+            asSliceIndex(args[from + 1]).toInt() else s.length
+        if (start < 0) start += s.length
+        if (end < 0) end += s.length
+        start = start.coerceIn(0, s.length)
+        end = end.coerceIn(0, s.length)
+        if (end < start) end = start
+        return start to end
+    }
+
+    /** Non-overlapping occurrences of [sub] within `s[start, end)`. */
+    private fun countIn(s: String, sub: String, start: Int, end: Int): Int {
+        if (sub.isEmpty()) return end - start + 1
+        var n = 0
+        var i = start
+        while (true) {
+            val j = s.indexOf(sub, i)
+            if (j < 0 || j + sub.length > end) break
+            n++
+            i = j + sub.length
+        }
+        return n
+    }
+
+    /** `startswith` / `endswith` accept one str or a tuple of them. */
+    private fun affixCandidates(v: Any?, method: String): List<String> = when (v) {
+        is String -> listOf(v)
+        is BoaTuple -> v.items.map {
+            it as? String ?: throw TypeError(
+                "tuple for $method must only contain str, not ${Py.typeName(it)}"
+            )
+        }
+        else -> throw TypeError(
+            "$method first arg must be str or a tuple of str, not ${Py.typeName(v)}"
+        )
+    }
+
+    /**
+     * String methods.
+     *
+     * Kotlin's string API disagrees with Python's on nearly every one of these,
+     * so almost nothing delegates directly: `split` with no separator collapses
+     * whitespace runs and drops the outer empties, `strip(chars)` removes any
+     * character in a set rather than a prefix, `join` takes the separator as
+     * its receiver, and the search methods return Boa ints (`BigInteger`), not
+     * Kotlin `Int`.
+     *
+     * Deferred, and raising `has no attribute` meanwhile: `format` (a
+     * formatting mini-language, and f-strings are absent too), `encode` (needs
+     * a bytes type), and the `is*` predicates beyond the three below.
+     *
+     * Keyword arguments are rejected throughout. CPython accepts them for a
+     * few of these (`split(sep=..., maxsplit=...)`); positional-only is the
+     * documented deviation.
+     */
+    private val strMethods: Map<String, Impl> = linkedMapOf(
+
+        // ── case ────────────────────────────────────────────────────────
+        "upper" to { recv, args, kwargs, _ ->
+            noArgs("str.upper", args, kwargs)
+            asStr(recv).uppercase()
+        },
+        "lower" to { recv, args, kwargs, _ ->
+            noArgs("str.lower", args, kwargs)
+            asStr(recv).lowercase()
+        },
+        "capitalize" to { recv, args, kwargs, _ ->
+            noArgs("str.capitalize", args, kwargs)
+            val s = asStr(recv)
+            if (s.isEmpty()) s
+            else s[0].uppercaseChar() + s.substring(1).lowercase()
+        },
+        "title" to { recv, args, kwargs, _ ->
+            noArgs("str.title", args, kwargs)
+            // A character is upper-cased when the one before it is not a
+            // letter, which is CPython's rule using "cased" characters.
+            val sb = StringBuilder()
+            var prevIsLetter = false
+            for (c in asStr(recv)) {
+                sb.append(if (prevIsLetter) c.lowercaseChar() else c.uppercaseChar())
+                prevIsLetter = c.isLetter()
+            }
+            sb.toString()
+        },
+
+        // ── trimming ────────────────────────────────────────────────────
+        "strip" to { recv, args, kwargs, _ ->
+            strArity("str.strip", 0, 1, args, kwargs)
+            val s = asStr(recv)
+            val chars = args.getOrNull(0)
+            if (chars == null) s.trim()
+            else {
+                val set = requireStr(chars, "strip arg must be None or str")
+                s.trim { it in set }
+            }
+        },
+        "lstrip" to { recv, args, kwargs, _ ->
+            strArity("str.lstrip", 0, 1, args, kwargs)
+            val s = asStr(recv)
+            val chars = args.getOrNull(0)
+            if (chars == null) s.trimStart()
+            else {
+                val set = requireStr(chars, "lstrip arg must be None or str")
+                s.trimStart { it in set }
+            }
+        },
+        "rstrip" to { recv, args, kwargs, _ ->
+            strArity("str.rstrip", 0, 1, args, kwargs)
+            val s = asStr(recv)
+            val chars = args.getOrNull(0)
+            if (chars == null) s.trimEnd()
+            else {
+                val set = requireStr(chars, "rstrip arg must be None or str")
+                s.trimEnd { it in set }
+            }
+        },
+
+        // ── splitting and joining ───────────────────────────────────────
+        "split" to { recv, args, kwargs, _ ->
+            strArity("str.split", 0, 2, args, kwargs)
+            val s = asStr(recv)
+            val sep = args.getOrNull(0)
+            val maxsplit = if (args.size > 1) asIndex(args[1]).toInt() else -1
+            val out = ArrayList<Any?>()
+
+            if (sep == null) {
+                // Whitespace mode: runs of whitespace are one separator, and
+                // leading and trailing whitespace produce no empty fields. So
+                // "".split() is [] where "".split(" ") is [""].
+                var i = 0
+                var splits = 0
+                while (i < s.length) {
+                    while (i < s.length && s[i].isWhitespace()) i++
+                    if (i >= s.length) break
+                    if (maxsplit >= 0 && splits >= maxsplit) {
+                        out.add(s.substring(i))
+                        break
+                    }
+                    val start = i
+                    while (i < s.length && !s[i].isWhitespace()) i++
+                    out.add(s.substring(start, i))
+                    splits++
+                }
+            } else {
+                val d = requireStr(sep, "must be str or None")
+                if (d.isEmpty()) throw ValueError("empty separator")
+                // Kotlin's limit counts resulting parts; Python's maxsplit
+                // counts splits performed.
+                val limit = if (maxsplit < 0) 0 else maxsplit + 1
+                out.addAll(s.split(d, limit = limit))
+            }
+            out
+        },
+        "splitlines" to { recv, args, kwargs, _ ->
+            strArity("str.splitlines", 0, 1, args, kwargs)
+            val s = asStr(recv)
+            val keepEnds = args.getOrNull(0)?.let { Py.truthy(it) } ?: false
+            val out = ArrayList<Any?>()
+            var i = 0
+            var lineStart = 0
+            while (i < s.length) {
+                val c = s[i]
+                if (c == '\n' || c == '\r') {
+                    val breakLen = if (c == '\r' && i + 1 < s.length && s[i + 1] == '\n') 2 else 1
+                    out.add(
+                        if (keepEnds) s.substring(lineStart, i + breakLen)
+                        else s.substring(lineStart, i)
+                    )
+                    i += breakLen
+                    lineStart = i
+                } else i++
+            }
+            // A trailing line break produces no final empty line.
+            if (lineStart < s.length) out.add(s.substring(lineStart))
+            out
+        },
+        "join" to { recv, args, kwargs, _ ->
+            exactlyOne("str.join", args, kwargs)
+            val sep = asStr(recv)
+            val items = iterate(args[0])
+            val sb = StringBuilder()
+            for ((i, item) in items.withIndex()) {
+                if (item !is String) throw TypeError(
+                    "sequence item $i: expected str instance, ${Py.typeName(item)} found"
+                )
+                if (i > 0) sb.append(sep)
+                sb.append(item)
+            }
+            sb.toString()
+        },
+
+        // ── searching and replacing ─────────────────────────────────────
+        "replace" to { recv, args, kwargs, _ ->
+            strArity("str.replace", 2, 3, args, kwargs)
+            val s = asStr(recv)
+            val old = requireStr(args[0], "replace() argument 1 must be str")
+            val new = requireStr(args[1], "replace() argument 2 must be str")
+            val count = if (args.size > 2) asIndex(args[2]).toInt() else -1
+
+            if (count < 0) s.replace(old, new)
+            else {
+                val sb = StringBuilder()
+                var i = 0
+                var done = 0
+                while (done < count) {
+                    val j = s.indexOf(old, i)
+                    if (j < 0) break
+                    sb.append(s, i, j).append(new)
+                    // An empty pattern matches between every character.
+                    i = if (old.isEmpty()) {
+                        if (j < s.length) sb.append(s[j])
+                        j + 1
+                    } else j + old.length
+                    done++
+                }
+                if (i <= s.length) sb.append(s, i.coerceAtMost(s.length), s.length)
+                sb.toString()
+            }
+        },
+        "find" to { recv, args, kwargs, _ ->
+            strArity("str.find", 1, 3, args, kwargs)
+            val s = asStr(recv)
+            val sub = requireStr(args[0], "must be str")
+            val (start, end) = strBounds(s, args, 1)
+            val idx = s.substring(start, end).indexOf(sub)
+            BigInteger.valueOf(if (idx < 0) -1L else (idx + start).toLong())
+        },
+        "index" to { recv, args, kwargs, _ ->
+            strArity("str.index", 1, 3, args, kwargs)
+            val s = asStr(recv)
+            val sub = requireStr(args[0], "must be str")
+            val (start, end) = strBounds(s, args, 1)
+            val idx = s.substring(start, end).indexOf(sub)
+            if (idx < 0) throw ValueError("substring not found")
+            BigInteger.valueOf((idx + start).toLong())
+        },
+        "count" to { recv, args, kwargs, _ ->
+            strArity("str.count", 1, 3, args, kwargs)
+            val s = asStr(recv)
+            val sub = requireStr(args[0], "must be str")
+            val (start, end) = strBounds(s, args, 1)
+            BigInteger.valueOf(countIn(s, sub, start, end).toLong())
+        },
+        "startswith" to { recv, args, kwargs, _ ->
+            strArity("str.startswith", 1, 3, args, kwargs)
+            val s = asStr(recv)
+            val candidates = affixCandidates(args[0], "startswith")
+            val (start, end) = strBounds(s, args, 1)
+            val span = s.substring(start, end)
+            candidates.any { span.startsWith(it) }
+        },
+        "endswith" to { recv, args, kwargs, _ ->
+            strArity("str.endswith", 1, 3, args, kwargs)
+            val s = asStr(recv)
+            val candidates = affixCandidates(args[0], "endswith")
+            val (start, end) = strBounds(s, args, 1)
+            val span = s.substring(start, end)
+            candidates.any { span.endsWith(it) }
+        },
+
+        // ── predicates ──────────────────────────────────────────────────
+        // All three are false for the empty string, matching CPython.
+        "isdigit" to { recv, args, kwargs, _ ->
+            noArgs("str.isdigit", args, kwargs)
+            val s = asStr(recv)
+            s.isNotEmpty() && s.all { it.isDigit() }
+        },
+        "isalpha" to { recv, args, kwargs, _ ->
+            noArgs("str.isalpha", args, kwargs)
+            val s = asStr(recv)
+            s.isNotEmpty() && s.all { it.isLetter() }
+        },
+        "isspace" to { recv, args, kwargs, _ ->
+            noArgs("str.isspace", args, kwargs)
+            val s = asStr(recv)
+            s.isNotEmpty() && s.all { it.isWhitespace() }
+        },
+
+        // ── padding ─────────────────────────────────────────────────────
+        "zfill" to { recv, args, kwargs, _ ->
+            exactlyOne("str.zfill", args, kwargs)
+            val s = asStr(recv)
+            val width = asIndex(args[0]).toInt()
+            if (s.length >= width) s
+            else {
+                // A leading sign stays in front of the padding: "-7".zfill(4)
+                // is "-007", not "00-7".
+                val sign = if (s.isNotEmpty() && (s[0] == '+' || s[0] == '-')) s.substring(0, 1) else ""
+                sign + "0".repeat(width - s.length) + s.substring(sign.length)
+            }
+        }
+    )
+
     private fun tableFor(receiver: Any?): Map<String, Impl>? = when (receiver) {
         is BoaTuple -> tupleMethods
         is MutableList<*> -> listMethods
         is BoaDict -> dictMethods
         is BoaSet -> setMethods
+        is String -> strMethods
         else -> null
     }
 
