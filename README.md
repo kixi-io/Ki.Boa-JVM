@@ -10,11 +10,6 @@ Gradle. It's structured to match its sister project **Ki.KS-JVM**: same plugins,
 same composite-build wiring for Core/KD, same REPL approach, and the same
 distribution/publishing tasks.
 
-> **Status:** `0.1.0`. The current deliverable is a small but faithful
-> **expression system for basic number operations using Python 3 syntax**
-> (`+ - * / // % **`, parentheses, int/float literals). It's the seed the rest
-> of the language grows from.
-
 ---
 
 ## The Ki universe & repository layout
