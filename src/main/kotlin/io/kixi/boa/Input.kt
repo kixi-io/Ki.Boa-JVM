@@ -43,8 +43,15 @@ object Input {
         init {
             val trimmed = line.trimStart()
             isTrivia = trimmed.isEmpty() || trimmed.startsWith("#")
+            // `def` and `class` sit here for their *inline* one-liner forms
+            // (`def f(): return 1`, `class A: pass`), which don't end with a
+            // colon and would otherwise be accepted immediately; with them
+            // listed, the REPL prompts until a blank line, like CPython. The
+            // ordinary multi-line forms never needed this — a header line
+            // ending in `:` sets block mode through [endsWithColon].
             startsCompound = startsWithWord(trimmed, "if") ||
-                startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for")
+                    startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for") ||
+                    startsWithWord(trimmed, "def") || startsWithWord(trimmed, "class")
             startsContinuationClause =
                 startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else")
 
@@ -74,7 +81,7 @@ object Input {
 
         private fun startsWithWord(s: String, word: String): Boolean =
             s.startsWith(word) &&
-                (s.length == word.length || !(s[word.length] == '_' || s[word.length].isLetterOrDigit()))
+                    (s.length == word.length || !(s[word.length] == '_' || s[word.length].isLetterOrDigit()))
     }
 
     /**

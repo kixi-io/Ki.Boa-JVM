@@ -110,6 +110,7 @@ object Py {
             b is BoaDictView -> b.pyEquals(a)
             a is BoaRange && b is BoaRange -> a.pyEquals(b)
             a is BoaBoundMethod && b is BoaBoundMethod -> a == b
+            a is BoaMethod && b is BoaMethod -> a == b
             else -> a === b
         }
     }
@@ -256,7 +257,7 @@ object Py {
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaType -> "<class '" + v.name + "'>"
         is BoaFunction ->
-            String.format("<function %s at 0x%016x>", v.name, System.identityHashCode(v).toLong())
+            String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
         else -> v.toString()
     }
@@ -551,12 +552,20 @@ class BoaRange(val start: BigInteger, val stop: BigInteger, val step: BigInteger
  * same object across calls, faithfully reproducing Python's classic gotcha).
  * [closure] is the defining environment; calls create a child frame of it,
  * which is what makes closures and `nonlocal` work.
+ *
+ * [qualname] is the dotted path CPython 3.10+ reports in reprs and call
+ * errors: `Person.greet` for a method, plain `name` (the default) everywhere
+ * else. Set at construction by whoever knows the defining context — the
+ * interpreter's `defineFunction` when executing a class body — so a
+ * module-level function later *assigned* into a class body correctly keeps
+ * its own name, as in CPython.
  */
 class BoaFunction(
     val name: String,
     val def: FunctionDef,
     val defaults: Map<String, Any?>,
-    val closure: io.kixi.boa.Environment
+    val closure: io.kixi.boa.Environment,
+    val qualname: String = name
 ) {
     override fun toString(): String = Py.repr(this)
 }

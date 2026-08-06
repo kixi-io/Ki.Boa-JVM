@@ -116,9 +116,10 @@ class Parser(
         while (peek().type == TokenType.NEWLINE) next()
     }
 
-    /** A full statement: compound (`if`/`while`/`for`/`when`) or a simple-statement line. */
+    /** A full statement: compound (`if`/`while`/`for`/`when`/`def`/`class`) or a simple-statement line. */
     private fun statementFull(): List<Stmt> = when {
         peek().type == TokenType.DEF -> listOf(funcDef())
+        peek().type == TokenType.CLASS -> listOf(classDef())
         peek().type == TokenType.IF -> listOf(ifStmt())
         peek().type == TokenType.WHILE -> listOf(whileStmt())
         peek().type == TokenType.FOR -> listOf(forStmt())
@@ -212,6 +213,55 @@ class Parser(
             nameTok.value as String, params, returns, body,
             locals, globals, nonlocals, kw.pos
         )
+    }
+
+    // ── classes ─────────────────────────────────────────────────────────────
+
+    /**
+     * `'class' NAME ['(' [arglist] ')'] ':' suite`
+     *
+     * The parenthesized base list reuses [callArguments] verbatim, so
+     * `class A(B, C)`, `class A(*bases)` and `class A(B, metaclass=M)` all
+     * parse without a second grammar. Keyword arguments (`metaclass=` and
+     * friends) are carried on the node and rejected at *runtime* with a
+     * message the user can act on, rather than an opaque `SyntaxError` here.
+     * An absent or empty base list produces `bases = []`; the implicit
+     * `object` base is the interpreter's to supply, so the AST records what
+     * was written.
+     *
+     * A class body resets both control-flow contexts, as in CPython:
+     * `return` directly in a class body is `'return' outside function` even
+     * when the class sits inside a `def`, and `break` is `'break' outside
+     * loop` even when it sits inside a loop. (Documented deviation: CPython
+     * permits a `nonlocal` declaration directly in a class body nested in a
+     * function; masking [funcDepth] rejects it. Nothing reasonable writes
+     * that, and the interpreter's class-body frame could not honor it.)
+     *
+     * Deliberately **no scope analysis** — see [ClassDef]'s KDoc. A class
+     * body resolves names the way a module does, so there is no
+     * `localNames` set to compute and no parameter/global collision to
+     * reject.
+     */
+    private fun classDef(): Stmt {
+        val kw = next() // 'class'
+        val nameTok = expect(TokenType.NAME)
+        var bases: List<Node> = emptyList()
+        var keywords: List<Keyword> = emptyList()
+        if (peek().type == TokenType.LPAREN) {
+            next()
+            val (a, k) = callArguments()
+            expect(TokenType.RPAREN)
+            bases = a
+            keywords = k
+        }
+        val savedLoop = loopDepth
+        val savedFunc = funcDepth
+        loopDepth = 0
+        funcDepth = 0
+        val body = suite("class definition")
+        loopDepth = savedLoop
+        funcDepth = savedFunc
+        return ClassDef(nameTok.value as String, bases, keywords, body, kw.pos)
     }
 
     /**
@@ -380,6 +430,7 @@ class Parser(
                 s.orElse?.let { collectBindings(it, bound, globals, nonlocals) }
             }
             is FunctionDef -> bound.add(s.name) // its body is a separate scope
+            is ClassDef -> bound.add(s.name)    // its body is a separate namespace
             is GlobalDecl -> globals.addAll(s.names)
             is NonlocalDecl -> nonlocals.addAll(s.names)
             is ExprStmt -> expr(s.expr)
@@ -961,6 +1012,65 @@ class Parser(
         }
     }
 
+    /**
+     * Call arguments after a consumed `(`: positional, `*iterable`,
+     * `name=value`, `**mapping` — parsed up to but not consuming the closing
+     * `)`. Extracted from [postfix]'s call branch, byte-identical in logic,
+     * so `classDef`'s base list and every call site share one grammar and
+     * one set of ordering errors.
+     */
+    private fun callArguments(): Pair<List<Node>, List<Keyword>> {
+        val args = ArrayList<Node>()
+        val keywords = ArrayList<Keyword>()
+        var sawKeyword = false
+        var sawDstarUnpack = false
+        if (peek().type != TokenType.RPAREN) {
+            while (true) {
+                when {
+                    peek().type == TokenType.STAR -> {
+                        val st = next()
+                        if (sawDstarUnpack) throw SyntaxError(
+                            "iterable argument unpacking follows " +
+                                    "keyword argument unpacking", st.pos
+                        )
+                        args.add(Starred(ternary(), st.pos))
+                    }
+                    peek().type == TokenType.DSTAR -> {
+                        next()
+                        sawKeyword = true
+                        sawDstarUnpack = true
+                        keywords.add(Keyword(null, ternary()))
+                    }
+                    peek().type == TokenType.NAME &&
+                            tokens[pos + 1].type == TokenType.ASSIGN -> {
+                        val nameTok = next()
+                        next() // '='
+                        val nm = nameTok.value as String
+                        if (keywords.any { it.name == nm }) throw SyntaxError(
+                            "keyword argument repeated: $nm", nameTok.pos
+                        )
+                        sawKeyword = true
+                        keywords.add(Keyword(nm, ternary()))
+                    }
+                    else -> {
+                        if (sawKeyword) throw SyntaxError(
+                            if (sawDstarUnpack)
+                                "positional argument follows " +
+                                        "keyword argument unpacking"
+                            else "positional argument follows keyword argument",
+                            peek().pos
+                        )
+                        args.add(ternary())
+                    }
+                }
+                if (peek().type != TokenType.COMMA) break
+                next()
+                if (peek().type == TokenType.RPAREN) break
+            }
+        }
+        return Pair(args, keywords)
+    }
+
     private fun postfix(): Node {
         var node = atom()
         while (true) {
@@ -968,54 +1078,7 @@ class Parser(
             node = when (t.type) {
                 TokenType.LPAREN -> {
                     next()
-                    val args = ArrayList<Node>()
-                    val keywords = ArrayList<Keyword>()
-                    var sawKeyword = false
-                    var sawDstarUnpack = false
-                    if (peek().type != TokenType.RPAREN) {
-                        while (true) {
-                            when {
-                                peek().type == TokenType.STAR -> {
-                                    val st = next()
-                                    if (sawDstarUnpack) throw SyntaxError(
-                                        "iterable argument unpacking follows " +
-                                                "keyword argument unpacking", st.pos
-                                    )
-                                    args.add(Starred(ternary(), st.pos))
-                                }
-                                peek().type == TokenType.DSTAR -> {
-                                    next()
-                                    sawKeyword = true
-                                    sawDstarUnpack = true
-                                    keywords.add(Keyword(null, ternary()))
-                                }
-                                peek().type == TokenType.NAME &&
-                                        tokens[pos + 1].type == TokenType.ASSIGN -> {
-                                    val nameTok = next()
-                                    next() // '='
-                                    val nm = nameTok.value as String
-                                    if (keywords.any { it.name == nm }) throw SyntaxError(
-                                        "keyword argument repeated: $nm", nameTok.pos
-                                    )
-                                    sawKeyword = true
-                                    keywords.add(Keyword(nm, ternary()))
-                                }
-                                else -> {
-                                    if (sawKeyword) throw SyntaxError(
-                                        if (sawDstarUnpack)
-                                            "positional argument follows " +
-                                                    "keyword argument unpacking"
-                                        else "positional argument follows keyword argument",
-                                        peek().pos
-                                    )
-                                    args.add(ternary())
-                                }
-                            }
-                            if (peek().type != TokenType.COMMA) break
-                            next()
-                            if (peek().type == TokenType.RPAREN) break
-                        }
-                    }
+                    val (args, keywords) = callArguments()
                     expect(TokenType.RPAREN)
                     Call(node, args, t.pos, keywords)
                 }

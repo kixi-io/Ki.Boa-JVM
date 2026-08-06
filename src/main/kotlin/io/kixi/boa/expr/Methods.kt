@@ -795,7 +795,7 @@ object Methods {
      * shadowing a class attribute rather than mutating it, exactly Python.
      * Class writes land in the class dict and are visible to every instance
      * whose MRO includes it. Everything else falls through to
-     * [setAttrError]'s builtin-receiver errors, unchanged.
+     * [builtinAttrError]'s builtin-receiver errors, unchanged.
      *
      * [BoaClass.OBJECT] is guarded: it is a JVM-wide singleton shared by
      * every interpreter, so a write to it would leak state across scripts —
@@ -813,7 +813,7 @@ object Methods {
                 )
                 receiver.dict[name] = value
             }
-            else -> setAttrError(receiver, name)
+            else -> builtinAttrError(receiver, name)
         }
     }
 
@@ -826,7 +826,7 @@ object Methods {
      *
      * Deleting an inherited attribute through an instance raises, as in
      * CPython — the instance dict is the only thing instance-level deletion
-     * may touch. Builtin receivers fall through to [setAttrError], whose
+     * may touch. Builtin receivers fall through to [builtinAttrError], whose
      * messages CPython reuses for deletion byte-for-byte (`del [].append` →
      * `is read-only`, `del r.start` → `readonly attribute`).
      */
@@ -847,21 +847,17 @@ object Methods {
                 )
                 receiver.dict.remove(name)
             }
-            else -> setAttrError(receiver, name)
+            else -> builtinAttrError(receiver, name)
         }
     }
 
     /**
      * Assignment/deletion on a *builtin* receiver — always an error: known
-     * method names are read-only, unknown names don't exist.
-     *
-     * **Scheduled for removal.** [setAttr] and [delAttr] delegate their
-     * builtin fallthrough here, and `Interpreter` still calls it directly
-     * for `obj.x = v`; once the C1 `Interpreter.kt` delivery switches that
-     * call site to [setAttr], this body folds into [setAttr]'s `else` branch
-     * and the public name disappears.
+     * method names are read-only, unknown names don't exist. The shared
+     * fallthrough for [setAttr] and [delAttr]; CPython reuses these messages
+     * for deletion byte-for-byte.
      */
-    fun setAttrError(receiver: Any?, name: String): Nothing {
+    private fun builtinAttrError(receiver: Any?, name: String): Nothing {
         // range's start/stop/step are getset descriptors — CPython's message
         // for those is the bare "readonly attribute", unlike method slots.
         if (receiver is BoaRange && name in RANGE_ATTRS)

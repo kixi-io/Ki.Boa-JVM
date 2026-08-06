@@ -18,13 +18,47 @@ class Environment(
     val parent: Environment? = null,
     private val localNames: Set<String> = emptySet(),
     private val globalDecls: Set<String> = emptySet(),
-    private val nonlocalDecls: Set<String> = emptySet()
+    private val nonlocalDecls: Set<String> = emptySet(),
+    /**
+     * A class-body frame whose names methods must **not** capture — i.e. a
+     * class body executing with `CLASS_SCOPE` off, where name resolution
+     * inside methods must be CPython-exact. See [closureBase].
+     */
+    private val opaqueToClosures: Boolean = false,
+    /**
+     * The dotted qualname prefix for functions defined in this frame:
+     * `"Person"` in a class body (so `def greet` becomes `Person.greet`),
+     * chaining for nested classes (`A.B`). Null everywhere else, in which
+     * case a function's qualname is just its name. Documented deviation:
+     * functions nested in *functions* keep plain names, where CPython
+     * reports `outer.<locals>.inner`.
+     */
+    internal val qualnamePrefix: String? = null
 ) {
 
     private val vars = LinkedHashMap<String, Any?>()
 
     /** Enforced annotations (`x: int = ...`) — full Boa mode only. */
     private val declared = HashMap<String, BoaType>()
+
+    /**
+     * The frame a nested `def` captures as its closure. Ordinary frames
+     * capture themselves; an [opaqueToClosures] class-body frame is skipped,
+     * so its methods close over the *enclosing* scope exactly as CPython's
+     * do. This single indirection is the entire `CLASS_SCOPE` feature.
+     */
+    internal val closureBase: Environment
+        get() = if (opaqueToClosures) parent!! else this
+
+    /**
+     * This frame's live binding map — the same object, not a copy. A class
+     * body hands it to [io.kixi.boa.expr.BoaClass] as the class dict, so the
+     * class namespace and the scope its methods may close over (under
+     * `CLASS_SCOPE`) are one thing: `Person.limit = 20` and
+     * `setattr`/`delattr` are immediately visible to bare-name reads inside
+     * methods, and never drift.
+     */
+    internal fun varsMap(): LinkedHashMap<String, Any?> = vars
 
     val isModule: Boolean get() = parent == null
 
@@ -323,6 +357,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             is Say -> execSay(stmt)
 
             is FunctionDef -> defineFunction(stmt)
+            is ClassDef -> execClassDef(stmt)
             is Return -> throw ReturnSignal(stmt.value?.let { evaluator.eval(it) })
             is GlobalDecl -> {}    // scope directive — applied by the parser's analysis
             is NonlocalDecl -> {}  // scope directive — applied by the parser's analysis
@@ -416,7 +451,12 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             if (p.default != null) defaults[p.name] = evaluator.eval(p.default)
         }
         stmt.returns?.let { evaluator.eval(it) }
-        env.assign(stmt.name, BoaFunction(stmt.name, stmt, defaults, env))
+        // In a class body the frame carries a qualname prefix (`Person`), so
+        // methods report as `Person.greet` in reprs and call errors; and the
+        // closure is [Environment.closureBase], which under `# boa: python`
+        // skips the class frame so method name resolution is CPython-exact.
+        val qualname = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
+        env.assign(stmt.name, BoaFunction(stmt.name, stmt, defaults, env.closureBase, qualname))
     }
 
     /**
@@ -456,13 +496,13 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             when {
                 matches -> {
                     if (slots.containsKey(k)) throw TypeError(
-                        "${fn.name}() got multiple values for argument '$k'"
+                        "${fn.qualname}() got multiple values for argument '$k'"
                     )
                     slots[k] = v
                 }
                 extra != null -> extra.setItem(k, v)
                 else -> throw TypeError(
-                    "${fn.name}() got an unexpected keyword argument '$k'"
+                    "${fn.qualname}() got an unexpected keyword argument '$k'"
                 )
             }
         }
@@ -484,7 +524,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                             ", and '${missing.last()}'"
                 }
                 throw TypeError(
-                    "${fn.name}() missing ${missing.size} required $kindLabel " +
+                    "${fn.qualname}() missing ${missing.size} required $kindLabel " +
                             "argument${if (missing.size == 1) "" else "s"}: $names"
                 )
             }
@@ -522,7 +562,94 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             if (required == total) "$total positional argument${if (total == 1) "" else "s"}"
             else "from $required to $total positional arguments"
         val were = if (given == 1) "1 was" else "$given were"
-        return "${fn.name}() takes $takes but $were given"
+        return "${fn.qualname}() takes $takes but $were given"
+    }
+
+    // ── classes ─────────────────────────────────────────────────────────────
+
+    /**
+     * Executes a `class` statement:
+     *
+     * 1. Rejects keywords (`metaclass=` and friends) — parsed by design so
+     *    the user gets an actionable message here rather than an opaque
+     *    `SyntaxError`, and rejected *before* evaluation, since evaluating
+     *    arguments to a construct that cannot proceed buys nothing.
+     * 2. Evaluates bases left to right, unpacking `*bases`, validating each
+     *    through [asBase], defaulting an empty list to `object` — supplied
+     *    here rather than by the parser, so the AST records what was
+     *    written.
+     * 3. Runs the body in a fresh class-body frame: `localNames` empty (so
+     *    resolution is module-like, read-through — no `UnboundLocalError`
+     *    possible, matching CPython's class-namespace rules), opaque to
+     *    closures exactly when `CLASS_SCOPE` is off, and carrying the
+     *    dotted qualname prefix for the methods defined inside.
+     * 4. Builds the [BoaClass] over the frame's **live** binding map (see
+     *    [Environment.varsMap]) — C3 linearization runs in the constructor,
+     *    so an inconsistent MRO raises its `TypeError` here, at class
+     *    creation, as in CPython.
+     * 5. Binds the class name in the defining frame through the ordinary
+     *    assignment path.
+     *
+     * Class bodies never echo, like function bodies: `class A: 3` prints
+     * nothing at the REPL.
+     */
+    private fun execClassDef(stmt: ClassDef) {
+        for (k in stmt.keywords) throw BoaUnsupported(
+            when (k.name) {
+                "metaclass" -> "metaclass is not supported"
+                null -> "class keyword arguments are not supported"
+                else -> "class keyword '${k.name}' is not supported"
+            }
+        )
+
+        val bases = ArrayList<BoaClass>()
+        for (b in stmt.bases) {
+            if (b is Starred) {
+                val it = Py.iterator(evaluator.eval(b.value))
+                while (it.hasNext()) bases.add(asBase(it.next()))
+            } else {
+                bases.add(asBase(evaluator.eval(b)))
+            }
+        }
+        for (i in bases.indices) for (j in i + 1 until bases.size) {
+            if (bases[i] === bases[j])
+                throw TypeError("duplicate base class ${bases[j].name}")
+        }
+        val resolvedBases = if (bases.isEmpty()) listOf(BoaClass.OBJECT) else bases
+
+        val prefix = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
+        val frame = Environment(
+            this, env,
+            opaqueToClosures = !capabilities.has(BoaFeature.CLASS_SCOPE),
+            qualnamePrefix = prefix
+        )
+        val saved = env
+        env = frame
+        try {
+            execStmts(stmt.body) { }  // class bodies never echo
+        } finally {
+            env = saved
+        }
+
+        val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
+        env.assign(stmt.name, cls)
+    }
+
+    /**
+     * Validates one evaluated base expression.
+     *
+     * Two documented deviations, both trading CPython's *behavior* for a
+     * message the user can act on: CPython allows subclassing builtin types
+     * (`class MyList(list)`), which Boa defers to a later slice, and for a
+     * non-type base CPython wanders into metaclass resolution and reports
+     * the baffling `'int' object is not callable`.
+     */
+    private fun asBase(v: Any?): BoaClass = when (v) {
+        is BoaClass -> v
+        is BoaType -> throw TypeError(
+            "inheriting from builtin type '${v.name}' is not supported"
+        )
+        else -> throw TypeError("base must be a class, not '${Py.typeName(v)}'")
     }
 
     private companion object {
@@ -569,9 +696,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val index = evaluator.evalIndex(target.index)
                 Ops.setItem(container, index, value)
             }
-            // No settable attributes until classes: known methods are
-            // read-only, unknown names don't exist (CPython's two messages).
-            is Attribute -> Methods.setAttrError(evaluator.eval(target.target), target.name)
+            // Instance writes land in the instance dict, class writes in the
+            // class dict; builtin receivers keep their two read-only /
+            // no-attribute errors, now raised inside setAttr's fallthrough.
+            is Attribute ->
+                Methods.setAttr(evaluator.eval(target.target), target.name, value)
 
             // Sequence unpacking. Both bracket styles behave identically, as
             // in CPython, so `a, b = pair` and `[a, b] = pair` are the same.

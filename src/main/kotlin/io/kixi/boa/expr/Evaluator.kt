@@ -114,11 +114,16 @@ class Evaluator(var env: Environment) {
         // current frame; defaults are evaluated *now* — on every evaluation of
         // the lambda expression itself — matching CPython's MAKE_FUNCTION
         // (which is what makes `lambda i=i: i` inside a loop capture each i).
+        // The closure is [Environment.closureBase] and the qualname carries
+        // the frame's prefix, exactly as `defineFunction` does for `def`: a
+        // lambda in a class body under `# boa: python` must not capture the
+        // class frame, and reprs as `Person.<lambda>`.
         is Lambda -> {
             val d = node.def
             val defaults = LinkedHashMap<String, Any?>()
             for (p in d.params) if (p.default != null) defaults[p.name] = eval(p.default)
-            BoaFunction(d.name, d, defaults, env)
+            val qualname = env.qualnamePrefix?.let { "$it.${d.name}" } ?: d.name
+            BoaFunction(d.name, d, defaults, env.closureBase, qualname)
         }
 
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
@@ -129,15 +134,18 @@ class Evaluator(var env: Environment) {
     /**
      * How CPython names the callee in call-site kwargs-merge errors
      * (`X got multiple values for keyword argument 'k'`): functions, builtins
-     * and types as `name()`, anything else by its repr. Documented deviation:
-     * CPython 3.12 prefixes user-defined functions with their defining module
-     * (`__main__.f()`, `__main__.<lambda>()`); Boa has no module system yet,
-     * so the prefix is omitted.
+     * and types as `name()`, anything else by its repr. User functions report
+     * their qualname (`Person.greet()`), as CPython 3.10+ does. A [BoaClass]
+     * needs no case of its own — the `is BoaType` branch already renders
+     * `Person()`. Documented deviation: CPython 3.12 prefixes user-defined
+     * functions with their defining module (`__main__.f()`); Boa has no
+     * module system yet, so the prefix is omitted.
      */
     private fun calleeDesc(f: Any?): String = when (f) {
-        is BoaFunction -> "${f.name}()"
+        is BoaFunction -> "${f.qualname}()"
         is BoaCallable -> "${f.name}()"
         is BoaBoundMethod -> "${f.typeName}.${f.name}()"
+        is BoaMethod -> "${f.owner.name}.${f.func.name}()"
         is BoaType -> "${f.name}()"
         else -> Py.repr(f)
     }
@@ -148,6 +156,21 @@ class Evaluator(var env: Environment) {
      * like `map` and `sorted(key=)` can invoke user functions; types without
      * a keyword-aware constructor reject keywords with CPython's generic
      * message.
+     *
+     * ## Classes and methods (C1)
+     *
+     * `is BoaClass` must precede `is BoaType` — a class *is* a type, and a
+     * `when` matches in order. Construction allocates the instance directly
+     * (`__new__` is not consulted in C1, documented) and runs `__init__`
+     * found across the MRO with the instance prepended and the full keyword
+     * map passed through. A class with no `__init__` anywhere gets CPython's
+     * `Person() takes no arguments` when arguments are supplied, and
+     * `__init__` is re-dispatched through this same function, so a
+     * non-function `__init__` (`__init__ = 5`) fails with the ordinary
+     * `'int' object is not callable`, as in CPython.
+     *
+     * A [BoaMethod] prepends its receiver and delegates to the function
+     * machinery — which is all "bound" means.
      */
     internal fun invokeCallee(
         f: Any?,
@@ -162,6 +185,23 @@ class Evaluator(var env: Environment) {
         }
         is BoaCallable -> f(args, kwargs, callHook)
         is BoaBoundMethod -> f(args, kwargs, callHook)
+        is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
+        is BoaClass -> {
+            val instance = BoaInstance(f)
+            val owner = f.lookupOwner("__init__")
+            if (owner == null) {
+                if (args.isNotEmpty() || kwargs.isNotEmpty())
+                    throw TypeError("${f.name}() takes no arguments")
+            } else {
+                val result = invokeCallee(
+                    owner.dict["__init__"], listOf(instance) + args, kwargs, pos
+                )
+                if (result != null) throw TypeError(
+                    "__init__() should return None, not '${Py.typeName(result)}'"
+                )
+            }
+            instance
+        }
         is BoaType -> {
             val ctorKw = f.constructKw
             if (ctorKw != null) ctorKw(args, kwargs, callHook)
