@@ -25,7 +25,36 @@ enum class BoaFeature(val id: String) {
      * simply never recognized, and `when x:` or `1..5` fail with the same
      * `SyntaxError: invalid syntax` CPython would give.
      */
-    KI_SYNTAX("ki_syntax");
+    KI_SYNTAX("ki_syntax"),
+
+    /**
+     * Methods defined in a class body may read the class's own names
+     * directly, as if the class body were an ordinary enclosing scope.
+     *
+     * CPython does *not* do this: a class body executes in a namespace that
+     * is deliberately excluded from the closure chain of the functions
+     * defined inside it, so a method referring to a bare `limit` sees the
+     * global, never the class attribute of the same name. That surprises
+     * nearly everyone, and reading the class attribute is almost always what
+     * was meant.
+     *
+     * With this feature off, name resolution inside a method is exactly
+     * CPython's — which matters because the alternative is not merely a
+     * missing extension but a *different answer* for valid Python:
+     *
+     * ```python
+     * limit = 100
+     *
+     * class Gauge:
+     *     limit = 10
+     *     def check(self, v):
+     *         return v < limit    # CPython: 100.  With CLASS_SCOPE: 10.
+     * ```
+     *
+     * Gating it is therefore what keeps `# boa: python` a true Python
+     * subset rather than a lookalike.
+     */
+    CLASS_SCOPE("class_scope");
 
     companion object {
         fun forId(id: String): BoaFeature? = entries.firstOrNull { it.id == id }

@@ -17,7 +17,7 @@ enum class TokenType {
 
     // Keywords (statement level)
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
-    DEF, RETURN, GLOBAL, NONLOCAL,
+    DEF, CLASS, RETURN, GLOBAL, NONLOCAL,
 
     // Layout (multi-line source structure)
     NEWLINE,    // end of a logical line
@@ -45,13 +45,13 @@ enum class TokenType {
     CARET,      // ^
     AMP,        // &
     TILDE,      // ~
-    LSHIFT,     // <<
+    LSHIFT,     //
     RSHIFT,     // >>
 
     // Comparison operators
     EQEQ,       // ==
     NE,         // !=
-    LT,         // <
+    LT,         //
     LE,         // <=
     GT,         // >
     GE,         // >=

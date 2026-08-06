@@ -28,13 +28,26 @@ val NO_CALL: BoaCall = { _, _ ->
  * keywords (`dict`, `str`, `int`, `zip`, `enumerate`) — or that must call
  * user code (`map`, `filter`) — define [constructKw] instead, which receives
  * the keyword map and the [BoaCall] hook and does its own validation.
+ *
+ * Open since C1 because a user-defined class *is* a type, as in Python:
+ * `BoaClass` extends this, overriding [matches] to walk its MRO, so
+ * `isinstance(alice, Person)` routes through the exact code path
+ * `isinstance(1, int)` does. Construction of class instances does **not**
+ * go through [construct] / [constructKw] — it needs keyword arguments for
+ * `__init__` and lives in `Evaluator.invokeCallee`'s `is BoaClass` branch.
  */
-class BoaType(
+open class BoaType(
     val name: String,
-    val matches: (Any?) -> Boolean,
+    private val matcher: (Any?) -> Boolean,
     val construct: ((List<Any?>) -> Any?)? = null,
     val constructKw: ((List<Any?>, Map<String, Any?>, BoaCall) -> Any?)? = null
 ) {
+    /** For subclasses that override [matches]; [matcher] is unused. */
+    protected constructor(name: String) : this(name, { false })
+
+    /** Backs `isinstance(v, this)`. `BoaClass` overrides it to walk the MRO. */
+    open fun matches(v: Any?): Boolean = matcher(v)
+
     override fun toString(): String = Py.repr(this)
 }
 
@@ -128,6 +141,14 @@ object Builtins {
         { it is BoaCallable || it is BoaBoundMethod }
     )
 
+    /**
+     * What `type(alice.greet)` reports for a bound method of a user-defined
+     * class — `<class 'method'>`, as in CPython. Distinct from
+     * [BUILTIN_FUNCTION_OR_METHOD], which covers bound methods of *builtin*
+     * receivers ([BoaBoundMethod]); CPython draws the same line.
+     */
+    val METHOD = BoaType("method", { it is BoaMethod })
+
     /** Ki addition: arbitrary-precision decimal, backed by [BigDecimal]. */
     val DEC = BoaType("Dec", { it is BigDecimal }, ::ctorDec)
 
@@ -144,9 +165,14 @@ object Builtins {
         is BoaSet -> SET
         is BoaRange -> RANGE
         is BoaFunction -> FUNCTION
+        is BoaMethod -> METHOD
         is BoaIterator -> iteratorType(v.pyTypeName)
         is BoaDictView -> iteratorType(v.kind.typeName)
         is BoaCallable, is BoaBoundMethod -> BUILTIN_FUNCTION_OR_METHOD
+        // An instance's type is its class. A BoaClass itself, being a
+        // BoaType, falls through to TYPE below — `type(Person)` is
+        // `<class 'type'>`, exactly right until metaclasses exist.
+        is BoaInstance -> v.cls
         is BoaType -> TYPE
         else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }
@@ -853,6 +879,100 @@ object Builtins {
         else throw StopIteration()
     }
 
+    // ── attributes and identity (C1 classes) ────────────────────────────────
+    //
+    // The four attribute builtins are thin wrappers over the attribute
+    // protocol in `Methods` — the same entry points the `.` operator uses —
+    // so `getattr(x, 'n')` and `x.n` can never disagree. `setattr` and
+    // `delattr` call `Methods.setAttr` / `Methods.delAttr`, which land with
+    // the Methods.kt delivery; until then this file does not compile (the
+    // Classes/Builtins/Methods trio is one compile unit).
+    //
+    // Non-str attribute names raise `attribute name must be string, not 'X'`
+    // across all four, matching current CPython's PyObject_GetAttr wording.
+    // CPython has varied the exact phrasing per builtin across versions;
+    // pin these against the oracle harness when class corpora exist.
+
+    /** Coerces an attribute-name argument, with CPython's TypeError. */
+    private fun attrName(v: Any?): String =
+        v as? String
+            ?: throw TypeError("attribute name must be string, not '${Py.typeName(v)}'")
+
+    private val GETATTR = BoaCallable("getattr", 0, -1) { args ->
+        if (args.size < 2) throw TypeError("getattr expected at least 2 arguments, got ${args.size}")
+        if (args.size > 3) throw TypeError("getattr expected at most 3 arguments, got ${args.size}")
+        val name = attrName(args[1])
+        if (args.size == 3) {
+            try {
+                Methods.getAttr(args[0], name, -1)
+            } catch (e: AttributeError) {
+                args[2]
+            }
+        } else Methods.getAttr(args[0], name, -1)
+    }
+
+    private val SETATTR = BoaCallable("setattr", 0, -1) { args ->
+        if (args.size != 3) throw TypeError("setattr expected 3 arguments, got ${args.size}")
+        Methods.setAttr(args[0], attrName(args[1]), args[2])
+        null
+    }
+
+    private val HASATTR = BoaCallable("hasattr", 0, -1) { args ->
+        if (args.size != 2) throw TypeError("hasattr expected 2 arguments, got ${args.size}")
+        val name = attrName(args[1])
+        try {
+            Methods.getAttr(args[0], name, -1)
+            true
+        } catch (e: AttributeError) {
+            false
+        }
+    }
+
+    /**
+     * Boa has no `del` statement, so this builtin is the *only* way to
+     * delete an attribute in C1. A `del` statement is a separate, unrelated
+     * gap — not part of the classes track.
+     */
+    private val DELATTR = BoaCallable("delattr", 0, -1) { args ->
+        if (args.size != 2) throw TypeError("delattr expected 2 arguments, got ${args.size}")
+        Methods.delAttr(args[0], attrName(args[1]))
+        null
+    }
+
+    /**
+     * True for everything the Evaluator's `invokeCallee` can invoke: user
+     * functions, builtins, bound methods of either flavor, and type objects
+     * (classes included, since `BoaClass : BoaType`). Instances are not
+     * callable until `__call__` lands in C3, so they correctly report False.
+     */
+    private val CALLABLE = BoaCallable("callable", 0, -1) { args ->
+        if (args.size != 1)
+            throw TypeError("callable() takes exactly one argument (${args.size} given)")
+        when (args[0]) {
+            is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType -> true
+            else -> false
+        }
+    }
+
+    /**
+     * Object identity as a non-negative int, from
+     * [System.identityHashCode] — the same value the `<Person object at
+     * 0x...>` and bound-method reprs render, so `hex(id(x))` matches what
+     * repr shows. Masked to 32 bits because `identityHashCode` is not
+     * guaranteed non-negative, and Python ids never are negative.
+     *
+     * Documented deviation: two ids may collide for distinct live objects
+     * (identityHashCode is not unique, unlike a CPython address). `is`
+     * does not route through this — identity comparison uses reference
+     * identity directly — so the collision is visible only to code
+     * comparing `id()` results, which is un-Pythonic to begin with.
+     */
+    private val ID = BoaCallable("id", 0, -1) { args ->
+        if (args.size != 1)
+            throw TypeError("id() takes exactly one argument (${args.size} given)")
+        BigInteger.valueOf(System.identityHashCode(args[0]).toLong() and 0xFFFFFFFFL)
+    }
+
     // ── namespaces ──────────────────────────────────────────────────────────
 
     // ── format ──────────────────────────────────────────────────────────────
@@ -1084,7 +1204,7 @@ object Builtins {
     val python: Map<String, Any> = linkedMapOf(
         "int" to INT, "float" to FLOAT, "bool" to BOOL, "str" to STR,
         "list" to LIST, "tuple" to TUPLE, "dict" to DICT, "set" to SET,
-        "range" to RANGE, "type" to TYPE,
+        "range" to RANGE, "type" to TYPE, "object" to BoaClass.OBJECT,
         "map" to MAP, "filter" to FILTER, "zip" to ZIP,
         "enumerate" to ENUMERATE, "reversed" to REVERSED,
         "len" to LEN, "repr" to REPR, "abs" to ABS, "round" to ROUND,
@@ -1092,7 +1212,10 @@ object Builtins {
         "sorted" to SORTED, "any" to anyAll("any", true), "all" to anyAll("all", false),
         "iter" to ITER, "next" to NEXT,
         "print" to PRINT, "isinstance" to ISINSTANCE, "hash" to HASH,
-        "format" to FORMAT
+        "format" to FORMAT,
+        "getattr" to GETATTR, "setattr" to SETATTR,
+        "hasattr" to HASATTR, "delattr" to DELATTR,
+        "callable" to CALLABLE, "id" to ID
     )
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

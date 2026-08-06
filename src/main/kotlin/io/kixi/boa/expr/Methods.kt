@@ -21,10 +21,16 @@ private typealias Impl = (Any?, List<Any?>, Map<String, Any?>, BoaCall) -> Any?
  * shapes, so each method validates its own arity with the template CPython
  * uses for it.
  *
- * Deferrals (documented, raising the right errors meanwhile): attribute
- * *assignment* (`xs.append = f` → `'list' object attribute 'append' is
- * read-only`; unknown names → `has no attribute`), and type-level attribute
- * access (`str.upper` as an unbound method) — both arrive with classes.
+ * Since C1 this is also the front door for user-defined classes: [getAttr],
+ * [setAttr] and [delAttr] handle [BoaInstance] and [BoaClass] receivers ahead
+ * of the builtin tables, so `alice.name`, `getattr(alice, 'name')` and the
+ * `.` operator can never disagree — they are one code path.
+ *
+ * Still deferred (raising the right errors meanwhile): type-level attribute
+ * access on *builtin* types (`str.upper` as an unbound method), data-descriptor
+ * precedence (the instance dict always wins until the descriptor protocol in
+ * C5 — a real deviation, not an oversight), and the `__getattr__` /
+ * `__setattr__` hooks (C6).
  */
 object Methods {
 
@@ -719,12 +725,54 @@ object Methods {
     }
 
     /**
-     * Resolves `target.name`: `range` data attributes come back as values;
+     * Resolves `target.name`: instance and class receivers resolve through
+     * the object model first; `range` data attributes come back as values;
      * everything else known is a fresh [BoaBoundMethod]. Misses raise
      * CPython's message (the 3.12 "Did you mean" suggestion is a traceback
      * *display* feature, absent from `str(e)`, so Boa correctly omits it).
+     *
+     * ## Instances
+     *
+     * The instance dict wins, then the class MRO. A [BoaFunction] found on
+     * the class binds into a [BoaMethod] carrying its *defining* class from
+     * [BoaClass.lookupOwner], so an inherited method reports
+     * `<bound method Animal.speak of <Dog object ...>>`. A function stored
+     * in the *instance* dict is returned unbound — CPython binds through the
+     * descriptor protocol, which instance dicts do not participate in.
+     *
+     * Both branches resolve via `lookupOwner` + a direct dict read rather
+     * than [BoaClass.lookup], which cannot tell a legitimately-`None` class
+     * attribute from a miss.
+     *
+     * Error messages name the class ([BoaInstance.cls]`.name`), never
+     * `Py.typeName`, which still reports a JVM class name for instances
+     * until the deferred `Values.kt` polish lands.
+     *
+     * ## Classes
+     *
+     * `Person.greet` resolves across the MRO and comes back **unbound** — a
+     * plain [BoaFunction] — which is what Python 3 gives. Misses use
+     * CPython's type-object shape: `type object 'Person' has no attribute 'x'`.
      */
     fun getAttr(receiver: Any?, name: String, pos: Int = -1): Any? {
+        if (receiver is BoaInstance) {
+            if (receiver.dict.containsKey(name)) return receiver.dict[name]
+            val owner = receiver.cls.lookupOwner(name)
+            if (owner != null) {
+                val v = owner.dict[name]
+                return if (v is BoaFunction) BoaMethod(v, receiver, owner) else v
+            }
+            throw AttributeError(
+                "'${receiver.cls.name}' object has no attribute '$name'"
+            )
+        }
+        if (receiver is BoaClass) {
+            val owner = receiver.lookupOwner(name)
+            if (owner != null) return owner.dict[name]
+            throw AttributeError(
+                "type object '${receiver.name}' has no attribute '$name'"
+            )
+        }
         if (receiver is BoaRange) {
             when (name) {
                 "start" -> return receiver.start
@@ -740,8 +788,78 @@ object Methods {
     }
 
     /**
-     * Attribute assignment/augmented-assignment target — always an error until
-     * classes: known method names are read-only, unknown names don't exist.
+     * Attribute assignment: `obj.x = v`, `Person.limit = v`, and the
+     * `setattr()` builtin.
+     *
+     * Instance writes always land in the instance dict, never on the class —
+     * shadowing a class attribute rather than mutating it, exactly Python.
+     * Class writes land in the class dict and are visible to every instance
+     * whose MRO includes it. Everything else falls through to
+     * [setAttrError]'s builtin-receiver errors, unchanged.
+     *
+     * [BoaClass.OBJECT] is guarded: it is a JVM-wide singleton shared by
+     * every interpreter, so a write to it would leak state across scripts —
+     * across *runs* in an embedding host. CPython forbids the same thing for
+     * its own reason (`object` is an immutable type), with the message used
+     * here; pin the delete-side wording against the oracle when class
+     * corpora exist.
+     */
+    fun setAttr(receiver: Any?, name: String, value: Any?) {
+        when (receiver) {
+            is BoaInstance -> receiver.dict[name] = value
+            is BoaClass -> {
+                if (receiver === BoaClass.OBJECT) throw TypeError(
+                    "cannot set '$name' attribute of immutable type 'object'"
+                )
+                receiver.dict[name] = value
+            }
+            else -> setAttrError(receiver, name)
+        }
+    }
+
+    /**
+     * Attribute deletion — reachable only through the `delattr()` builtin,
+     * since Boa has no `del` statement (a separate, unrelated gap).
+     *
+     * `containsKey` before `remove`, because `remove`'s null return cannot
+     * distinguish a missing key from a stored `None`.
+     *
+     * Deleting an inherited attribute through an instance raises, as in
+     * CPython — the instance dict is the only thing instance-level deletion
+     * may touch. Builtin receivers fall through to [setAttrError], whose
+     * messages CPython reuses for deletion byte-for-byte (`del [].append` →
+     * `is read-only`, `del r.start` → `readonly attribute`).
+     */
+    fun delAttr(receiver: Any?, name: String) {
+        when (receiver) {
+            is BoaInstance -> {
+                if (!receiver.dict.containsKey(name)) throw AttributeError(
+                    "'${receiver.cls.name}' object has no attribute '$name'"
+                )
+                receiver.dict.remove(name)
+            }
+            is BoaClass -> {
+                if (receiver === BoaClass.OBJECT) throw TypeError(
+                    "cannot delete '$name' attribute of immutable type 'object'"
+                )
+                if (!receiver.dict.containsKey(name)) throw AttributeError(
+                    "type object '${receiver.name}' has no attribute '$name'"
+                )
+                receiver.dict.remove(name)
+            }
+            else -> setAttrError(receiver, name)
+        }
+    }
+
+    /**
+     * Assignment/deletion on a *builtin* receiver — always an error: known
+     * method names are read-only, unknown names don't exist.
+     *
+     * **Scheduled for removal.** [setAttr] and [delAttr] delegate their
+     * builtin fallthrough here, and `Interpreter` still calls it directly
+     * for `obj.x = v`; once the C1 `Interpreter.kt` delivery switches that
+     * call site to [setAttr], this body folds into [setAttr]'s `else` branch
+     * and the public name disappears.
      */
     fun setAttrError(receiver: Any?, name: String): Nothing {
         // range's start/stop/step are getset descriptors — CPython's message

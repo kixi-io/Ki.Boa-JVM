@@ -202,6 +202,39 @@ data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 /** `nonlocal n1, n2, ...` — scope directive; a no-op at execution time. */
 data class NonlocalDecl(val names: List<String>, val pos: Int) : Stmt
 
+// ── Classes ───────────────────────────────────────────────────────────────────
+
+/**
+ * `class Name(bases, **keywords):` — a class definition.
+ *
+ * [bases] holds the positional base expressions, where a [Starred] element is
+ * `*bases` unpacking; each must evaluate to a class. An empty list means the
+ * implicit `object` base, which the interpreter supplies rather than the
+ * parser, so the AST reflects what was written.
+ *
+ * [keywords] carries `metaclass=` and any other class keyword, in the same
+ * shape as a [Call]'s. C1 parses these and rejects them at runtime with a
+ * clear message rather than a `SyntaxError` the user cannot act on; shipping
+ * the field now means the node shape does not change when metaclasses land.
+ *
+ * Unlike [FunctionDef] there is no scope analysis here. CPython executes a
+ * class body in a namespace that resolves names the way a module does — no
+ * local/enclosing distinction, so no UnboundLocalError is possible — which
+ * means there is no `localNames` set for the interpreter to consult.
+ *
+ * Whether the methods defined in the body close over that namespace is a
+ * separate question, decided at execution time by `BoaFeature.CLASS_SCOPE`
+ * rather than by anything recorded here: with the feature off, name
+ * resolution inside a method matches CPython exactly.
+ */
+data class ClassDef(
+    val name: String,
+    val bases: List<Node>,
+    val keywords: List<Keyword>,
+    val body: List<Stmt>,
+    val pos: Int
+) : Stmt
+
 // ── say (Boa extension: KS's say, Pythonized) ───────────────────────────────
 
 /**

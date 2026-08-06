@@ -107,7 +107,8 @@ class Lexer(private val src: String) {
             "while" to TokenType.WHILE, "for" to TokenType.FOR,
             "break" to TokenType.BREAK, "continue" to TokenType.CONTINUE,
             "pass" to TokenType.PASS,
-            "def" to TokenType.DEF, "return" to TokenType.RETURN,
+            "def" to TokenType.DEF, "class" to TokenType.CLASS,
+            "return" to TokenType.RETURN,
             "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL,
             "lambda" to TokenType.LAMBDA
         )
