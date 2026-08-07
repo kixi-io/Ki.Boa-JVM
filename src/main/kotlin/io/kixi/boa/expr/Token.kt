@@ -82,7 +82,16 @@ enum class TokenType {
  *
  * @param type    the token kind
  * @param text    the exact source text of the token
- * @param pos     0-based column where the token starts (for error reporting)
+ * @param pos     0-based **character offset into the chunk source** where the
+ *                token starts. A chunk may span several physical lines (a
+ *                `def` or `class` with its block, a bracketed continuation),
+ *                so this is *not* a column: a consumer that wants line and
+ *                column derives them by counting newlines in the chunk source
+ *                before this offset — which, combined with
+ *                [io.kixi.boa.Input.LocatedChunk.startLine], yields the
+ *                absolute position in the original file. Every existing
+ *                producer and consumer already treats it as an offset; only
+ *                this documentation was wrong.
  * @param value   parsed literal value: [java.math.BigInteger] for INT,
  *                [Double] for FLOAT, [String] for STRING/NAME, otherwise null
  */

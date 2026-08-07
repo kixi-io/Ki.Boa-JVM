@@ -2,7 +2,9 @@
 
 Record of the first classes slice in Ki.Boa-JVM: what shipped, what changed during
 implementation and why, and what the next sessions pick up. C1 is **implemented,
-compiled, and tested** — `person.boa` runs as written.
+compiled, and tested** — `person.boa` runs as written. Session 3 additionally
+shipped E1 pieces 1–2 (located chunks) and parameter/return annotation
+enforcement.
 
 > **On the sections below.** Unlike earlier revisions, every per-area section
 > describes the code **as shipped** — there is no "supersedes" layering. The
@@ -16,29 +18,30 @@ compiled, and tested** — `person.boa` runs as written.
 
 | File | State |
 |---|---|
-| `Token.kt` | ✅ |
+| `Token.kt` | ✅ (session 3: `pos` redocumented as a chunk offset) |
 | `Lexer.kt` | ✅ (already mapped `class` → `CLASS`; no C1 change needed) |
-| `Node.kt` | ✅ |
+| `Node.kt` | ✅ (session 3: `Attribute` KDoc updated post-C1) |
 | `Capabilities.kt` | ✅ |
 | `Classes.kt` *(new)* | ✅ |
 | `Builtins.kt` | ✅ |
 | `Methods.kt` | ✅ (including the post-C1 `builtinAttrError` cleanup) |
 | `Parser.kt` | ✅ |
-| `Input.kt` | ✅ (R1 folded in) |
-| `Values.kt` | ✅ (`qualname` + the `Py.eq` `BoaMethod` fix) |
-| `Interpreter.kt` | ✅ |
+| `Input.kt` | ✅ (R1 + session 3's `locatedChunks`) |
+| `Values.kt` | ✅ (`qualname`, `Py.eq` `BoaMethod` fix, enforcement fields) |
+| `Interpreter.kt` | ✅ (classes + session 3's enforcement) |
 | `Evaluator.kt` | ✅ |
 | `ClassesSpec.kt` *(new)* | ✅ 44 tests, green |
+| `LocatedChunksSpec.kt` *(new)* | ✅ 13 tests, green |
+| `ParamEnforcementSpec.kt` *(new)* | ✅ 17 tests, green |
+| `FunctionSpec.kt` | ✅ rule-annotation test re-pinned (see *Changed*, item 18) |
 
-Full pre-existing Kotest suite: **green, zero exceptions** — the `Parser.kt`
-argument-parser extraction, the `Input.kt` R1 change, and the `setAttrError`
-retirement all held.
+Full suite after session 3: **394 tests, zero failures.**
 
 ---
 
 ## Changed during implementation
 
-Historical log, both sessions, each entry carrying its rationale so the reasoning
+Historical log, all sessions, each entry carrying its rationale so the reasoning
 survives the conversations.
 
 **Session 1 (design + first files):**
@@ -105,6 +108,38 @@ survives the conversations.
     line at the REPL, like CPython. REPL-only — `fileChunks` never reads
     `startsCompound`, so script execution is untouched.
 
+**Session 3 (E1 pieces 1–2 + parameter enforcement):**
+
+16. **E1's "non-additive signature change" dissolved.** `fileChunks` kept its
+    exact signature as a one-line delegation over the new
+    `Input.locatedChunks()` (chunks carrying 1-based start lines), so all
+    three call sites — two of them in files never uploaded — compile
+    untouched. `Token.pos` redocumented as a chunk *offset* (piece 1).
+    Piece 3 (the `File "x.boa", line 7` renderer) is pure front-end work:
+    `startLine` + offset-within-chunk is everything it needs.
+17. **Parameter/return enforcement shipped**, per six approved decisions:
+    entry checks at call time (`cannot pass value of type 'str' to parameter
+    'x: int' of Person.__init__()`), annotated parameters seed the frame's
+    `declared` map so body reassignment rides the existing variable
+    machinery, defaults checked at def time (`default value of type 'str'
+    does not satisfy parameter 'x: int' of f()`), return annotations checked
+    on every exit including the implicit `None` (`cannot return value of type
+    'NoneType' from f() -> int`), `*args`/`**kwargs` annotations
+    evaluated-and-discarded, and the Python subset untouched. Enforcement is
+    captured at the *def site* and travels with the function.
+18. **Rule-style annotations collided with enforcement.** FunctionSpec's
+    `def set_age(age: int in 0..150)` test assumed "enforcement comes later";
+    the annotation *evaluates* to a bool, and the def-time must-be-a-type
+    check (the same rule variables follow) now rejects it. Resolved by
+    pinning the interim rejection in the test; rule-style annotations — a
+    constraint to *honor*, not an expression to evaluate — are now a named
+    future design session (open threads).
+19. **The `Py.eq` `BoaMethod` fix regressed and was re-landed.** A workspace
+    rollback on the assistant side silently produced an enforcement-round
+    `Values.kt` without the arm, and line-count checks didn't catch it.
+    Re-applied; ClassesSpec's equality test now guards it. Process fix in the
+    working agreements: semantic-marker verification on every delivery.
+
 ---
 
 ## Decisions locked
@@ -118,6 +153,7 @@ survives the conversations.
 | Inheritance | Multiple, C3 linearization, in C1. Inconsistent hierarchies fail at class creation with CPython's TypeError. |
 | Base validation | Bases must be `BoaClass`. Builtin-type base → `inheriting from builtin type 'X' is not supported` (deviation: CPython allows; deferred). Non-class base → `base must be a class, not 'X'` (deviation: clearer than CPython's `'int' object is not callable`). Duplicate → CPython's `duplicate base class X`. |
 | Qualnames | Class-frame prefix at definition time; nested classes chain (`A.B.m`). Deviations: functions nested in functions keep plain names (CPython: `outer.<locals>.inner`); no module prefix anywhere (no module system). |
+| Signature enforcement | Under `TYPE_ENFORCEMENT` only, captured at the def site: entry checks, def-time default checks, body reassignment via the variable machinery, return checks on every exit. `*args`/`**kwargs` and the Python subset evaluate-and-discard. Non-type annotations rejected at the def — same rule as variables. |
 | Decorators | Real `@` syntax and a real descriptor protocol (C5). No special-casing of the three names. |
 | Class body scope | `BoaFeature.CLASS_SCOPE`. On in `FULL` (methods close over the class body), off in `PYTHON` (CPython-exact, via `Environment.closureBase`). |
 | Attribute annotations | C1 evaluates and discards, exactly like CPython. Enforcement later, behind `TYPE_ENFORCEMENT`. |
@@ -150,8 +186,15 @@ module, so there is no `localNames` to compute.
 
 `ClassDef(name, bases, keywords, body, pos)` — `bases` may contain `Starred`;
 `keywords` ships now so the node shape doesn't change when metaclasses land; no
-scope-analysis fields. *(Outstanding: the `Attribute` KDoc still says settable
-attributes await classes — see open threads.)*
+scope-analysis fields. The `Attribute` KDoc describes the post-C1 protocol.
+
+### `Input.kt`
+
+`LineInfo`/`Buffer` drive the REPL (R1: `def`/`class` in `startsCompound`, so
+inline one-liners prompt until a blank line). `locatedChunks(lines)` returns
+`LocatedChunk(src, startLine)` — the same chunking algorithm with 1-based line
+tracking threaded through — and `fileChunks` is exactly
+`locatedChunks(...).map { it.src }`, pinned by LocatedChunksSpec.
 
 ### `Builtins.kt`
 
@@ -193,16 +236,20 @@ deviation, not an oversight.
 ### `Interpreter.kt`
 
 `Environment` gained `opaqueToClosures` + `closureBase` (the entire `CLASS_SCOPE`
-feature is that one indirection), `qualnamePrefix`, and `varsMap()`.
+feature is that one indirection), `qualnamePrefix`, `varsMap()`, and
+`declareType()` (how parameter annotations arm the variable machinery).
 `execClassDef`: reject keywords (`BoaUnsupported`, metaclass named specifically,
 rejected before evaluation) → evaluate/validate bases with `*` unpacking, implicit
 `object` supplied here so the AST records what was written → run the body in a
 class frame (empty `localNames` = module-like resolution; opacity keyed off
 `CLASS_SCOPE`; prefix chained) → build `BoaClass` over the live map → bind the
 name normally. Class bodies never echo. `defineFunction` captures
-`env.closureBase` and passes the qualname; `callFunction`/`takesMessage` report
-`fn.qualname`. `assignTo`'s `Attribute` case calls `Methods.setAttr`, which also
-lights up `self.n += 1` through the pre-existing AugAssign read path.
+`env.closureBase`, passes the qualname, and under enforcement captures
+`paramTypes`/`returnType` and runs def-time default checks.
+`callFunction`/`takesMessage` report `fn.qualname`; `callFunction` runs entry
+checks over the bound slots and routes both exits through `checkedReturn`.
+`assignTo`'s `Attribute` case calls `Methods.setAttr`, which also lights up
+`self.n += 1` through the pre-existing AugAssign read path.
 
 ### `Evaluator.kt`
 
@@ -219,10 +266,11 @@ uses `closureBase` + qualname (see *Changed*, item 7).
 
 ### `Values.kt`
 
-`BoaFunction` gained `val qualname: String = name` (trailing, defaulted — both
-construction sites compiled unchanged) and its repr reports it. `Py.eq` gained the
-`BoaMethod` arm. `Py.truthy`/`Py.eq`/`Py.hash` treat instances as always-truthy,
-identity-equal, identity-hashed — correct Python defaults until C3's hooks.
+`BoaFunction` gained `qualname` (defaulting to `name`), `paramTypes`, and
+`returnType` — the latter two populated only under `TYPE_ENFORCEMENT`; its repr
+reports the qualname. `Py.eq` gained the `BoaMethod` arm (guarded by ClassesSpec).
+`Py.truthy`/`Py.eq`/`Py.hash` treat instances as always-truthy, identity-equal,
+identity-hashed — correct Python defaults until C3's hooks.
 
 ---
 
@@ -242,7 +290,7 @@ identity-equal, identity-hashed — correct Python defaults until C3's hooks.
 
 ## Deferrals, and what each does instead
 
-| Deferred | C1 behavior |
+| Deferred | Current behavior |
 |---|---|
 | `metaclass=` and other class keywords | `NotImplementedError` (via `BoaUnsupported`); metaclass named specifically |
 | Builtin-type bases (`class MyList(list)`) | `TypeError: inheriting from builtin type 'list' is not supported` |
@@ -252,12 +300,14 @@ identity-equal, identity-hashed — correct Python defaults until C3's hooks.
 | `__slots__` | Ignored (a plain class attribute) |
 | `__getattr__` / `__setattr__` hooks | Not consulted (C6) |
 | Decorators on `class` or `def` | `SyntaxError` until C5 |
+| Rule-style annotations (`age: int in 0..150`) | `TypeError: annotations must be types, not 'bool'` under enforcement, pinned in FunctionSpec — see open threads |
+| `*args` / `**kwargs` annotation enforcement | Evaluated and discarded (per-element enforcement is a design question) |
 
 ---
 
 ## Testing
 
-`ClassesSpec.kt` shipped: 44 tests in 8 contexts (definition/reprs, instances and
+`ClassesSpec.kt`: 44 tests in 8 contexts (definition/reprs, instances and
 the attribute protocol, `__init__` calling with all four CPython error shapes,
 method binding, inheritance/MRO, class-body scope both modes, qualnames, the six
 builtins). Two tests carry design weight: **"diamond resolves in C3 order"** is a
@@ -267,7 +317,14 @@ scope test drives `Interpreter(Capabilities.PYTHON)` directly and asserts via
 `getKotlin`, since `say` doesn't exist in the subset.
 
 The spec earned its keep immediately: first run caught the `Py.eq` gap
-(*Changed*, item 14) that every smoke test missed.
+(*Changed*, item 14) that every smoke test missed — and caught its *regression*
+(*Changed*, item 19) in session 3.
+
+Session 3 added `LocatedChunksSpec.kt` (13 tests: start lines across blocks,
+trivia, and continuations, plus the `fileChunks` ≡ `locatedChunks` equivalence
+guarantee) and `ParamEnforcementSpec.kt` (17 tests: entry/def-time/body/return
+checks with exact messages, and the unenforced perimeter — `*args`, lambdas, and
+the subset's evaluate-and-discard).
 
 Existing cross-check corpora: green — every `AttributeError` case has a builtin
 receiver, and builtins still reject attribute assignment.
@@ -302,29 +359,27 @@ Then the exceptions track: `raise`, `try`/`except`/`else`/`finally`, and the
 
 1. **`Py.typeName` polish (`Values.kt`).** Still reports Java class names for
    `BoaInstance`/`BoaMethod`, so `p()` on an instance says
-   `'BoaInstance' object is not callable` instead of `'Person'`. Small additive
-   fix; the only reason it isn't done is that it was flagged mid-session-2 and
-   parked for this doc. **Recommended as the first item next session.**
-2. **`Node.kt` `Attribute` KDoc touch-up.** Still says "nothing user-defined has
-   settable attributes until classes land." One paragraph, requested by the
-   original Methods section, never delivered.
-3. **Oracle corpora for classes** — see *Testing*. Needs `harness/oracle.py` and
-   `gen_attr_random.py` uploaded.
-4. **`Input.fileChunks` signature change** (E1 piece 2) is non-additive with three
-   call sites. Needs confirmation. E1 (error locations) otherwise unchanged and
-   increasingly worth it now that multi-line class bodies are common.
-5. **`io.kixi.boa.expr` is misnamed.** It holds the entire runtime; `runtime` or
-   `lang` would be honest. Breaks every import including LabNexus's, for zero
-   functional gain. Not now; recorded so it stays a decision rather than an
-   accident.
-6. **Parameter-annotation enforcement.** `TYPE_ENFORCEMENT` covers variables but
-   not parameters. Safe direction (evaluated-and-discarded, exactly CPython);
-   better designed alongside methods than bolted on.
-7. **The manifest, and the 4a/4b split.** Unfinished conversation: separating
+   `'BoaInstance' object is not callable` instead of `'Person'`. Small
+   additive fix. **Recommended as the first item next session.**
+2. **Rule-style annotations** (`def set_age(age: int in 0..150)`) need their
+   own design session: parse `type <constraint>` as a constraint to honor
+   rather than an expression to evaluate, and decide how it composes with
+   `TYPE_ENFORCEMENT`. The interim rejection is pinned in FunctionSpec.
+3. **E1 piece 3 — the detailed error renderer** (`File "x.boa", line 7` +
+   caret) in the REPL and file runner. Blocked only on those front-end files
+   being uploaded; the `locatedChunks` plumbing is done and pinned.
+4. **Oracle corpora for classes** — needs `harness/oracle.py` and
+   `gen_attr_random.py` uploaded; matters more than any hand-written suite.
+5. **`io.kixi.boa.expr` is misnamed.** It holds the entire runtime; `runtime`
+   or `lang` would be honest. Breaks every import including LabNexus's, for
+   zero functional gain. Not now; recorded so it stays a decision rather than
+   an accident.
+6. **The manifest, and the 4a/4b split.** Unfinished conversation: separating
    *language-surface* design (Python first, Kotlin/Swift fallback) from
    *implementation-source* layout (Kotlin conventions); Boa's eventual
-   `import`/module system belongs to the first. Dan agreed with most but not all
-   and wants to discuss the language-designer vs. language-user distinction.
+   `import`/module system belongs to the first. Dan agreed with most but not
+   all and wants to discuss the language-designer vs. language-user
+   distinction.
 
 ---
 
@@ -336,8 +391,15 @@ Then the exceptions track: `raise`, `try`/`except`/`else`/`finally`, and the
 - One file at a time; wait for a compile confirmation before the next.
 - **A delivery is unapplied until explicitly confirmed saved or compiled.** Never
   infer application from adjacent evidence — a REPL transcript exercising file A
-  proves nothing about file B. (Two incidents this session; both cost a round of
+  proves nothing about file B. (Two incidents in session 2; both cost a round of
   phantom debugging.)
+- **Verify deliveries by semantic markers, not line counts.** Before presenting
+  and after applying, grep for the feature lines the file must carry (e.g. the
+  `Py.eq` `BoaMethod` arm, the seven-parameter `BoaFunction`). Line counts and
+  even a clean diff against one snapshot missed a real regression in session 3;
+  markers would not have. Same-named downloads also dedupe in the browser's
+  Downloads folder (`Values (2).kt`), so always verify the file *after* it lands
+  in the tree.
 - Additive by default; any edit touching existing or shared code is called out and
   confirmed first.
 - Never assert a fix works without Dan confirming it compiles and runs — Kotlin

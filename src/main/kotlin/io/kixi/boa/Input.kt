@@ -139,48 +139,80 @@ object Input {
     }
 
     /**
+     * One top-level chunk of a source file, carrying where it began.
+     *
+     * @property src       The chunk's source, newline-joined, exactly as
+     *                     [fileChunks] has always produced it.
+     * @property startLine 1-based line number of the chunk's first line in
+     *                     the original file — 1-based because its consumers
+     *                     are error displays (`File "person.boa", line 7`),
+     *                     which follow CPython's convention. An error's
+     *                     absolute line is `startLine` plus the error's line
+     *                     *within* the chunk, which the front end derives
+     *                     from the error offset and the chunk source.
+     */
+    data class LocatedChunk(val src: String, val startLine: Int)
+
+    /**
      * Splits a full source file into top-level chunks. Comment-only lines at
      * column 0 become their own chunks when they sit *between* top-level
      * statements (so `# boa:` pragmas apply there), but stay inside a block
      * when the block continues after them — comments never terminate a suite.
+     *
+     * The string-only convenience over [locatedChunks]. Callers that report
+     * errors against the original file should consume [locatedChunks]
+     * directly for the start lines.
      */
-    fun fileChunks(lines: List<String>): List<String> {
-        val chunks = ArrayList<String>()
+    fun fileChunks(lines: List<String>): List<String> =
+        locatedChunks(lines).map { it.src }
+
+    /**
+     * [fileChunks] with locations: the same chunks in the same order, each
+     * carrying its 1-based [LocatedChunk.startLine]. The chunking algorithm
+     * is identical — this is the original implementation with line tracking
+     * threaded through, and [fileChunks] delegates here.
+     */
+    fun locatedChunks(lines: List<String>): List<LocatedChunk> {
+        val chunks = ArrayList<LocatedChunk>()
         val cur = ArrayList<String>()
-        val pendingTrivia = ArrayList<String>()
+        var curStart = 0
+        val pendingTrivia = ArrayList<LocatedChunk>()
         var depth = 0
         var continuation = false
 
         fun flushCur() {
             if (cur.isNotEmpty()) {
-                chunks.add(cur.joinToString("\n"))
+                chunks.add(LocatedChunk(cur.joinToString("\n"), curStart))
                 cur.clear()
             }
         }
 
         fun flushTriviaAsChunks() {
-            for (t in pendingTrivia) if (!t.isBlank()) chunks.add(t)
+            for (t in pendingTrivia) if (!t.src.isBlank()) chunks.add(t)
             pendingTrivia.clear()
         }
 
-        for (line in lines) {
+        for ((i, line) in lines.withIndex()) {
+            val lineNo = i + 1
             val info = LineInfo(line)
             val joined = depth > 0 || continuation
             when {
                 joined -> cur.add(line)
 
                 info.isTrivia ->
-                    if (cur.isEmpty()) flushSingleTrivia(chunks, line)
-                    else pendingTrivia.add(line)
+                    if (cur.isEmpty()) {
+                        if (!line.isBlank()) chunks.add(LocatedChunk(line, lineNo))
+                    } else pendingTrivia.add(LocatedChunk(line, lineNo))
 
                 cur.isEmpty() -> {
                     flushTriviaAsChunks()
+                    curStart = lineNo
                     cur.add(line)
                 }
 
                 !info.isTopLevel || info.startsContinuationClause -> {
                     // Still inside the current chunk's block.
-                    cur.addAll(pendingTrivia)
+                    for (t in pendingTrivia) cur.add(t.src)
                     pendingTrivia.clear()
                     cur.add(line)
                 }
@@ -189,6 +221,7 @@ object Input {
                     // A new top-level statement begins.
                     flushCur()
                     flushTriviaAsChunks()
+                    curStart = lineNo
                     cur.add(line)
                 }
             }
@@ -198,9 +231,5 @@ object Input {
         flushCur()
         flushTriviaAsChunks()
         return chunks
-    }
-
-    private fun flushSingleTrivia(chunks: ArrayList<String>, line: String) {
-        if (!line.isBlank()) chunks.add(line)
     }
 }

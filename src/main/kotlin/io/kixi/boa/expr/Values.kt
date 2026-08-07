@@ -559,13 +559,22 @@ class BoaRange(val start: BigInteger, val stop: BigInteger, val step: BigInteger
  * interpreter's `defineFunction` when executing a class body — so a
  * module-level function later *assigned* into a class body correctly keeps
  * its own name, as in CPython.
+ *
+ * [paramTypes] and [returnType] carry enforced annotations (`def f(x: int)
+ * -> str`), populated by `defineFunction` **only** under `TYPE_ENFORCEMENT`;
+ * with the feature off they stay empty/null and annotations are evaluated
+ * and discarded, exactly CPython. `*args` / `**kwargs` annotations are never
+ * enforced (per-element enforcement is a deferred design question), so those
+ * names never appear in [paramTypes].
  */
 class BoaFunction(
     val name: String,
     val def: FunctionDef,
     val defaults: Map<String, Any?>,
     val closure: io.kixi.boa.Environment,
-    val qualname: String = name
+    val qualname: String = name,
+    val paramTypes: Map<String, BoaType> = emptyMap(),
+    val returnType: BoaType? = null
 ) {
     override fun toString(): String = Py.repr(this)
 }

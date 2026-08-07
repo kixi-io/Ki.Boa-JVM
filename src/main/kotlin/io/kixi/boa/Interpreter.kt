@@ -42,6 +42,16 @@ class Environment(
     private val declared = HashMap<String, BoaType>()
 
     /**
+     * Registers an enforced type for [name] without assigning a value — how
+     * parameter annotations arm the same machinery variable annotations use,
+     * so a reassignment inside the body (`def f(x: int): x = "s"`) is checked
+     * by [assign] with no extra plumbing.
+     */
+    internal fun declareType(name: String, t: BoaType) {
+        declared[name] = t
+    }
+
+    /**
      * The frame a nested `def` captures as its closure. Ordinary frames
      * capture themselves; an [opaqueToClosures] class-body frame is skipped,
      * so its methods close over the *enclosing* scope exactly as CPython's
@@ -445,18 +455,52 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             }
             if (!found) throw SyntaxError("no binding for nonlocal '$nm' found", stmt.pos)
         }
+        // Annotations are always evaluated at def time (CPython). Under
+        // TYPE_ENFORCEMENT they are also *captured*: each must be a type, and
+        // they travel on the BoaFunction, so enforcement is a property of the
+        // def site — a function defined in full mode stays enforced wherever
+        // it is later called. `*args` / `**kwargs` annotations are evaluated
+        // and discarded in every mode (per-element enforcement is a deferred
+        // design question, recorded in the C1 doc).
+        val enforce = capabilities.has(BoaFeature.TYPE_ENFORCEMENT)
         val defaults = LinkedHashMap<String, Any?>()
+        val paramTypes = LinkedHashMap<String, BoaType>()
         for (p in stmt.params) {
-            p.annotation?.let { evaluator.eval(it) }  // evaluated, discarded (Python)
+            val ann = p.annotation?.let { evaluator.eval(it) }
+            if (enforce && p.annotation != null &&
+                (p.kind == ParamKind.POSITIONAL || p.kind == ParamKind.KEYWORD_ONLY)
+            ) {
+                paramTypes[p.name] = ann as? BoaType ?: throw TypeError(
+                    "annotations must be types, not '${Py.typeName(ann)}'"
+                )
+            }
             if (p.default != null) defaults[p.name] = evaluator.eval(p.default)
         }
-        stmt.returns?.let { evaluator.eval(it) }
+        val retAnn = stmt.returns?.let { evaluator.eval(it) }
+        val returnType =
+            if (enforce && stmt.returns != null) {
+                retAnn as? BoaType ?: throw TypeError(
+                    "annotations must be types, not '${Py.typeName(retAnn)}'"
+                )
+            } else null
+
         // In a class body the frame carries a qualname prefix (`Person`), so
         // methods report as `Person.greet` in reprs and call errors; and the
         // closure is [Environment.closureBase], which under `# boa: python`
         // skips the class frame so method name resolution is CPython-exact.
         val qualname = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
-        env.assign(stmt.name, BoaFunction(stmt.name, stmt, defaults, env.closureBase, qualname))
+
+        // Defaults are checked at def time: the mistake in
+        // `def f(x: int = "oops")` is on the def line, so the error is too.
+        for ((n, t) in paramTypes) {
+            if (defaults.containsKey(n) && !t.matches(defaults[n])) throw TypeError(
+                "default value of type '${Py.typeName(defaults[n])}' " +
+                        "does not satisfy parameter '$n: ${t.name}' of $qualname()"
+            )
+        }
+        env.assign(stmt.name, BoaFunction(
+            stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType
+        ))
     }
 
     /**
@@ -532,19 +576,34 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         fillOrMissing(posParams, "positional")
         fillOrMissing(kwOnly, "keyword-only")
 
+        // Enforced parameter annotations (TYPE_ENFORCEMENT, captured at the
+        // def site). Every enforced name is guaranteed bound by now —
+        // missing-argument errors already threw — and defaults were verified
+        // at def time, so this re-check of a filled default cannot fire.
+        for ((n, t) in fn.paramTypes) {
+            val v = slots[n]
+            if (!t.matches(v)) throw TypeError(
+                "cannot pass value of type '${Py.typeName(v)}' " +
+                        "to parameter '$n: ${t.name}' of ${fn.qualname}()"
+            )
+        }
+
         // run the body in a fresh frame
         if (callDepth >= RECURSION_LIMIT)
             throw RecursionError("maximum recursion depth exceeded")
         val frame = Environment(this, fn.closure, d.localNames, d.globalDecls, d.nonlocalDecls)
         for ((k, v) in slots) frame.setRaw(k, v)
+        // Arm the frame so body reassignments to annotated parameters are
+        // checked by the same machinery as annotated variables.
+        for ((n, t) in fn.paramTypes) frame.declareType(n, t)
         val saved = env
         env = frame
         callDepth++
         try {
             execStmts(d.body) { }  // function bodies never echo
-            return null
+            return checkedReturn(fn, null)
         } catch (e: ReturnSignal) {
-            return e.value
+            return checkedReturn(fn, e.value)
         } catch (e: StackOverflowError) {
             // The JVM stack can run out before RECURSION_LIMIT on very deep
             // recursion; surface it as Python would rather than killing the REPL.
@@ -553,6 +612,21 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             env = saved
             callDepth--
         }
+    }
+
+    /**
+     * Applies an enforced return annotation (`-> int`) to a function's result
+     * on **every** exit — explicit `return`s and the implicit `None` at the
+     * end of the body alike, because a `def f() -> int` that falls off the end
+     * is exactly as wrong as one that returns a string.
+     */
+    private fun checkedReturn(fn: BoaFunction, v: Any?): Any? {
+        val t = fn.returnType ?: return v
+        if (!t.matches(v)) throw TypeError(
+            "cannot return value of type '${Py.typeName(v)}' " +
+                    "from ${fn.qualname}() -> ${t.name}"
+        )
+        return v
     }
 
     private fun takesMessage(fn: BoaFunction, posParams: List<Param>, given: Int): String {

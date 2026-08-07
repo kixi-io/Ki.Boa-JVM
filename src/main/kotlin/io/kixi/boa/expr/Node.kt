@@ -55,12 +55,18 @@ data class DictLit(val keys: List<Node>, val values: List<Node>) : Node
 data class Subscript(val target: Node, val index: Node, val pos: Int) : Node
 
 /**
- * Attribute access `target.name` — currently method access on the builtin
- * types (plus `range`'s `start`/`stop`/`step` data attributes), resolved at
- * runtime by `Methods.getAttr`, which returns a *bound method* the ordinary
- * call machinery invokes. Assignment/deletion targets are parsed but rejected
- * at runtime with CPython's AttributeError messages (nothing user-defined has
- * settable attributes until classes land).
+ * Attribute access `target.name`, resolved at runtime by `Methods.getAttr` —
+ * one code path shared with the `getattr()` builtin. Instances resolve
+ * through their dict and then the class MRO (class-found functions bind into
+ * `BoaMethod`s); classes resolve across the MRO unbound; builtin receivers
+ * resolve through the method tables (plus `range`'s `start`/`stop`/`step`
+ * data attributes) as *bound methods* the ordinary call machinery invokes.
+ *
+ * As an assignment target this routes through `Methods.setAttr`: instance
+ * and class dicts are writable (instance writes shadow, never mutate, the
+ * class), while builtin receivers keep CPython's read-only / no-attribute
+ * errors. Deletion is reachable only through the `delattr()` builtin, since
+ * Boa has no `del` statement.
  */
 data class Attribute(val target: Node, val name: String, val pos: Int) : Node
 
