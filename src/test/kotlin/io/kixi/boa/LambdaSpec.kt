@@ -193,7 +193,7 @@ class LambdaSpec : FunSpec({
         run1("f = lambda n: 3 in 1..n", "f(2)") shouldBe "False"
     }
 
-    // ── CPython cross-check cross-check suites ───────────────────────────────────────
+    // ── CPython cross-check suites ───────────────────────────────────────
 
     fun load(name: String): String =
         javaClass.getResourceAsStream("/crosscheck/$name")!!.bufferedReader().readText()
