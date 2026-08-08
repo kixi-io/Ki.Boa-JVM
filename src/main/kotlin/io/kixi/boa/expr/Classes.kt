@@ -217,3 +217,125 @@ class BoaMethod(
     override fun toString(): String =
         "<bound method ${owner.name}.${func.name} of ${Py.repr(receiver)}>"
 }
+
+/**
+ * A rule-style annotation's runtime value — `age: int in 0..150`,
+ * `name: str matches r"\w+"`, `n: int > 0`.
+ *
+ * A rule **is a [BoaType]**, which is the whole design. Every enforcement path
+ * in the runtime already funnels through [BoaType.matches] — the `declared`
+ * map behind variable annotations, `BoaFunction.paramTypes`, `returnType`,
+ * `isinstance`, and `when x: is T` — so a rule works in all of them with no
+ * new plumbing. That is the same property that made [BoaClass] free, and the
+ * reason a rule is not a separate field carried alongside a type.
+ *
+ * ## Order is load-bearing
+ *
+ * [matches] checks [base] *before* the constraint. That guarantees a
+ * `matches` constraint only ever sees a `str` when its base type is `str`,
+ * and it is what lets the interpreter tell the two failure modes apart: if
+ * `base.matches(v)` is true but [matches] is false, the constraint is what
+ * failed, and the error says so.
+ *
+ * ## Early binding
+ *
+ * [operand] is a *value*, evaluated once when the annotation was, not a Node
+ * re-evaluated per check. A rule is therefore self-contained and matches
+ * without an environment — which is why it cannot route through
+ * `Evaluator.matcherHits` despite sharing [MatcherKind] with it. The
+ * consequence to know: `x: str in allowed` captures `allowed` as it was at
+ * the annotation, exactly as a parameter default captures its value.
+ *
+ * @property base    The base type, checked first.
+ * @property kind    Which constraint this is; [MatcherKind.EQ], `IS` and
+ *                   `IS_NOT` are not produced — the base type slot already
+ *                   says what `is` would.
+ * @property cmpOp   Set only for [MatcherKind.CMP].
+ * @property operand The already-evaluated right-hand side of the constraint.
+ */
+class BoaRule(
+    val base: BoaType,
+    val kind: MatcherKind,
+    val cmpOp: CmpOp?,
+    val operand: Any?
+) : BoaType(render(base, kind, cmpOp, operand)) {
+
+    /**
+     * Compiled once, at annotation time, so a malformed pattern is reported
+     * where it was written rather than on the first call that happens to
+     * check it.
+     */
+    private val regex: Regex? = if (kind == MatcherKind.MATCHES) compile(operand) else null
+
+    override fun matches(v: Any?): Boolean = base.matches(v) && constraintHolds(v)
+
+    /**
+     * The constraint alone, with [base] assumed already satisfied.
+     *
+     * A non-`str` reaching a `matches` constraint simply fails it rather than
+     * raising: a rule answers "does this value satisfy the annotation", and
+     * turning a constraint violation into a different error class would hide
+     * that. Only reachable with a base type looser than `str`
+     * (`x: object matches r"\d+"`), since `str` bases are screened by
+     * [matches].
+     */
+    fun constraintHolds(v: Any?): Boolean = when (kind) {
+        MatcherKind.IN -> Ops.contains(operand, v)
+        MatcherKind.NOT_IN -> !Ops.contains(operand, v)
+        MatcherKind.MATCHES -> v is String && regex!!.matches(v)
+        MatcherKind.CMP -> Ops.compare(
+            cmpOp ?: throw IllegalStateException("CMP rule without an operator"),
+            v,
+            operand
+        )
+        else -> throw IllegalStateException("$kind is not a constraint kind")
+    }
+
+    companion object {
+
+        private fun compile(operand: Any?): Regex {
+            val pattern = operand as? String ?: throw TypeError(
+                "'matches' pattern must be str, not '${Py.typeName(operand)}'"
+            )
+            return try {
+                Regex(pattern)
+            } catch (e: Exception) {
+                throw ValueError("invalid regex pattern: ${e.message?.lineSequence()?.first()}")
+            }
+        }
+
+        /**
+         * How the rule names itself — the text every enforcement message
+         * interpolates, e.g. `int in 0..150` in
+         * `200 violates 'age: int in 0..150'`.
+         *
+         * Rendered from the *evaluated* operand, so a constraint written
+         * against a variable shows the values it actually checked rather than
+         * the variable's name. The one place that would read badly is a range:
+         * `0..150` evaluates to `range(0, 151)`, so [operandText] renders
+         * unit-step ranges back to `a..b` form. That form is inclusive, so
+         * `0..<150` renders as `0..149` — an equivalent span, not the
+         * original spelling.
+         */
+        private fun render(
+            base: BoaType,
+            kind: MatcherKind,
+            cmpOp: CmpOp?,
+            operand: Any?
+        ): String {
+            val suffix = when (kind) {
+                MatcherKind.IN -> "in ${operandText(operand)}"
+                MatcherKind.NOT_IN -> "not in ${operandText(operand)}"
+                MatcherKind.MATCHES -> "matches ${Py.repr(operand)}"
+                MatcherKind.CMP -> "${cmpOp!!.sym} ${operandText(operand)}"
+                else -> throw IllegalStateException("$kind is not a constraint kind")
+            }
+            return "${base.name} $suffix"
+        }
+
+        private fun operandText(v: Any?): String =
+            if (v is BoaRange && v.step == java.math.BigInteger.ONE)
+                "${v.start}..${v.stop.subtract(java.math.BigInteger.ONE)}"
+            else Py.repr(v)
+    }
+}

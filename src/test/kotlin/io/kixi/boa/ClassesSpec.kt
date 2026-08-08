@@ -618,4 +618,167 @@ class ClassesSpec : FunSpec({
             e.detail shouldBe "cannot set 'x' attribute of immutable type 'object'"
         }
     }
+
+    context("Type names in error messages") {
+
+        // Pinned against CPython 3.12.3. `Py.typeName` is interpolated by
+        // every error site in Ops, Builtins, Interpreter and Methods, so
+        // these cases guard far more surface than they touch: before the
+        // polish landed each one read a JVM class name (`'BoaInstance'`,
+        // `'BoaMethod'`).
+
+        test("an instance is named by its class") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    Person()()
+                """.trimIndent())
+            }
+            e.detail shouldBe "'Person' object is not callable"
+        }
+
+        test("a nested class reports its own plain name, not a dotted path") {
+            // CPython's error path reads tp_name, which is unqualified — the
+            // dotted form belongs to reprs. A qualname-based implementation
+            // would say 'A.B' and fail here.
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class A:
+                        class B:
+                            pass
+                    A.B()()
+                """.trimIndent())
+            }
+            e.detail shouldBe "'B' object is not callable"
+        }
+
+        test("instances in operator position") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    Person() + 1
+                """.trimIndent())
+            }
+            e.detail shouldBe "unsupported operand type(s) for +: 'Person' and 'int'"
+        }
+
+        test("len and iteration name the class") {
+            val len = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    len(Person())
+                """.trimIndent())
+            }
+            len.detail shouldBe "object of type 'Person' has no len()"
+
+            val iter = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    for x in Person():
+                        pass
+                """.trimIndent())
+            }
+            iter.detail shouldBe "'Person' object is not iterable"
+        }
+
+        test("unpacking a non-iterable instance names the class") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    a, b = Person()
+                """.trimIndent())
+            }
+            e.detail shouldBe "cannot unpack non-iterable Person object"
+        }
+
+        test("a class in value position is still 'type'") {
+            // A BoaClass is a BoaType, and `type(Person)` is `type` until
+            // metaclasses exist — so typeName deliberately has no BoaClass arm.
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    Person + 1
+                """.trimIndent())
+            }
+            e.detail shouldBe "unsupported operand type(s) for +: 'type' and 'int'"
+        }
+
+        test("a bound method is named 'method'") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        def greet(self):
+                            return 1
+                    Person().greet + 1
+                """.trimIndent())
+            }
+            e.detail shouldBe "unsupported operand type(s) for +: 'method' and 'int'"
+        }
+
+        test("bound-method attribute reads proxy to the function") {
+            // CPython's method objects delegate reads to __func__, so a miss
+            // reports 'function', not 'method'. Guards the delegation line in
+            // Methods.getAttr — remove it and this reads 'method'.
+            val e = shouldThrow<AttributeError> {
+                runBoa("""
+                    class Person:
+                        def greet(self):
+                            return 1
+                    Person().greet.foo
+                """.trimIndent())
+            }
+            e.detail shouldBe "'function' object has no attribute 'foo'"
+        }
+
+        test("bound-method attribute writes report the method") {
+            // The read/write asymmetry is CPython's, not Boa's.
+            val e = shouldThrow<AttributeError> {
+                runBoa("""
+                    class Person:
+                        def greet(self):
+                            return 1
+                    setattr(Person().greet, 'x', 1)
+                """.trimIndent())
+            }
+            e.detail shouldBe "'method' object has no attribute 'x'"
+        }
+
+        test("a non-class base names the class") {
+            // Boa's documented deviation: CPython raises a metaclass-conflict
+            // message here. Naming the class is what made the deviation worth
+            // taking, and it only reads correctly once typeName is right.
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Person:
+                        pass
+                    p = Person()
+                    class X(p):
+                        pass
+                """.trimIndent())
+            }
+            e.detail shouldBe "base must be a class, not 'Person'"
+        }
+
+        test("enforcement messages name user classes") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    class Animal:
+                        pass
+                    class Person:
+                        pass
+                    def feed(a: Animal):
+                        return a
+                    feed(Person())
+                """.trimIndent())
+            }
+            e.detail shouldBe
+                    "cannot pass value of type 'Person' to parameter 'a: Animal' of feed()"
+        }
+    }
 })

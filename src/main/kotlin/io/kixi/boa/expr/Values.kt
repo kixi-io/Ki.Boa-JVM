@@ -33,7 +33,17 @@ object Py {
 
     // ── type names ──────────────────────────────────────────────────────────
 
-    /** The Python type name of a value, as used in error messages. */
+    /**
+     * The Python type name of a value, as used in error messages.
+     *
+     * This is CPython's `tp_name`, not its repr name: a *plain* name with no
+     * module and no qualname, so a class nested in another reports `'B'` and
+     * not `'A.B'`. Every call site across the runtime — operators, subscripts,
+     * builtin argument checks, and Boa's own annotation-enforcement messages —
+     * interpolates this directly, and each already carries the quoting idiom
+     * CPython uses at that site (`'Person'`, `"Person"`, or bare `Person`), so
+     * getting the name right here makes all of them right at once.
+     */
     fun typeName(v: Any?): String = when (v) {
         null -> "NoneType"
         is Boolean -> "bool"
@@ -48,6 +58,21 @@ object Py {
         is BoaRange -> "range"
         is BoaIterator -> v.pyTypeName
         is BoaDictView -> v.kind.typeName
+        // ── the class model ─────────────────────────────────────────────────
+        // An instance reports its class's plain name: `'Person' object is not
+        // callable`. Unqualified even for a nested class (`'B'`, not `'A.B'`)
+        // — CPython's error path reads tp_name, while the dotted form belongs
+        // to the reprs that BoaInstance.toString and BoaFunction.qualname own.
+        is BoaInstance -> v.cls.name
+        // Agrees with the METHOD type object in `Builtins.typeOf`, so
+        // `type(alice.greet)` and this name can never drift apart.
+        is BoaMethod -> "method"
+        // A BoaClass deliberately gets no arm of its own and falls through to
+        // the line below: a class *is* a type, and `type(Person)` is `type` —
+        // correct until metaclasses exist. Were one ever added it would have
+        // to sit above this comment, since a `when` matches in order (the same
+        // load-bearing ordering as the BoaClass/BoaType pair in
+        // `Evaluator.invokeCallee`).
         is BoaType -> "type"
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"

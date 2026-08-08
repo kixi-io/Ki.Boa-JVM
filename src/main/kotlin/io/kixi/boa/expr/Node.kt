@@ -271,11 +271,29 @@ enum class MatcherKind {
     NOT_IN,  // `not in expr`: subject not in expr
     IS,      // `is expr`:     isinstance if expr is a type, else identity
     IS_NOT,  // `is not expr`: negation of IS
-    MATCHES  // `matches expr`: full regex match of a str subject
+    MATCHES, // `matches expr`: full regex match of a str subject
+    CMP      // `< expr`, `>= expr`, ...: the operator is carried on the matcher
 }
 
-/** One matcher within a `when` branch, e.g. `301`, `in range(10)`, `is str`. */
-data class WhenMatcher(val kind: MatcherKind, val expr: Node)
+/**
+ * One matcher within a `when` branch, e.g. `301`, `in range(10)`, `is str` —
+ * and, since rule-style annotations landed, one constraint within a
+ * [TypeRule], e.g. `in 0..150`.
+ *
+ * [cmpOp] is set only for [MatcherKind.CMP], where the matcher's meaning
+ * depends on which comparison operator was written; every other kind ignores
+ * it. Defaulted so existing construction sites are unaffected.
+ *
+ * The two consumers share this shape but not their evaluation. A `when`
+ * matcher evaluates [expr] against the environment at match time; a
+ * [TypeRule]'s constraint is evaluated once, when the annotation is, so the
+ * resulting rule is a self-contained value.
+ */
+data class WhenMatcher(
+    val kind: MatcherKind,
+    val expr: Node,
+    val cmpOp: CmpOp? = null
+)
 
 /** One `when` branch: comma-separated matchers and a suite. */
 data class WhenBranch(val matchers: List<WhenMatcher>, val body: List<Stmt>)
@@ -300,4 +318,49 @@ data class WhenExpr(
     val subject: Node?,
     val branches: List<WhenBranch>,
     val orElse: List<Stmt>
+) : Node
+
+// ── Type rules (Boa extension: a type plus a constraint to honor) ───────────
+
+/**
+ * A rule-style annotation — `age: int in 0..150`, `name: str matches r"\w+"`,
+ * `n: int > 0`.
+ *
+ * Sits only in annotation position (parameter, return, and annotated
+ * assignment), produced by the parser's `annotationExpr()` and gated by
+ * `BoaFeature.KI_SYNTAX`: under `# boa: python` the constraint suffix is never
+ * recognized, so `x: int in 0..150` stays an ordinary expression annotation
+ * that CPython would evaluate and discard. That gate is what keeps the Python
+ * subset a subset rather than a lookalike.
+ *
+ * ## Why a node of its own
+ *
+ * `int in 0..150` is *also* a legal comparison expression, and the two mean
+ * entirely different things: as an expression it asks whether the `int` type
+ * is a member of a range and answers `False`; as an annotation it declares a
+ * constraint the bound value must honor. A dedicated node means the AST says
+ * which one was written, so the distinction never rests on inspecting an
+ * evaluated result.
+ *
+ * ## Shape
+ *
+ * [constraint] reuses [WhenMatcher] because a constraint *is* a subjectless
+ * matcher applied to whatever value is being bound — `in 0..150` is
+ * [MatcherKind.IN], `matches r"\w+"` is [MatcherKind.MATCHES], `> 0` is
+ * [MatcherKind.CMP] carrying `CmpOp.GT`. Exactly one constraint for now;
+ * multiples need a conjunction spelling, and comma can't be it since comma
+ * means *or* between `when` matchers and would read backwards here.
+ *
+ * Evaluating a TypeRule yields a `BoaRule`, which *is* a `BoaType` — so every
+ * enforcement path already routes through `BoaType.matches` and needs no new
+ * plumbing, the same property that made `BoaClass` free.
+ *
+ * @property type       The base type expression, checked before [constraint]
+ *                      so a `matches` constraint can only ever see a `str`.
+ * @property constraint The single constraint the value must satisfy.
+ */
+data class TypeRule(
+    val type: Node,
+    val constraint: WhenMatcher,
+    val pos: Int
 ) : Node

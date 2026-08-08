@@ -744,9 +744,20 @@ object Methods {
      * than [BoaClass.lookup], which cannot tell a legitimately-`None` class
      * attribute from a miss.
      *
-     * Error messages name the class ([BoaInstance.cls]`.name`), never
-     * `Py.typeName`, which still reports a JVM class name for instances
-     * until the deferred `Values.kt` polish lands.
+     * Error messages name the class through [BoaInstance.cls]`.name`. Since
+     * the `Py.typeName` polish landed the two agree exactly — `typeName` now
+     * returns that same plain class name — but the direct read stays, because
+     * it says at the call site which name is meant rather than depending on a
+     * dispatch arm elsewhere.
+     *
+     * ## Bound methods
+     *
+     * A [BoaMethod] delegates the read to its [BoaMethod.func], exactly as
+     * CPython's method objects do, so `alice.greet.foo` raises `'function'
+     * object has no attribute 'foo'` — CPython's message, byte-for-byte.
+     * `__func__` and `__self__` are the only names a method answers for
+     * itself; they wait on function attributes generally (`__name__`,
+     * `__qualname__`, `__doc__`), which no receiver supports yet.
      *
      * ## Classes
      *
@@ -773,6 +784,15 @@ object Methods {
                 "type object '${receiver.name}' has no attribute '$name'"
             )
         }
+        // A bound method proxies attribute *reads* to the function it wraps,
+        // which is what makes `alice.greet.__name__` work in CPython and what
+        // makes a miss report `'function' object has no attribute 'x'` rather
+        // than naming the method. Delegating rather than duplicating means the
+        // two can never disagree. When function attributes land, `__func__`
+        // and `__self__` — the only names the method answers for itself — get
+        // intercepted above this line. No recursion risk: [BoaFunction] has no
+        // method table, so the delegate resolves or raises immediately.
+        if (receiver is BoaMethod) return getAttr(receiver.func, name, pos)
         if (receiver is BoaRange) {
             when (name) {
                 "start" -> return receiver.start
@@ -852,10 +872,16 @@ object Methods {
     }
 
     /**
-     * Assignment/deletion on a *builtin* receiver — always an error: known
-     * method names are read-only, unknown names don't exist. The shared
-     * fallthrough for [setAttr] and [delAttr]; CPython reuses these messages
-     * for deletion byte-for-byte.
+     * Assignment/deletion on a receiver with no writable namespace — always an
+     * error: known method names are read-only, unknown names don't exist. The
+     * shared fallthrough for [setAttr] and [delAttr]; CPython reuses these
+     * messages for deletion byte-for-byte.
+     *
+     * Named for the builtin receivers that dominate it, but a [BoaMethod]
+     * lands here too — `alice.greet.x = 1` gives CPython's exact `'method'
+     * object has no attribute 'x'`, since `Py.typeName` names it `method`.
+     * Note the asymmetry is CPython's, not Boa's: reads proxy to the function
+     * (see [getAttr]) while writes report the method.
      */
     private fun builtinAttrError(receiver: Any?, name: String): Nothing {
         // range's start/stop/step are getset descriptors — CPython's message

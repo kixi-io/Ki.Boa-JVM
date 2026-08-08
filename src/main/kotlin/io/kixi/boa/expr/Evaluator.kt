@@ -126,6 +126,24 @@ class Evaluator(var env: Environment) {
             BoaFunction(d.name, d, defaults, env.closureBase, qualname)
         }
 
+        // A rule-style annotation (`age: int in 0..150`) evaluates to a
+        // BoaRule — which *is* a BoaType, so the annotation consumers'
+        // existing `as? BoaType` checks accept it with no new plumbing.
+        // The base is evaluated and checked first, byte-identical to the
+        // Interpreter's own annotation message, so a non-type base fails
+        // before the operand's side effects run; the operand is evaluated
+        // exactly once, here — early binding, like a parameter default. A
+        // `matches` pattern is compiled in BoaRule's init, so a malformed
+        // regex is reported at the annotation site. No capability gate:
+        // the parser produces TypeRule only under KI_SYNTAX.
+        is TypeRule -> {
+            val baseVal = eval(node.type)
+            val base = baseVal as? BoaType ?: throw TypeError(
+                "annotations must be types, not '${Py.typeName(baseVal)}'"
+            )
+            BoaRule(base, node.constraint.kind, node.constraint.cmpOp, eval(node.constraint.expr))
+        }
+
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
         is Starred -> throw SyntaxError("invalid syntax")   // only legal inside a call
         else -> throw IllegalStateException("unknown node $node")
@@ -269,6 +287,18 @@ class Evaluator(var env: Environment) {
         return orElse
     }
 
+    /**
+     * Tests one matcher against the subject.
+     *
+     * [MatcherKind.CMP] is implemented here rather than stubbed even though
+     * `whenMatcher()` does not yet produce it: the kind exists for rule-style
+     * annotations, and this is the correct meaning for it in matcher position
+     * too, so wiring the `when` grammar for `when x: > 5:` later is a parser
+     * change alone. Rule constraints do *not* route through here — they hold
+     * an already-evaluated operand and match without an environment — so the
+     * two paths share the vocabulary and call the same [Ops] helpers while
+     * keeping their own dispatch.
+     */
     private fun matcherHits(m: WhenMatcher, hasSubject: Boolean, subject: Any?): Boolean =
         when (m.kind) {
             MatcherKind.EQ ->
@@ -279,6 +309,11 @@ class Evaluator(var env: Environment) {
             MatcherKind.IS -> isMatch(subject, eval(m.expr))
             MatcherKind.IS_NOT -> !isMatch(subject, eval(m.expr))
             MatcherKind.MATCHES -> regexMatch(subject, eval(m.expr))
+            MatcherKind.CMP -> Ops.compare(
+                m.cmpOp ?: throw IllegalStateException("CMP matcher without an operator"),
+                subject,
+                eval(m.expr)
+            )
         }
 
     /**
