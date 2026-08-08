@@ -514,22 +514,26 @@ class FunctionSpec : FunSpec({
             """.trimIndent()) shouldBe "12.56"
         }
 
-        test("rule-style annotations parse; enforcement rejects them until designed") {
-            // `int in 0..150` parses fine but *evaluates* to a bool, so the
-            // def-time must-be-a-type check rejects it under TYPE_ENFORCEMENT —
-            // the same rule variable annotations follow. Rule-style
-            // annotations (a constraint to *honor*, not an expression to
-            // evaluate) are a planned Boa feature awaiting their own design
-            // session; this pins the interim so the feature's arrival is a
-            // deliberate change to this test, not an accident. Detailed
-            // enforcement behavior lives in ParamEnforcementSpec.
-            val e = shouldThrow<TypeError> {
+        test("rule-style annotations parse and enforce") {
+            // The rule's arrival. This test used to pin the interim rejection
+            // ("annotations must be types, not 'bool'") from before the
+            // feature was designed; `int in 0..150` now parses as a TypeRule
+            // and enforces as a BoaRule. Deliberately detail-agnostic on the
+            // violation: the exact message wording belongs to
+            // ParamEnforcementSpec, and asserting only the error class keeps
+            // this test green across the message rework.
+            runBoa("""
+                def set_age(age: int in 0..150):
+                    return age
+                say set_age(30)
+            """.trimIndent()) shouldBe "30"
+            shouldThrow<TypeError> {
                 runBoa("""
                     def set_age(age: int in 0..150):
                         return age
+                    set_age(200)
                 """.trimIndent())
             }
-            e.detail shouldBe "annotations must be types, not 'bool'"
         }
     }
 

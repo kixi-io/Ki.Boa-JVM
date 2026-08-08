@@ -7,7 +7,9 @@ package io.kixi.boa.expr
  * ```
  * line       := stmt (';' stmt)* [';'] EOF
  * stmt       := annassign | assign | augassign | exprstmt
- * annassign  := NAME ':' ternary ['=' testlist]
+ * annassign  := NAME ':' annotation ['=' testlist]
+ * annotation := range [constraint]                       // KI_SYNTAX; else ternary
+ * constraint := ('in' | 'not' 'in' | 'matches' | compop) range   // → TypeRule
  * assign     := target ('=' target)* '=' testlist        // targets: NAME | subscript
  * augassign  := target AUGOP testlist
  * exprstmt   := testlist
@@ -169,7 +171,7 @@ class Parser(
         return names
     }
 
-    /** `'def' NAME '(' params ')' ['->' ternary] ':' suite` */
+    /** `'def' NAME '(' params ')' ['->' annotation] ':' suite` */
     private fun funcDef(): Stmt {
         val kw = next() // 'def'
         val nameTok = expect(TokenType.NAME)
@@ -179,7 +181,7 @@ class Parser(
         var returns: Node? = null
         if (peek().type == TokenType.ARROW) {
             next()
-            returns = ternary()
+            returns = annotationExpr()
         }
         // A def opens a fresh control-flow context: `break` in the body isn't
         // "inside" an enclosing loop, and `return` becomes legal.
@@ -346,11 +348,67 @@ class Parser(
         return params
     }
 
-    /** Optional `':' ternary` parameter annotation. */
+    /** Optional `':' annotation` parameter annotation. */
     private fun paramAnnotation(): Node? {
         if (peek().type != TokenType.COLON) return null
         next()
-        return ternary()
+        return annotationExpr()
+    }
+
+    /**
+     * An annotation — a type expression, optionally followed by a rule-style
+     * constraint: `int in 0..150`, `str matches r"\w+"`, `int > 0`. The
+     * constrained form produces a [TypeRule]; the plain form is any ordinary
+     * expression annotation.
+     *
+     * ```
+     * annotation := range [constraint]        // KI_SYNTAX; else ternary
+     * constraint := ('in' | 'not' 'in' | 'matches' | compop) range
+     * ```
+     *
+     * Under KI_SYNTAX the *base* parses at [rangeExpr] level — the level
+     * [comparison] feeds its comparators — because that is what makes the
+     * constraint operator visible at all: `ternary()` would consume `in` and
+     * every compop as a comparison and answer with a bool-valued expression.
+     * The operand is [rangeExpr] too, deliberately tighter than `when`
+     * matchers: `int in 0..150` works while `int > 0 and flag` stops at
+     * `and` and becomes a clean parse error instead of silently swallowing
+     * the conjunction.
+     *
+     * Without KI_SYNTAX this is exactly `ternary()`, so under `# boa: python`
+     * the constraint suffix is never recognized and `x: int in range(0, 151)`
+     * stays the ordinary expression annotation CPython evaluates and discards
+     * — the gate that keeps the Python subset a subset.
+     *
+     * `matches` is soft here exactly as in [whenMatcher]: only a keyword when
+     * followed by an expression, so a type literally named `matches` still
+     * annotates. `is` / `is not` are deliberately not constraint operators —
+     * the base-type slot already says what `is` would (F4) — so an `is` after
+     * the base is left unconsumed for the caller's ordinary error path.
+     */
+    private fun annotationExpr(): Node {
+        if (!kiSyntax) return ternary()
+        val base = rangeExpr()
+        val t = peek()
+        val kind: MatcherKind
+        var cmpOp: CmpOp? = null
+        when {
+            t.type == TokenType.NAME && t.value == "matches" &&
+                    tokens[pos + 1].type in EXPR_START -> {
+                next()
+                kind = MatcherKind.MATCHES
+            }
+            t.type == TokenType.IS -> return base
+            else -> {
+                val op = cmpOpOrNull() ?: return base
+                when (op) {
+                    CmpOp.IN -> kind = MatcherKind.IN
+                    CmpOp.NOT_IN -> kind = MatcherKind.NOT_IN
+                    else -> { kind = MatcherKind.CMP; cmpOp = op }
+                }
+            }
+        }
+        return TypeRule(base, WhenMatcher(kind, rangeExpr(), cmpOp), t.pos)
     }
 
     /**
@@ -782,7 +840,7 @@ class Parser(
                 val target = first as? Name
                     ?: throw SyntaxError("only simple names can have type annotations", t.pos)
                 next()
-                val annotation = ternary()
+                val annotation = annotationExpr()
                 val value = if (peek().type == TokenType.ASSIGN) {
                     next()
                     assignRhs()
