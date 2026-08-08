@@ -17,6 +17,14 @@ import io.kotest.matchers.shouldBe
  * annotations checked on every exit including the implicit `None`. `*args` /
  * `**kwargs` annotations and the strict Python subset stay
  * evaluated-and-discarded, exactly CPython.
+ *
+ * Also under test: rule-style annotations (`age: int in 0..150`) at every
+ * enforcement point, with the two message families the interpreter selects
+ * between — the constraint wording (`200 violates param '…'`) when the
+ * rule's base type accepted the value, the type wording (`can't pass …`)
+ * when it didn't. Boa's own messages speak in contractions (`can't`,
+ * `doesn't`) and say `param`; messages with CPython counterparts stay
+ * byte-exact elsewhere. Do not normalize either register into the other.
  */
 class ParamEnforcementSpec : FunSpec({
 
@@ -41,7 +49,7 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot pass value of type 'str' to parameter 'x: int' of double()"
+                    "can't pass value of type 'str' to param 'x: int' of double()"
         }
 
         test("a wrong keyword argument is checked the same way") {
@@ -53,7 +61,7 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot pass value of type 'str' to parameter 'factor: float' of scale()"
+                    "can't pass value of type 'str' to param 'factor: float' of scale()"
         }
 
         test("keyword-only parameters are enforced") {
@@ -65,7 +73,7 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot pass value of type 'str' to parameter 'k: int' of f()"
+                    "can't pass value of type 'str' to param 'k: int' of f()"
         }
 
         test("methods report their qualified name") {
@@ -78,7 +86,7 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot pass value of type 'int' to parameter 'name: str' of Person.__init__()"
+                    "can't pass value of type 'int' to param 'name: str' of Person.__init__()"
         }
 
         test("unannotated parameters stay unchecked beside annotated ones") {
@@ -97,7 +105,7 @@ class ParamEnforcementSpec : FunSpec({
                 runBoa("""def f(x: int = "oops"): pass""")
             }
             e.detail shouldBe
-                    "default value of type 'str' does not satisfy parameter 'x: int' of f()"
+                    "default value of type 'str' doesn't satisfy param 'x: int' of f()"
         }
 
         test("a non-type parameter annotation is rejected") {
@@ -127,7 +135,7 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot assign value of type 'str' to variable 'x: int'"
+                    "can't assign value of type 'str' to variable 'x: int'"
         }
 
         test("well-typed reassignment is fine") {
@@ -150,7 +158,7 @@ class ParamEnforcementSpec : FunSpec({
                     f()
                 """.trimIndent())
             }
-            e.detail shouldBe "cannot return value of type 'str' from f() -> int"
+            e.detail shouldBe "can't return value of type 'str' from f() -> int"
         }
 
         test("falling off the end of -> int is an implicit None violation") {
@@ -161,7 +169,7 @@ class ParamEnforcementSpec : FunSpec({
                     f()
                 """.trimIndent())
             }
-            e.detail shouldBe "cannot return value of type 'NoneType' from f() -> int"
+            e.detail shouldBe "can't return value of type 'NoneType' from f() -> int"
         }
 
         test("a method's return check reports the qualified name") {
@@ -174,7 +182,127 @@ class ParamEnforcementSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot return value of type 'str' from Person.age() -> int"
+                    "can't return value of type 'str' from Person.age() -> int"
+        }
+    }
+
+    context("Rule constraints") {
+
+        test("a value satisfying base and constraint flows through") {
+            runBoa("""
+                def set_age(age: int in 0..150) -> int:
+                    return age
+                say set_age(150)
+            """.trimIndent()) shouldBe "150"
+        }
+
+        test("a constraint violation names the value, the rule, and the function") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def set_age(age: int in 0..150):
+                        return age
+                    set_age(200)
+                """.trimIndent())
+            }
+            e.detail shouldBe "200 violates param 'age: int in 0..150' of set_age()"
+        }
+
+        test("a base-type failure on a rule speaks the type wording") {
+            // The discriminator: base checked before constraint, and a base
+            // miss is a *type* failure even when the annotation is a rule.
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def set_age(age: int in 0..150):
+                        return age
+                    set_age("old")
+                """.trimIndent())
+            }
+            e.detail shouldBe
+                    "can't pass value of type 'str' to param 'age: int in 0..150' of set_age()"
+        }
+
+        test("an exclusive range renders inclusively: 0..<150 shows as 0..149") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def f(x: int in 0..<150):
+                        return x
+                    f(150)
+                """.trimIndent())
+            }
+            e.detail shouldBe "150 violates param 'x: int in 0..149' of f()"
+        }
+
+        test("matches constrains str params; values and patterns repr quoted") {
+            runBoa("""
+                def tag(name: str matches r"[a-z]+"):
+                    return name
+                say tag("abc")
+            """.trimIndent()) shouldBe "abc"
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def tag(name: str matches r"[a-z]+"):
+                        return name
+                    tag("ABC")
+                """.trimIndent())
+            }
+            e.detail shouldBe "'ABC' violates param 'name: str matches '[a-z]+'' of tag()"
+        }
+
+        test("comparison constraints carry their operator") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def root(n: int >= 0):
+                        return n
+                    root(-4)
+                """.trimIndent())
+            }
+            e.detail shouldBe "-4 violates param 'n: int >= 0' of root()"
+        }
+
+        test("a default violating its constraint fails at the def") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""def f(age: int in 0..150 = 200): pass""")
+            }
+            e.detail shouldBe "default 200 violates param 'age: int in 0..150' of f()"
+        }
+
+        test("body reassignment of a rule param uses the variable wording") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def f(age: int in 0..150):
+                        age = 200
+                    f(30)
+                """.trimIndent())
+            }
+            e.detail shouldBe "200 violates 'age: int in 0..150'"
+        }
+
+        test("return constraints check the returned value") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def double_age(a: int) -> int in 0..150:
+                        return a * 2
+                    double_age(100)
+                """.trimIndent())
+            }
+            e.detail shouldBe
+                    "200 violates return constraint: double_age() -> int in 0..150"
+        }
+
+        test("early binding: the rule holds the operand's value at annotation time") {
+            // Rebinding `allowed` later must not move the rule — and the
+            // message renders the *evaluated* operand, so it shows the list
+            // actually checked, not the name it was written against.
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    allowed = ["a", "b"]
+                    def f(x: str in allowed):
+                        return x
+                    allowed = ["a", "b", "c"]
+                    f("c")
+                """.trimIndent())
+            }
+            e.detail shouldBe "'c' violates param 'x: str in ['a', 'b']' of f()"
         }
     }
 

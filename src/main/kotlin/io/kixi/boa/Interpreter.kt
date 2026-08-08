@@ -3,6 +3,22 @@ package io.kixi.boa
 import io.kixi.boa.expr.*
 
 /**
+ * True when an enforcement failure of [t] against [v] is the *constraint's*
+ * doing rather than the type's: [t] is a rule whose base type accepted [v].
+ * The single test that picks between the two message families at every
+ * enforcement site — `200 violates 'age: int in 0..150'` versus
+ * `can't assign value of type 'str' to variable 'age: int'`. The check order
+ * mirrors [BoaRule.matches], where base-before-constraint is load-bearing.
+ *
+ * Register note, deliberate and recorded in the rules design doc: Boa's own
+ * messages speak in contractions (`can't`, `doesn't`); every message with a
+ * CPython counterpart stays byte-exact, which means `cannot`. The contraction
+ * tells you Boa is talking, not relaying Python. Do not normalize either way.
+ */
+private fun constraintFailed(t: BoaType, v: Any?): Boolean =
+    t is BoaRule && t.base.matches(v)
+
+/**
  * A variable scope — one link in Boa's lexical scope chain.
  *
  * The module scope has no [parent]; each function call creates a child of
@@ -149,11 +165,7 @@ class Environment(
         }
         if (owner.capabilities.has(BoaFeature.TYPE_ENFORCEMENT)) {
             val t = declared[name]
-            if (t != null && !t.matches(value)) {
-                throw TypeError(
-                    "cannot assign value of type '${Py.typeName(value)}' to variable '$name: ${t.name}'"
-                )
-            }
+            if (t != null && !t.matches(value)) throw assignFailure(name, t, value)
         }
         vars[name] = value
     }
@@ -169,14 +181,24 @@ class Environment(
             ?: throw TypeError("annotations must be types, not '${Py.typeName(annotation)}'")
         declared[name] = t
         if (hasValue) {
-            if (!t.matches(value)) {
-                throw TypeError(
-                    "cannot assign value of type '${Py.typeName(value)}' to variable '$name: ${t.name}'"
-                )
-            }
+            if (!t.matches(value)) throw assignFailure(name, t, value)
             vars[name] = value
         }
     }
+
+    /**
+     * The variable-enforcement failure for binding [v] to `name: t` — the
+     * constraint wording when the rule's base accepted the value
+     * (`200 violates 'age: int in 0..150'`), the type wording otherwise
+     * (`can't assign value of type 'str' to variable 'age: int'`). Shared by
+     * [assign] and [assignAnnotated], which by design speak identically.
+     */
+    private fun assignFailure(name: String, t: BoaType, v: Any?): TypeError = TypeError(
+        if (constraintFailed(t, v))
+            "${Py.repr(v)} violates '$name: ${t.name}'"
+        else
+            "can't assign value of type '${Py.typeName(v)}' to variable '$name: ${t.name}'"
+    )
 
     /** Kotlin interop: raw access to this frame's binding map. */
     fun bindings(): Map<String, Any?> = vars
@@ -493,10 +515,16 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         // Defaults are checked at def time: the mistake in
         // `def f(x: int = "oops")` is on the def line, so the error is too.
         for ((n, t) in paramTypes) {
-            if (defaults.containsKey(n) && !t.matches(defaults[n])) throw TypeError(
-                "default value of type '${Py.typeName(defaults[n])}' " +
-                        "does not satisfy parameter '$n: ${t.name}' of $qualname()"
-            )
+            if (defaults.containsKey(n) && !t.matches(defaults[n])) {
+                val v = defaults[n]
+                throw TypeError(
+                    if (constraintFailed(t, v))
+                        "default ${Py.repr(v)} violates param '$n: ${t.name}' of $qualname()"
+                    else
+                        "default value of type '${Py.typeName(v)}' " +
+                                "doesn't satisfy param '$n: ${t.name}' of $qualname()"
+                )
+            }
         }
         env.assign(stmt.name, BoaFunction(
             stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType
@@ -583,8 +611,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         for ((n, t) in fn.paramTypes) {
             val v = slots[n]
             if (!t.matches(v)) throw TypeError(
-                "cannot pass value of type '${Py.typeName(v)}' " +
-                        "to parameter '$n: ${t.name}' of ${fn.qualname}()"
+                if (constraintFailed(t, v))
+                    "${Py.repr(v)} violates param '$n: ${t.name}' of ${fn.qualname}()"
+                else
+                    "can't pass value of type '${Py.typeName(v)}' " +
+                            "to param '$n: ${t.name}' of ${fn.qualname}()"
             )
         }
 
@@ -623,8 +654,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     private fun checkedReturn(fn: BoaFunction, v: Any?): Any? {
         val t = fn.returnType ?: return v
         if (!t.matches(v)) throw TypeError(
-            "cannot return value of type '${Py.typeName(v)}' " +
-                    "from ${fn.qualname}() -> ${t.name}"
+            if (constraintFailed(t, v))
+                "${Py.repr(v)} violates return constraint: ${fn.qualname}() -> ${t.name}"
+            else
+                "can't return value of type '${Py.typeName(v)}' " +
+                        "from ${fn.qualname}() -> ${t.name}"
         )
         return v
     }

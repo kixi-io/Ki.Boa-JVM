@@ -48,7 +48,7 @@ class VariablesAndTypingSpec : FunSpec({
 
         test("initial value must satisfy the annotation") {
             val e = shouldThrow<TypeError> { Interpreter().exec("y: str = 42") }
-            e.render() shouldBe "TypeError: cannot assign value of type 'int' to variable 'y: str'"
+            e.render() shouldBe "TypeError: can't assign value of type 'int' to variable 'y: str'"
         }
 
         test("the constraint persists across later assignments") {
@@ -56,7 +56,7 @@ class VariablesAndTypingSpec : FunSpec({
             boa.exec("x: int = 5")
             boa.exec("x = 7") // fine
             val e = shouldThrow<TypeError> { boa.exec("x = 'oops'") }
-            e.render() shouldBe "TypeError: cannot assign value of type 'str' to variable 'x: int'"
+            e.render() shouldBe "TypeError: can't assign value of type 'str' to variable 'x: int'"
         }
 
         test("bool satisfies an int annotation (isinstance semantics)") {
