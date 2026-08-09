@@ -128,7 +128,7 @@ class FlowControlSpec : FunSpec({
         run("i: int = 0\nfor i in [1, 2, 3]:\n    pass\ni") shouldBe listOf("3")
         shouldThrow<TypeError> { run("i: int = 0\nfor i in ['a']:\n    pass") }
             .messageShouldEndWith(
-                "cannot assign value of type 'str' to variable 'i: int'"
+                "can't assign value of type 'str' to variable 'i: int'"
             )
     }
 

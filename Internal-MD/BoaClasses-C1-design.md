@@ -4,7 +4,9 @@ Record of the first classes slice in Ki.Boa-JVM: what shipped, what changed duri
 implementation and why, and what the next sessions pick up. C1 is **implemented,
 compiled, and tested** — `person.boa` runs as written. Session 3 additionally
 shipped E1 pieces 1–2 (located chunks) and parameter/return annotation
-enforcement.
+enforcement. Session 4 confirmed the `Py.typeName` class-model polish landed
+and green, and re-pinned two spec assertions that had drifted from the locked
+enforcement-message register.
 
 > **On the sections below.** Unlike earlier revisions, every per-area section
 > describes the code **as shipped** — there is no "supersedes" layering. The
@@ -27,15 +29,20 @@ enforcement.
 | `Methods.kt` | ✅ (including the post-C1 `builtinAttrError` cleanup) |
 | `Parser.kt` | ✅ |
 | `Input.kt` | ✅ (R1 + session 3's `locatedChunks`) |
-| `Values.kt` | ✅ (`qualname`, `Py.eq` `BoaMethod` fix, enforcement fields) |
+| `Values.kt` | ✅ (`qualname`, `Py.eq` `BoaMethod` fix, enforcement fields; session 4: class-model `typeName` arms confirmed) |
 | `Interpreter.kt` | ✅ (classes + session 3's enforcement) |
 | `Evaluator.kt` | ✅ |
-| `ClassesSpec.kt` *(new)* | ✅ 44 tests, green |
+| `ClassesSpec.kt` *(new)* | ✅ green (session 4: one assertion re-pinned to the locked register — see *Changed*, item 21) |
 | `LocatedChunksSpec.kt` *(new)* | ✅ 13 tests, green |
 | `ParamEnforcementSpec.kt` *(new)* | ✅ 17 tests, green |
 | `FunctionSpec.kt` | ✅ rule-annotation test re-pinned (see *Changed*, item 18) |
+| `FlowControlSpec.kt` | ✅ (session 4: loop-var enforcement assertion re-pinned — see *Changed*, item 21) |
 
 Full suite after session 3: **394 tests, zero failures.**
+Full suite after session 4: **all green** — two register-drift assertions fixed,
+no tests added. (The exact total wasn't captured this session; the doc and the
+rules-slice record disagree — 394 vs 415 — and the next run should note the
+number from `build/reports/tests/test/index.html` to settle it.)
 
 ---
 
@@ -139,6 +146,33 @@ survives the conversations.
     `Values.kt` without the arm, and line-count checks didn't catch it.
     Re-applied; ClassesSpec's equality test now guards it. Process fix in the
     working agreements: semantic-marker verification on every delivery.
+
+**Session 4 (typeName polish confirmed + register drift):**
+
+20. **`Py.typeName` class-model arms confirmed landed and green** (formerly
+    open thread 1). `BoaInstance` → the class's plain name (tp_name style,
+    unqualified even for nested classes — CPython says `'B'`, not `'A.B'`),
+    `BoaMethod` → `"method"` (agreeing with the `METHOD` type object so
+    `type(alice.greet)` and error text can never drift), and `BoaClass`
+    deliberately arm-less, falling through to `"type"` — CPython-correct
+    until metaclasses exist (`len(Person)` → `object of type 'type' has no
+    len()`). `BoaRule` also falls through to `"type"`; unreachable in
+    practice, since rules only arise in annotation position and never leak
+    as expression values. All four cases verified against CPython 3.12.3
+    probes. Call sites carry their own quoting, so no message string changed
+    anywhere.
+21. **Two spec assertions were pinning the superseded session-3 message
+    register.** ClassesSpec's "enforcement messages name user classes" and
+    FlowControlSpec's "annotated loop variables are enforced on every
+    iteration in full mode" expected `cannot`/`parameter`; the runtime speaks
+    the locked contraction register (`can't`, `param` — `cannot` is reserved
+    for byte-exact CPython counterparts, and neither message has one). The
+    runtime was correct; both assertions updated, one word-level change per
+    file. Likely cause: the rules-slice versions of those two spec files
+    never landed in the tree (the documented browser-dedup failure mode). A
+    tree-wide grep for the old register
+    (`cannot assign|cannot pass|cannot return|to parameter '` under
+    `src/test/`) is the drift check going forward.
 
 ---
 
@@ -284,7 +318,7 @@ identity-hashed — correct Python defaults until C3's hooks.
 | `alice.greet` | `<bound method Person.greet of <Person object at 0x...>>` |
 | `Person.greet` | `<function Person.greet at 0x...>` |
 | `type(alice.greet)` | `<class 'method'>` |
-| `Py.typeName(alice)` | ⚠️ still the Java class name — see open threads |
+| `Py.typeName(alice)` | `Person` — the class's plain name (session 4) |
 
 ---
 
@@ -357,24 +391,28 @@ Then the exceptions track: `raise`, `try`/`except`/`else`/`finally`, and the
 
 ## Open threads
 
-1. **`Py.typeName` polish (`Values.kt`).** Still reports Java class names for
-   `BoaInstance`/`BoaMethod`, so `p()` on an instance says
-   `'BoaInstance' object is not callable` instead of `'Person'`. Small
-   additive fix. **Recommended as the first item next session.**
-2. **Rule-style annotations** (`def set_age(age: int in 0..150)`) need their
+*(Former thread 1 — the `Py.typeName` polish — closed in session 4; see
+*Changed*, item 20.)*
+
+1. **Rule-style annotations** (`def set_age(age: int in 0..150)`) need their
    own design session: parse `type <constraint>` as a constraint to honor
    rather than an expression to evaluate, and decide how it composes with
    `TYPE_ENFORCEMENT`. The interim rejection is pinned in FunctionSpec.
-3. **E1 piece 3 — the detailed error renderer** (`File "x.boa", line 7` +
+2. **E1 piece 3 — the detailed error renderer** (`File "x.boa", line 7` +
    caret) in the REPL and file runner. Blocked only on those front-end files
    being uploaded; the `locatedChunks` plumbing is done and pinned.
-4. **Oracle corpora for classes** — needs `harness/oracle.py` and
-   `gen_attr_random.py` uploaded; matters more than any hand-written suite.
-5. **`io.kixi.boa.expr` is misnamed.** It holds the entire runtime; `runtime`
+3. **Oracle corpora for classes** — `gen_attr_random.py` turned out to have
+   been committed empty (session-4 `git show` check), so nothing to recover:
+   write `gen_class_random.py` fresh (MRO diamonds, dispatch precedence,
+   attribute errors), reading `oracle.py` plus one existing attr corpus file
+   as the format reference. Needs an attr corpus file uploaded; matters more
+   than any hand-written suite. (`gen_lambda_random.py` is also empty;
+   lambdas are green, so no action, recorded only.)
+4. **`io.kixi.boa.expr` is misnamed.** It holds the entire runtime; `runtime`
    or `lang` would be honest. Breaks every import including LabNexus's, for
    zero functional gain. Not now; recorded so it stays a decision rather than
    an accident.
-6. **The manifest, and the 4a/4b split.** Unfinished conversation: separating
+5. **The manifest, and the 4a/4b split.** Unfinished conversation: separating
    *language-surface* design (Python first, Kotlin/Swift fallback) from
    *implementation-source* layout (Kotlin conventions); Boa's eventual
    `import`/module system belongs to the first. Dan agreed with most but not

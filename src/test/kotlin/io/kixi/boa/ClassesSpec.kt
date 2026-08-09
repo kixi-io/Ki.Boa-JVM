@@ -778,7 +778,7 @@ class ClassesSpec : FunSpec({
                 """.trimIndent())
             }
             e.detail shouldBe
-                    "cannot pass value of type 'Person' to parameter 'a: Animal' of feed()"
+                    "can't pass value of type 'Person' to param 'a: Animal' of feed()"
         }
     }
 })
