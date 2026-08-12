@@ -28,10 +28,10 @@ object Ops {
         TokenType.PLUS -> plus(l, r)
         TokenType.MINUS -> minus(l, r)
         TokenType.STAR -> times(l, r)
-        TokenType.SLASH -> numeric(op, l, r)
-        TokenType.DSLASH -> numeric(op, l, r)
-        TokenType.PERCENT -> numeric(op, l, r)
-        TokenType.DSTAR -> numeric(op, l, r)
+        TokenType.SLASH -> checkedNumeric("/", op, l, r)
+        TokenType.DSLASH -> checkedNumeric("//", op, l, r)
+        TokenType.PERCENT -> checkedNumeric("%", op, l, r)
+        TokenType.DSTAR -> checkedNumeric("** or pow()", op, l, r)
         TokenType.PIPE -> pipe(l, r)
         TokenType.AMP -> amp(l, r)
         TokenType.CARET -> caret(l, r)
@@ -138,6 +138,28 @@ object Ops {
     }
 
     private fun isIntLike(v: Any?): Boolean = v is Boolean || v is BigInteger
+
+    /**
+     * The number-only gate in front of [numeric] for `/`, `//`, `%` and `**`
+     * — the same [Py.isNumber] screen [plus]/[minus]/[times] apply in their
+     * own dispatch. Without it a non-number reaches [Num.toDouble] and leaks
+     * a Kotlin exception (`"a" / 2`, `None ** 2`) instead of raising
+     * CPython's TypeError.
+     *
+     * [sym] is the operator as CPython names it in the message: the plain
+     * symbol for `/`, `//` and `%`, but `** or pow()` for exponentiation —
+     * `unsupported operand type(s) for ** or pow(): 'str' and 'int'`.
+     *
+     * Documented deviation: `str % x` lands here too. CPython implements
+     * printf-style formatting on str (`"%s" % x`), so its error for a
+     * malformed use comes from the formatting machinery (`not all arguments
+     * converted during string formatting`); Boa has no `str.__mod__` yet and
+     * reports the honest unsupported-operand TypeError until it does.
+     */
+    private fun checkedNumeric(sym: String, op: TokenType, l: Any?, r: Any?): Any {
+        if (!Py.isNumber(l) || !Py.isNumber(r)) unsupported(sym, l, r)
+        return numeric(op, l, r)
+    }
 
     /** Arithmetic between numbers, with bools coerced to ints and Dec handled here. */
     private fun numeric(op: TokenType, l0: Any?, r0: Any?): Any {
