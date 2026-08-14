@@ -113,6 +113,16 @@ class BoaClass(
          * class-creation time.
          */
         private fun linearize(cls: BoaClass, bases: List<BoaClass>): List<BoaClass> {
+            // Duplicate *identical* direct bases are rejected at class
+            // creation (review issue #7): without this, the C3 merge's
+            // head-in-no-tail test — `indexOf` finds only the first
+            // occurrence — silently produces an MRO containing the base
+            // twice. Identity, not name: CPython happily accepts two
+            // distinct classes that happen to share a name.
+            for (i in bases.indices) for (j in 0 until i)
+                if (bases[i] === bases[j])
+                    throw TypeError("duplicate base class ${bases[i].name}")
+
             if (bases.isEmpty()) return listOf(cls)
 
             val pending = ArrayList<ArrayList<BoaClass>>()
@@ -137,9 +147,12 @@ class BoaClass(
                 }
 
                 if (head == null) {
+                    // The embedded newline is CPython's, verbatim: its
+                    // message really is "...method resolution\norder (MRO)
+                    // for bases ..." — byte-exact includes the quirk.
                     throw TypeError(
-                        "Cannot create a consistent method resolution order (MRO) " +
-                                "for bases " + bases.joinToString(", ") { it.name }
+                        "Cannot create a consistent method resolution\norder " +
+                                "(MRO) for bases " + bases.joinToString(", ") { it.name }
                     )
                 }
 

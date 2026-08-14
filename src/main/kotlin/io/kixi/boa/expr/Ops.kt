@@ -296,7 +296,9 @@ object Ops {
     /** Python `item in container`. */
     fun contains(container: Any?, item: Any?): Boolean = when (container) {
         is String ->
-            if (item is String) container.contains(item)
+            // Str.indexOf rather than char contains: a lone-surrogate item
+            // must not match inside a surrogate pair (see Str.indexOf KDoc).
+            if (item is String) Str.indexOf(container, item, 0, Str.len(container)) >= 0
             else throw TypeError("'in <string>' requires string as left operand, not ${Py.typeName(item)}")
         is BoaTuple -> container.items.any { (item != null && item === it) || Py.eq(item, it) }
         is List<*> -> container.any { (item != null && item === it) || Py.eq(item, it) }
@@ -327,8 +329,8 @@ object Ops {
                 if (index is BoaSlice) return sliceString(target, index)
                 val i = Py.asBigInt(index)
                     ?: throw TypeError("string indices must be integers, not '${Py.typeName(index)}'")
-                val j = normIndex(i, target.length) ?: throw IndexError("string index out of range")
-                target[j].toString()
+                val j = normIndex(i, Str.len(target)) ?: throw IndexError("string index out of range")
+                Str.at(target, j)
             }
             is BoaTuple -> {
                 if (index is BoaSlice) return BoaTuple(sliceList(target.items, index))
@@ -396,9 +398,20 @@ object Ops {
         return out
     }
 
+    /**
+     * String slicing over *code points* ([Str], `BoaStrings-design.md`): the
+     * slice length and every picked position are code-point values, so
+     * `"a😀b"[::-1]` reverses to `"b😀a"` instead of splitting the surrogate
+     * pair. Flat strings keep the original char loop untouched.
+     */
     private fun sliceString(s: String, sl: BoaSlice): String {
         val sb = StringBuilder()
-        for (i in sliceIndices(s.length, sl)) sb.append(s[i])
+        if (Str.isFlat(s)) {
+            for (i in sliceIndices(s.length, sl)) sb.append(s[i])
+        } else {
+            val cps = Str.codePoints(s)
+            for (i in sliceIndices(cps.size, sl)) sb.append(cps[i])
+        }
         return sb.toString()
     }
 

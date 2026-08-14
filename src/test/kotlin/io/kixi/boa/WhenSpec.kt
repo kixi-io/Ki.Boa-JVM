@@ -219,14 +219,16 @@ class WhenSpec : FunSpec({
             """.trimIndent()) shouldBe "'semver'"
         }
 
-        test("non-str subject raises TypeError") {
-            val e = shouldThrow<TypeError> {
-                runBoa("""
-                    when 404:
-                        matches "4.*": say "no"
-                """.trimIndent())
-            }
-            e.detail shouldContain "requires a str subject"
+        test("non-str subject falls through to later branches, not a TypeError") {
+            // The design decision (see WhenMatchesSpec and BoaRules-design.md):
+            // a subject the matcher can't apply to is a dispatch miss, not an
+            // error — which is what makes heterogeneous when dispatch work.
+            runBoa("""
+                when 404:
+                    matches "4.*": say "pattern"
+                    is int: say "number"
+                    else: say "other"
+            """.trimIndent()) shouldBe "number"
         }
 
         test("non-str pattern raises TypeError") {

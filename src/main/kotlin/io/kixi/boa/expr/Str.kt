@@ -112,6 +112,30 @@ object Str {
         return -1
     }
 
+    /**
+     * Lexicographic comparison in *code-point* order — negative/zero/positive
+     * like `compareTo`, but matching Python. Java's `String.compareTo` orders
+     * by UTF-16 char, which disagrees with code-point order exactly when a
+     * char in `U+E000..U+FFFF` meets a surrogate pair: CPython says
+     * `"\uffff" < "😀"` (0xFFFF < 0x1F600), Java's char order says the
+     * opposite (0xFFFF > 0xD83D). Flat strings — where every char *is* its
+     * code point, lone surrogates included — keep the intrinsified
+     * `compareTo`.
+     */
+    fun compare(a: String, b: String): Int {
+        if (isFlat(a) && isFlat(b)) return a.compareTo(b)
+        var i = 0
+        var j = 0
+        while (i < a.length && j < b.length) {
+            val ca = a.codePointAt(i)
+            val cb = b.codePointAt(j)
+            if (ca != cb) return ca - cb
+            i += Character.charCount(ca)
+            j += Character.charCount(cb)
+        }
+        return (a.length - i) - (b.length - j)
+    }
+
     /** True when char offset [k] does not fall between the halves of a surrogate pair. */
     private fun boundary(s: String, k: Int): Boolean =
         k <= 0 || k >= s.length ||

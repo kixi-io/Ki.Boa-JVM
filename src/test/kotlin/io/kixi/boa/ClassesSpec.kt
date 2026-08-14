@@ -371,7 +371,7 @@ class ClassesSpec : FunSpec({
                         pass
                 """.trimIndent())
             }
-            e.detail shouldContain "consistent method resolution order"
+            e.detail shouldContain "consistent method resolution\norder"
         }
 
         test("duplicate base class") {

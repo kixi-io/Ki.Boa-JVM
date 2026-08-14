@@ -415,35 +415,74 @@ object Methods {
 
     /**
      * Resolves the optional `start` / `end` arguments the search methods share,
-     * beginning at [from]. Negative values count from the end, both are clamped
-     * into range, and an end before start collapses to an empty span, matching
-     * CPython's slice semantics.
+     * beginning at [from] — in *code points* ([Str], `BoaStrings-design.md`).
+     * Negative values count from the end, both are clamped into range, and an
+     * end before start collapses to an empty span, matching CPython's slice
+     * semantics.
+     *
+     * The third element is false when a positive `start` overshot the string:
+     * CPython treats that as no-match-possible even for the empty substring
+     * (`"abc".find("", 4)` is -1, `"abc".count("", 4)` is 0,
+     * `"abc".startswith("", 4)` is False), which clamped bounds alone cannot
+     * express — after clamping, start 4 and start 3 look identical.
      */
-    private fun strBounds(s: String, args: List<Any?>, from: Int): Pair<Int, Int> {
+    private fun cpBounds(s: String, args: List<Any?>, from: Int): Triple<Int, Int, Boolean> {
+        val len = Str.len(s)
         var start = if (args.size > from && args[from] != null)
             asSliceIndex(args[from]).toInt() else 0
         var end = if (args.size > from + 1 && args[from + 1] != null)
-            asSliceIndex(args[from + 1]).toInt() else s.length
-        if (start < 0) start += s.length
-        if (end < 0) end += s.length
-        start = start.coerceIn(0, s.length)
-        end = end.coerceIn(0, s.length)
+            asSliceIndex(args[from + 1]).toInt() else len
+        val inRange = start <= len
+        if (start < 0) start += len
+        if (end < 0) end += len
+        start = start.coerceIn(0, len)
+        end = end.coerceIn(0, len)
         if (end < start) end = start
-        return start to end
+        return Triple(start, end, inRange)
     }
 
-    /** Non-overlapping occurrences of [sub] within `s[start, end)`. */
+    /**
+     * Non-overlapping occurrences of [sub] within `s[start, end)` — bounds and
+     * result in code points, matches boundary-safe via [Str.indexOf].
+     */
     private fun countIn(s: String, sub: String, start: Int, end: Int): Int {
         if (sub.isEmpty()) return end - start + 1
+        val subLen = Str.len(sub)
         var n = 0
         var i = start
         while (true) {
-            val j = s.indexOf(sub, i)
-            if (j < 0 || j + sub.length > end) break
+            val j = Str.indexOf(s, sub, i, end)
+            if (j < 0) break
             n++
-            i = j + sub.length
+            i = j + subLen
         }
         return n
+    }
+
+    /** True when every code point of [s] satisfies [pred]. */
+    private inline fun allCodePoints(s: String, pred: (Int) -> Boolean): Boolean {
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            if (!pred(cp)) return false
+            i += Character.charCount(cp)
+        }
+        return true
+    }
+
+    /**
+     * `strip`/`lstrip`/`rstrip` with an explicit chars argument — membership
+     * per *code point*, so `"😁".strip("😀")` doesn't shear the high
+     * surrogate the two emoji share the way a char-set trim would.
+     */
+    private fun cpStrip(s: String, chars: String, left: Boolean, right: Boolean): String {
+        val set = Str.codePoints(chars).toHashSet()
+        val cps = Str.codePoints(s)
+        var a = 0
+        var b = cps.size
+        if (left) while (a < b && cps[a] in set) a++
+        if (right) while (b > a && cps[b - 1] in set) b--
+        return Str.sub(s, a, b)
     }
 
     /** `startswith` / `endswith` accept one str or a tuple of them. */
@@ -492,17 +531,32 @@ object Methods {
             noArgs("str.capitalize", args, kwargs)
             val s = asStr(recv)
             if (s.isEmpty()) s
-            else s[0].uppercaseChar() + s.substring(1).lowercase()
+            else {
+                // First *code point* titlecased (CPython 3.8+: 'ǆon' →
+                // 'ǅon', not 'Ǆon'), remainder lowercased. Char-wise
+                // uppercasing broke both the titlecase rule and astral
+                // cased letters ('𐐨bc' → '𐐀bc').
+                val first = s.codePointAt(0)
+                String(Character.toChars(Character.toTitleCase(first))) +
+                        s.substring(Character.charCount(first)).lowercase()
+            }
         },
         "title" to { recv, args, kwargs, _ ->
             noArgs("str.title", args, kwargs)
-            // A character is upper-cased when the one before it is not a
-            // letter, which is CPython's rule using "cased" characters.
+            // A character is title-cased when the one before it is not a
+            // letter, which is CPython's rule using "cased" characters —
+            // walked per code point so astral cased letters case correctly.
             val sb = StringBuilder()
             var prevIsLetter = false
-            for (c in asStr(recv)) {
-                sb.append(if (prevIsLetter) c.lowercaseChar() else c.uppercaseChar())
-                prevIsLetter = c.isLetter()
+            val s = asStr(recv)
+            var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i)
+                sb.appendCodePoint(
+                    if (prevIsLetter) Character.toLowerCase(cp) else Character.toTitleCase(cp)
+                )
+                prevIsLetter = Character.isLetter(cp)
+                i += Character.charCount(cp)
             }
             sb.toString()
         },
@@ -515,7 +569,7 @@ object Methods {
             if (chars == null) s.trim()
             else {
                 val set = requireStr(chars, "strip arg must be None or str")
-                s.trim { it in set }
+                cpStrip(s, set, left = true, right = true)
             }
         },
         "lstrip" to { recv, args, kwargs, _ ->
@@ -525,7 +579,7 @@ object Methods {
             if (chars == null) s.trimStart()
             else {
                 val set = requireStr(chars, "lstrip arg must be None or str")
-                s.trimStart { it in set }
+                cpStrip(s, set, left = true, right = false)
             }
         },
         "rstrip" to { recv, args, kwargs, _ ->
@@ -535,7 +589,7 @@ object Methods {
             if (chars == null) s.trimEnd()
             else {
                 val set = requireStr(chars, "rstrip arg must be None or str")
-                s.trimEnd { it in set }
+                cpStrip(s, set, left = false, right = true)
             }
         },
 
@@ -568,10 +622,21 @@ object Methods {
             } else {
                 val d = requireStr(sep, "must be str or None")
                 if (d.isEmpty()) throw ValueError("empty separator")
-                // Kotlin's limit counts resulting parts; Python's maxsplit
-                // counts splits performed.
-                val limit = if (maxsplit < 0) 0 else maxsplit + 1
-                out.addAll(s.split(d, limit = limit))
+                // Str.indexOf rather than Kotlin split: separators found at
+                // code-point boundaries only, and maxsplit counts splits
+                // performed, per CPython.
+                val dLen = Str.len(d)
+                val sLen = Str.len(s)
+                var i = 0
+                var splits = 0
+                while (maxsplit < 0 || splits < maxsplit) {
+                    val j = Str.indexOf(s, d, i, sLen)
+                    if (j < 0) break
+                    out.add(Str.sub(s, i, j))
+                    i = j + dLen
+                    splits++
+                }
+                out.add(Str.sub(s, i, sLen))
             }
             out
         },
@@ -621,23 +686,34 @@ object Methods {
             val new = requireStr(args[1], "replace() argument 2 must be str")
             val count = if (args.size > 2) asIndex(args[2]).toInt() else -1
 
-            if (count < 0) s.replace(old, new)
-            else {
-                val sb = StringBuilder()
+            // One code-point loop for both the counted and uncounted
+            // forms (negative count means replace all, as in CPython). An
+            // empty pattern matches before every code point and at the end:
+            // "a\uD83D\uDE00b".replace("", "-") is "-a-\uD83D\uDE00-b-",
+            // never a split surrogate pair.
+            val sLen = Str.len(s)
+            val sb = StringBuilder()
+            var done = 0
+            if (old.isEmpty()) {
                 var i = 0
-                var done = 0
-                while (done < count) {
-                    val j = s.indexOf(old, i)
+                while (i < sLen) {
+                    if (count < 0 || done < count) { sb.append(new); done++ }
+                    sb.append(Str.at(s, i))
+                    i++
+                }
+                if (count < 0 || done < count) sb.append(new)
+                sb.toString()
+            } else {
+                val oldLen = Str.len(old)
+                var i = 0
+                while (count < 0 || done < count) {
+                    val j = Str.indexOf(s, old, i, sLen)
                     if (j < 0) break
-                    sb.append(s, i, j).append(new)
-                    // An empty pattern matches between every character.
-                    i = if (old.isEmpty()) {
-                        if (j < s.length) sb.append(s[j])
-                        j + 1
-                    } else j + old.length
+                    sb.append(Str.sub(s, i, j)).append(new)
+                    i = j + oldLen
                     done++
                 }
-                if (i <= s.length) sb.append(s, i.coerceAtMost(s.length), s.length)
+                sb.append(Str.sub(s, i, sLen))
                 sb.toString()
             }
         },
@@ -645,41 +721,47 @@ object Methods {
             strArity("str.find", 1, 3, args, kwargs)
             val s = asStr(recv)
             val sub = requireStr(args[0], "must be str")
-            val (start, end) = strBounds(s, args, 1)
-            val idx = s.substring(start, end).indexOf(sub)
-            BigInteger.valueOf(if (idx < 0) -1L else (idx + start).toLong())
+            val (start, end, inRange) = cpBounds(s, args, 1)
+            val idx = if (!inRange) -1 else Str.indexOf(s, sub, start, end)
+            BigInteger.valueOf(idx.toLong())
         },
         "index" to { recv, args, kwargs, _ ->
             strArity("str.index", 1, 3, args, kwargs)
             val s = asStr(recv)
             val sub = requireStr(args[0], "must be str")
-            val (start, end) = strBounds(s, args, 1)
-            val idx = s.substring(start, end).indexOf(sub)
+            val (start, end, inRange) = cpBounds(s, args, 1)
+            val idx = if (!inRange) -1 else Str.indexOf(s, sub, start, end)
             if (idx < 0) throw ValueError("substring not found")
-            BigInteger.valueOf((idx + start).toLong())
+            BigInteger.valueOf(idx.toLong())
         },
         "count" to { recv, args, kwargs, _ ->
             strArity("str.count", 1, 3, args, kwargs)
             val s = asStr(recv)
             val sub = requireStr(args[0], "must be str")
-            val (start, end) = strBounds(s, args, 1)
-            BigInteger.valueOf(countIn(s, sub, start, end).toLong())
+            val (start, end, inRange) = cpBounds(s, args, 1)
+            BigInteger.valueOf((if (!inRange) 0 else countIn(s, sub, start, end)).toLong())
         },
         "startswith" to { recv, args, kwargs, _ ->
             strArity("str.startswith", 1, 3, args, kwargs)
             val s = asStr(recv)
             val candidates = affixCandidates(args[0], "startswith")
-            val (start, end) = strBounds(s, args, 1)
-            val span = s.substring(start, end)
-            candidates.any { span.startsWith(it) }
+            val (start, end, inRange) = cpBounds(s, args, 1)
+            // Str.sub equality, not char startsWith: a candidate ending in a
+            // lone high surrogate must not "match" the first half of a pair.
+            inRange && candidates.any { p ->
+                val pLen = Str.len(p)
+                start + pLen <= end && Str.sub(s, start, start + pLen) == p
+            }
         },
         "endswith" to { recv, args, kwargs, _ ->
             strArity("str.endswith", 1, 3, args, kwargs)
             val s = asStr(recv)
             val candidates = affixCandidates(args[0], "endswith")
-            val (start, end) = strBounds(s, args, 1)
-            val span = s.substring(start, end)
-            candidates.any { span.endsWith(it) }
+            val (start, end, inRange) = cpBounds(s, args, 1)
+            inRange && candidates.any { p ->
+                val pLen = Str.len(p)
+                end - pLen >= start && Str.sub(s, end - pLen, end) == p
+            }
         },
 
         // ── predicates ──────────────────────────────────────────────────
@@ -687,12 +769,12 @@ object Methods {
         "isdigit" to { recv, args, kwargs, _ ->
             noArgs("str.isdigit", args, kwargs)
             val s = asStr(recv)
-            s.isNotEmpty() && s.all { it.isDigit() }
+            s.isNotEmpty() && allCodePoints(s) { Character.isDigit(it) }
         },
         "isalpha" to { recv, args, kwargs, _ ->
             noArgs("str.isalpha", args, kwargs)
             val s = asStr(recv)
-            s.isNotEmpty() && s.all { it.isLetter() }
+            s.isNotEmpty() && allCodePoints(s) { Character.isLetter(it) }
         },
         "isspace" to { recv, args, kwargs, _ ->
             noArgs("str.isspace", args, kwargs)
@@ -705,12 +787,13 @@ object Methods {
             exactlyOne("str.zfill", args, kwargs)
             val s = asStr(recv)
             val width = asIndex(args[0]).toInt()
-            if (s.length >= width) s
+            val len = Str.len(s)
+            if (len >= width) s
             else {
                 // A leading sign stays in front of the padding: "-7".zfill(4)
-                // is "-007", not "00-7".
+                // is "-007", not "00-7". Width is measured in code points.
                 val sign = if (s.isNotEmpty() && (s[0] == '+' || s[0] == '-')) s.substring(0, 1) else ""
-                sign + "0".repeat(width - s.length) + s.substring(sign.length)
+                sign + "0".repeat(width - len) + s.substring(sign.length)
             }
         }
     )

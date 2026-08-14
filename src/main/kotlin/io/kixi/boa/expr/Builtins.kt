@@ -93,7 +93,9 @@ class BoaCallable(
                 throw TypeError("'$k' is an invalid keyword argument for $kwErrName()")
         }
         if (args.size < minArgs || (maxArgs >= 0 && args.size > maxArgs)) {
-            val expected = if (minArgs == maxArgs) "exactly $minArgs"
+            // CPython spells the count out for the exactly-one case:
+            // `len() takes exactly one argument (2 given)`.
+            val expected = if (minArgs == maxArgs) "exactly ${if (minArgs == 1) "one" else minArgs}"
             else if (maxArgs < 0) "at least $minArgs"
             else "$minArgs to $maxArgs"
             throw TypeError("$name() takes $expected argument${if (maxArgs == 1) "" else "s"} (${args.size} given)")
@@ -118,10 +120,16 @@ object Builtins {
     // isinstance(True, int) is True in Python: bool is a subtype of int.
     val INT = BoaType("int", { it is BigInteger || it is Boolean }, constructKw = ::ctorInt)
     val FLOAT = BoaType("float", { it is Double }, ::ctorFloat)
-    val BOOL = BoaType("bool", { it is Boolean }, { args -> args.size == 1 && Py.truthy(args[0]) })
+    val BOOL = BoaType("bool", { it is Boolean }, { args ->
+        atMostOne("bool", args)
+        args.size == 1 && Py.truthy(args[0])
+    })
     val STR = BoaType("str", { it is String }, constructKw = ::ctorStr)
     val LIST = BoaType("list", { it is List<*> && it !is BoaTuple }, ::ctorList)
-    val TUPLE = BoaType("tuple", { it is BoaTuple }, { args -> BoaTuple(ctorList(args)) })
+    val TUPLE = BoaType("tuple", { it is BoaTuple }, { args ->
+        atMostOne("tuple", args)
+        BoaTuple(ctorList(args))
+    })
     val DICT = BoaType("dict", { it is BoaDict }, constructKw = ::ctorDict)
     val SET = BoaType("set", { it is BoaSet }, ::ctorSet)
     val TYPE = BoaType("type", { it is BoaType }, constructKw = { args, kwargs, _ ->
@@ -280,6 +288,7 @@ object Builtins {
     }
 
     private fun ctorFloat(args: List<Any?>): Any {
+        atMostOne("float", args)
         if (args.isEmpty()) return 0.0
         val v = args[0]
         return when (v) {
@@ -335,6 +344,7 @@ object Builtins {
     }
 
     private fun ctorDec(args: List<Any?>): Any {
+        atMostOne("Dec", args)
         if (args.isEmpty()) return BigDecimal.ZERO
         val v = args[0]
         return when (v) {
@@ -365,6 +375,20 @@ object Builtins {
         return BoaRange(start, stop, step)
     }
 
+    /**
+     * The at-most-one-positional gate for the bare type constructors
+     * (review issue #4). Without it, extras were silently ignored —
+     * `bool(1, 2)` was False, `float(1, 2)` was 1.0, `list([1], [2])` was
+     * [1]. CPython's message shape for these constructors has no parens
+     * after the name: `bool expected at most 1 argument, got 2`. `int()`
+     * and `str()` keep their own multi-argument checks, which already
+     * match CPython's different wording for them.
+     */
+    private fun atMostOne(name: String, args: List<Any?>) {
+        if (args.size > 1)
+            throw TypeError("$name expected at most 1 argument, got ${args.size}")
+    }
+
     /** Python iteration for constructors: materializes [Py.iterator]. */
     private fun iterate(v: Any?): List<Any?> {
         val out = ArrayList<Any?>()
@@ -372,10 +396,13 @@ object Builtins {
         return out
     }
 
-    private fun ctorList(args: List<Any?>): MutableList<Any?> =
-        if (args.isEmpty()) ArrayList() else ArrayList(iterate(args[0]))
+    private fun ctorList(args: List<Any?>): MutableList<Any?> {
+        atMostOne("list", args)
+        return if (args.isEmpty()) ArrayList() else ArrayList(iterate(args[0]))
+    }
 
     private fun ctorSet(args: List<Any?>): BoaSet {
+        atMostOne("set", args)
         val s = BoaSet()
         if (args.isNotEmpty()) for (item in iterate(args[0])) s.add(item)
         return s
@@ -612,7 +639,7 @@ object Builtins {
             if (args.size != 1) throw TypeError("reversed expected 1 argument, got ${args.size}")
             when (val v = args[0]) {
                 is BoaTuple -> reversedSnapshot("reversed", v.items)
-                is String -> reversedSnapshot("reversed", v.map { it.toString() })
+                is String -> reversedSnapshot("reversed", Str.codePoints(v))
                 is List<*> -> reversedSnapshot("list_reverseiterator", v)
                 is BoaRange -> reversedRange(v)
                 is BoaDict -> reversedSnapshot("dict_reversekeyiterator", v.keys().toList())
@@ -638,7 +665,7 @@ object Builtins {
 
     private val LEN = BoaCallable("len", 1, 1) { args ->
         when (val v = args[0]) {
-            is String -> BigInteger.valueOf(v.codePointCount(0, v.length).toLong())
+            is String -> BigInteger.valueOf(Str.len(v).toLong())
             is BoaTuple -> BigInteger.valueOf(v.size.toLong())
             is List<*> -> BigInteger.valueOf(v.size.toLong())
             is BoaDict -> BigInteger.valueOf(v.size.toLong())
@@ -650,6 +677,40 @@ object Builtins {
     }
 
     private val REPR = BoaCallable("repr", 1, 1) { args -> Py.repr(args[0]) }
+
+    /**
+     * `ord()` / `chr()` — the code-point ↔ int bridge, exact CPython 3.12
+     * behavior including the details:
+     *
+     *  - `ord` measures its argument in *code points* ([Str.len]), so
+     *    `ord("😀")` is 128512 rather than a two-character TypeError.
+     *  - `chr` accepts the full code-point range `0..0x10FFFF` *including
+     *    surrogates*: `chr(0xD800)` mints a lone surrogate, as CPython
+     *    allows. (Their repr is a flagged open question — see delivery
+     *    notes; CPython escapes lone surrogates, Boa currently prints the
+     *    raw char.)
+     *  - `chr(True)` is `'\x01'` (bool is an int); `chr(1.0)` raises
+     *    CPython's `'float' object cannot be interpreted as an integer`.
+     */
+    private val ORD = BoaCallable("ord", 1, 1) { args ->
+        val v = args[0]
+        if (v !is String)
+            throw TypeError("ord() expected string of length 1, but ${Py.typeName(v)} found")
+        val n = Str.len(v)
+        if (n != 1)
+            throw TypeError("ord() expected a character, but string of length $n found")
+        BigInteger.valueOf(v.codePointAt(0).toLong())
+    }
+
+    private val CHR_LIMIT = BigInteger.valueOf(0x110000L)
+
+    private val CHR = BoaCallable("chr", 1, 1) { args ->
+        val i = Py.asBigInt(args[0])
+            ?: throw TypeError("'${Py.typeName(args[0])}' object cannot be interpreted as an integer")
+        if (i.signum() < 0 || i >= CHR_LIMIT)
+            throw ValueError("chr() arg not in range(0x110000)")
+        String(Character.toChars(i.toInt()))
+    }
 
     private val ABS = BoaCallable("abs", 1, 1) { args ->
         when (val v = args[0]) {
@@ -1208,6 +1269,7 @@ object Builtins {
         "map" to MAP, "filter" to FILTER, "zip" to ZIP,
         "enumerate" to ENUMERATE, "reversed" to REVERSED,
         "len" to LEN, "repr" to REPR, "abs" to ABS, "round" to ROUND,
+        "ord" to ORD, "chr" to CHR,
         "min" to minMax("min", -1), "max" to minMax("max", 1), "sum" to SUM,
         "sorted" to SORTED, "any" to anyAll("any", true), "all" to anyAll("all", false),
         "iter" to ITER, "next" to NEXT,

@@ -11,7 +11,7 @@ import io.kotest.matchers.shouldBe
  * Curated tests for flow control: `if`/`elif`/`else`, `while` and `for` (with
  * `else` clauses), `break`/`continue`/`pass`, the `range` type, indentation
  * diagnostics, and the shared input machinery ([Input]). The bulk of behavioral
- * parity is covered by the CPython cross-check batteries; these tests pin the
+ * parity is covered by the CPython cross-check suites; these tests pin the
  * design decisions and error surfaces directly.
  */
 class FlowControlSpec : FunSpec({

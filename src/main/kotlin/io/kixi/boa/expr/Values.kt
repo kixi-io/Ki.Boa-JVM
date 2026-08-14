@@ -181,7 +181,9 @@ object Py {
     fun tryCompare(a: Any?, b: Any?): Int? = when {
         isNumber(a) && isNumber(b) -> numCompare(a, b)
         a is String && b is String -> {
-            val c = a.compareTo(b)
+            // Str.compare, not String.compareTo: Python orders by code
+            // point, Java by UTF-16 char — see Str.compare's KDoc.
+            val c = Str.compare(a, b)
             if (c < 0) -1 else if (c > 0) 1 else 0
         }
         a is BoaTuple && b is BoaTuple -> seqCompare(a.items, b.items)
@@ -241,7 +243,7 @@ object Py {
      */
     fun iterator(v: Any?): Iterator<Any?> = when (v) {
         is BoaIterator -> v
-        is String -> v.map { it.toString() }.iterator()
+        is String -> Str.codePoints(v).iterator()
         is BoaTuple -> v.items.iterator()
         is List<*> -> v.iterator()
         is BoaSet -> v.items().iterator()
@@ -295,7 +297,9 @@ object Py {
         val quote = if (s.contains('\'') && !s.contains('"')) '"' else '\''
         val sb = StringBuilder()
         sb.append(quote)
-        for (c in s) {
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
             when {
                 c == '\\' -> sb.append("\\\\")
                 c == quote -> sb.append('\\').append(quote)
@@ -304,8 +308,20 @@ object Py {
                 c == '\t' -> sb.append("\\t")
                 c.code < 0x20 || c.code == 0x7f ->
                     sb.append("\\x").append(String.format("%02x", c.code))
+                // A valid pair is one printable astral character — emit raw.
+                Character.isHighSurrogate(c) && i + 1 < s.length &&
+                        Character.isLowSurrogate(s[i + 1]) -> {
+                    sb.append(c).append(s[i + 1])
+                    i++
+                }
+                // A *lone* surrogate (mintable via chr()) is escaped, as
+                // CPython does: repr(chr(0xDC00)) is "'\\udc00'". Emitting
+                // the raw char would hand consumers malformed UTF-16.
+                Character.isSurrogate(c) ->
+                    sb.append("\\u").append(String.format("%04x", c.code))
                 else -> sb.append(c)
             }
+            i++
         }
         sb.append(quote)
         return sb.toString()

@@ -318,17 +318,29 @@ class Evaluator(var env: Environment) {
 
     /**
      * `matches` matcher: full-match regex test (Kotlin `Regex.matches`, in the
-     * pattern-matching spirit of `when` — use `.*` to search). The subject and
-     * pattern must both be str; anything else fails loudly rather than
-     * stringifying. Patterns are typically raw strings, e.g. `matches r"\d+"`.
+     * pattern-matching spirit of `when` — use `.*` to search). Patterns are
+     * typically raw strings, e.g. `matches r"\d+"`.
+     *
+     * The two operands are treated asymmetrically, and deliberately so:
+     *
+     *  - A non-str *subject* simply doesn't match — the branch falls through,
+     *    which is what makes heterogeneous `when` dispatch work (`is int`
+     *    and `matches r"\d+"` branches over the same subject). Every kindred
+     *    construct behaves this way — a Python `match` pattern or Kotlin
+     *    `when` branch that can't apply just doesn't — and
+     *    `BoaRule.constraintHolds` already does exactly this for the same
+     *    [MatcherKind.MATCHES] on the rule side, so the two consumers of the
+     *    shared matcher shape agree.
+     *
+     *  - A non-str *pattern* fails loudly: that's a coding error in the
+     *    branch itself, not a dispatch miss, and the rule side
+     *    (`BoaRule.compile`) raises the same TypeError.
      */
     private fun regexMatch(subject: Any?, pattern: Any?): Boolean {
         if (pattern !is String) throw TypeError(
             "'matches' pattern must be str, not '${Py.typeName(pattern)}'"
         )
-        if (subject !is String) throw TypeError(
-            "'matches' requires a str subject, not '${Py.typeName(subject)}'"
-        )
+        if (subject !is String) return false
         val re = try {
             Regex(pattern)
         } catch (e: Exception) {
