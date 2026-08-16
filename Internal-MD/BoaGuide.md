@@ -727,6 +727,21 @@ float range, Boa raises rather than approximates:
 OverflowError: integer division result too large for a float
 ```
 
+The same honesty applies wherever an oversized int meets a float in
+*mixed* arithmetic: the int is converted to a float first, and an int
+beyond double range raises at the conversion rather than silently
+becoming `inf`:
+
+```
+>>> 10 ** 400 + 0.0
+OverflowError: int too large to convert to float
+```
+
+The check is on the conversion, not the result: a float result that
+overflows *after* a successful conversion stays IEEE `inf` (`1e308 *
+10` is `inf`), and comparisons never convert at all — `10 ** 400 >
+1.5` is `True`, computed exactly.
+
 ### 4.5 `nan` and `inf`, briefly
 
 Floats include the IEEE specials, constructed the Python way — from
@@ -840,3 +855,236 @@ requires an int exponent`.
 Under `# boa: python`, the name `Dec` does not exist (§2.2) — a
 constrained file that needs exact decimals is asking for
 `decimal.Decimal`, which arrives when imports do (Appendix B).
+
+---
+
+## 5. Strings
+
+### 5.1 A string is a sequence of code points
+
+Python 3 made a clean decision about text: a `str` is a sequence of
+Unicode **code points** — whole characters, not bytes, not UTF-16
+halves. Boa reproduces that decision exactly, and it matters the moment
+your data contains anything beyond the Latin keyboard: gene names with
+Greek letters, micro signs in units, emoji in imported annotations, CJK
+text. One length, one index domain, and slicing that never shears a
+character in half:
+
+```
+>>> t = 'a😀b😀c'
+>>> len(t)
+5
+>>> t[1]
+'😀'
+>>> t[-2]
+'😀'
+>>> t[::-1]
+'c😀b😀a'
+>>> list(t)
+['a', '😀', 'b']
+```
+
+(That last transcript uses `t = 'a😀b'`.) Many languages on the JVM get
+this wrong — Java's `String` would call `len(t)` 7 and hand you half an
+emoji at index 1. Boa's semantics are CPython's, verified character for
+character on exactly the text that breaks char-based logic. If you
+never leave ASCII, none of this costs you anything; if you don't, none
+of it surprises you.
+
+### 5.2 Writing string literals
+
+Single and double quotes are interchangeable; pick whichever avoids
+escaping:
+
+```
+>>> "it's alive"
+"it's alive"
+```
+
+Escapes are Python's — `\n` newline, `\t` tab, `\\` backslash, `\'`
+and `\"` quotes. Triple-quoted strings span lines:
+
+```
+>>> notes = """line1
+... line2"""
+>>> print(notes)
+line1
+line2
+```
+
+**Raw strings** turn escapes off — the letter `r` before the quote
+means backslashes are just backslashes, which is what regular
+expressions and Windows paths want:
+
+```
+>>> print(r'C:\new\table')
+C:\new\table
+```
+
+Without the `r`, that string would contain a newline and a tab. Raw
+strings appear throughout chapter 7's `matches` patterns: `r"\d+"`
+means backslash-d-plus, verbatim.
+
+### 5.3 Indexing, slicing, and the operators
+
+Indexing is zero-based; negative indices count from the end; slices
+take `[start:stop:step]` with any part omitted, `stop` exclusive:
+
+```
+>>> s = 'ATCG'
+>>> s[0]
+'A'
+>>> s[-1]
+'G'
+>>> s[1:3]
+'TC'
+>>> s[::-1]
+'GCTA'
+```
+
+Out-of-range indexing raises `IndexError: string index out of range`;
+slices, as in Python, clamp silently. `+` concatenates (strings only —
+`'a' + 1` is CPython's exact `TypeError: can only concatenate str (not
+"int") to str`), `*` repeats, and `in` tests substrings:
+
+```
+>>> 'AB' + 'CD'
+'ABCD'
+>>> 'ab' * 3
+'ababab'
+>>> 'GG' in 'ATGGC'
+True
+```
+
+Strings compare lexicographically by **code point** — the same order
+`sorted` uses — which matches CPython even on the exotic edge where
+Java's native char ordering disagrees.
+
+### 5.4 `ord` and `chr`
+
+`ord` gives a character's code point; `chr` goes back. They round-trip
+the full Unicode range:
+
+```
+>>> ord('a')
+97
+>>> ord('😀')
+128512
+>>> chr(0x1F600)
+'😀'
+```
+
+Both police their arguments with CPython's exact messages —
+`ord('ab')` is `TypeError: ord() expected a character, but string of
+length 2 found`, and `chr(0x110000)` is `ValueError: chr() arg not in
+range(0x110000)`.
+
+### 5.5 The string methods
+
+Twenty methods today, in six natural groups. All offsets taken and
+returned are code-point offsets; all width arguments count code points.
+
+**Case:** `upper()`, `lower()`, `capitalize()`, `title()`
+
+```
+>>> 'influenza'.upper()
+'INFLUENZA'
+>>> 'boa lang'.title()
+'Boa Lang'
+```
+
+`capitalize` and `title` use proper *titlecase* per code point
+(CPython 3.8+ behavior), which differs from uppercase for a handful of
+composed characters.
+
+**Trim:** `strip([chars])`, `lstrip([chars])`, `rstrip([chars])` —
+whitespace by default, or every character in `chars` as a set:
+
+```
+>>> '  12.5 mM  '.strip()
+'12.5 mM'
+```
+
+**Split & join:** `split([sep[, maxsplit]])`, `splitlines()`,
+`sep.join(iterable)`:
+
+```
+>>> 'sample_A7_rep2'.split('_')
+['sample', 'A7', 'rep2']
+>>> '_'.join(['plate1', 'A7'])
+'plate1_A7'
+```
+
+No-argument `split()` splits on whitespace runs — the data-cleanup
+workhorse.
+
+**Search:** `find(sub[, start[, end]])` (−1 when absent), `index(...)`
+(same, but raises `ValueError: substring not found`), `count(...)`,
+`replace(old, new[, count])`:
+
+```
+>>> 'mississippi'.count('ss')
+2
+>>> 'mississippi'.find('zz')
+-1
+>>> 'a-b'.replace('-', '_')
+'a_b'
+```
+
+**Affix tests:** `startswith(prefix[, start[, end]])`,
+`endswith(suffix[, ...])` — both accept a tuple of candidates:
+
+```
+>>> 'x.kd'.endswith(('.kd', '.ks'))
+True
+```
+
+**Predicates & padding:** `isdigit()`, `isalpha()`, `isspace()`, and
+`zfill(width)`:
+
+```
+>>> '7'.zfill(3)
+'007'
+```
+
+Notably absent, on purpose and loudly (`AttributeError`, not wrong
+answers): `format` and `encode` — Appendix B has the full
+not-yet-implemented list. Methods arrive in verified batches rather
+than approximately.
+
+### 5.6 f-strings
+
+An f-string interpolates expressions into text — the `f` prefix plus
+`{...}` holes:
+
+```
+>>> conc = 12.5
+>>> f"final concentration: {conc} mM"
+'final concentration: 12.5 mM'
+```
+
+Each hole holds an expression, rendered with `str()` — so strings
+interpolate unquoted (`f"name: {'flu'}"` is `'name: flu'`). A colon
+inside the hole introduces a **format spec**, and the everyday numeric
+ones work:
+
+```
+>>> f"pi is {3.14159:.2f}"
+'pi is 3.14'
+```
+
+Conversion flags and the debug form work as well: `f"{'x'!r}"` is
+`"'x'"` (repr instead of str), `f"{12:>6}"` right-aligns to width 6
+(`'    12'`), and `f"{conc=}"` renders `'conc=12.5'` — the
+self-labeling form made for quick inspection. Any form beyond these
+that raises `SyntaxError: invalid syntax` marks the implementation's
+current boundary — the flagged f-string deepening (Appendix B).
+
+### 5.7 Where the full Unicode story lives
+
+The design record for Boa's string semantics — why code points, what it
+costs, and the performance plan — is `BoaStrings-design.md` in the
+repository. The user-facing summary: indexing, length, iteration,
+search offsets, comparison, casing, and padding widths all agree with
+CPython on all text, verified against an oracle corpus built from
+exactly the characters that break lesser implementations.
