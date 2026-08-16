@@ -389,3 +389,454 @@ its extensions, like type enforcement — use contractions: *can't
 assign*, *doesn't satisfy*. Messages with a CPython counterpart never
 do, because CPython doesn't and byte-exact means byte-exact. The
 contraction tells you Boa itself is talking rather than relaying Python.
+
+---
+
+## 3. Values & types
+
+### 3.1 The type zoo
+
+Boa's core value types are Python's, plus one:
+
+| Type | Examples | Chapter |
+|---|---|---|
+| `NoneType` | `None` | here |
+| `bool` | `True`, `False` | here |
+| `int` | `42`, `2 ** 64` — arbitrary precision | 4 |
+| `float` | `3.14`, `6.022e23` — IEEE double | 4 |
+| `Dec` | `Dec('0.1')` — exact decimal *(Boa, `ki_types`)* | 4 |
+| `str` | `'Calu_3'` — Unicode code points | 5 |
+| `list`, `tuple`, `dict`, `set`, `range` | `[1, 2]`, `(1, 2)`, `{'k': 1}`, `{1, 2}`, `0..9` | 6 |
+
+Every value is an object — `isinstance(3, object)` is `True` — and every
+value knows its type:
+
+```
+>>> type(42)
+<class 'int'>
+>>> type(3.14) is float
+True
+```
+
+The one non-Python entry is `Dec`, the exact-decimal type for the
+measurements and quantities scientific code lives on. It gets its full
+treatment with the other numbers in chapter 4; here it simply
+participates in everything this chapter describes — truthiness,
+equality, hashing — as a first-class number.
+
+### 3.2 Truthiness
+
+Every value is usable as a condition. The rule is Python's, exactly:
+**empty and zero are false, everything else is true.** `None` is false;
+so are `0`, `0.0`, `Dec('0')`, the empty string, and empty containers:
+
+```
+>>> (bool(0), bool(0.0), bool(''), bool([]), bool(None))
+(False, False, False, False, False)
+```
+
+which is what makes the emptiness idiom read naturally:
+
+```
+>>> readings = []
+>>> if not readings:
+...     print("no data yet")
+... 
+no data yet
+```
+
+One curiosity inherited deliberately: `nan` is *truthy* — it is not
+zero, and Python (hence Boa) treats it as true. More on `nan` in
+chapter 4.
+
+### 3.3 Equality is by value — and exact across numeric types
+
+`==` compares values, deeply, across numeric types. A quantity is equal
+to itself no matter which numeric type carries it:
+
+```
+>>> 1 == 1.0 == True
+True
+>>> [1] == [1.0]
+True
+```
+
+`True` and `False` really are the numbers 1 and 0 wearing names — a
+Python inheritance that surprises newcomers and gets used deliberately
+by old hands (`sum(flags)` counts the true ones).
+
+Cross-type numeric equality in Boa is **exact**, not
+convert-and-compare. Boa never rounds an int through a float to test
+equality, so equality answers stay honest even past the 2⁵³ boundary
+where floats run out of integer precision:
+
+```
+>>> 2 ** 53 == 2.0 ** 53
+True
+>>> (2 ** 53 + 1) == 2.0 ** 53
+False
+```
+
+CPython gives these same answers, computed the same careful way. And
+the classic float lesson carries over unchanged — binary floats cannot
+represent most decimal fractions:
+
+```
+>>> 0.1 + 0.2
+0.30000000000000004
+>>> 0.1 + 0.2 == 0.3
+False
+```
+
+(That last line is `Dec`'s reason for existing — chapter 4.)
+
+`!=` is the negation of `==`, with the one famous exception: `nan`
+compares unequal to everything, *itself included* (chapter 4).
+
+### 3.4 Identity: `is`
+
+`is` asks a different question than `==`: not "are these equal in
+value" but "are these the *same object*". Two lists built separately
+are equal but not identical:
+
+```
+>>> a = [1, 2]
+>>> b = [1, 2]
+>>> a == b
+True
+>>> a is b
+False
+>>> a is a
+True
+```
+
+The distinction matters because lists are mutable — appending through
+`a` changes what `b` sees only if they are the same object (chapter 6
+returns to aliasing).
+
+Use `is` for exactly the things guaranteed to be singletons: `None`
+above all —
+
+```
+>>> x = None
+>>> x is None
+True
+```
+
+— and `True`/`False`. For numbers and strings, always use `==`:
+whether two equal numbers happen to be one object is an implementation
+detail in CPython and in Boa alike, and code must never depend on it.
+
+### 3.5 Hashing, and the dict-key collapse
+
+Hashes follow equality: values that compare equal hash equal, across
+numeric types —
+
+```
+>>> hash(1) == hash(1.0) == hash(True)
+True
+```
+
+— and `hash(Dec('1'))` joins the same club. The consequence is that a
+dict has **one slot per value**, not per type. Keys that compare equal
+are the same key, and the key keeps its first-inserted form while the
+value updates:
+
+```
+>>> d = {1: 'int'}
+>>> d[1.0] = 'float'
+>>> d
+{1: 'float'}
+>>> d[True] = 'bool'
+>>> d
+{1: 'bool'}
+```
+
+Three assignments, one entry. The same collapse governs set membership:
+`{1, 1.0, True}` is a one-element set.
+
+Mutable containers — `list`, `dict`, `set` — are unhashable and cannot
+be keys, with Python's exact refusal:
+
+```
+>>> {[1, 2]: 'x'}
+TypeError: unhashable type: 'list'
+```
+
+Tuples of hashable elements hash fine, which is why a tuple is the
+natural composite key (`results[(plate, well)]`).
+
+One deviation to know, documented in Appendix A: Boa's hash *values*
+are internally consistent but numerically different from CPython's —
+correctly so, since CPython's are platform-dependent and randomized
+per process for strings. Code that stores hash values across runs is
+broken in both languages; code that uses dicts and sets normally never
+notices.
+
+### 3.6 Reading reprs
+
+The REPL echoes values in *repr* form — the form you could paste back
+in as source. `str()` is the human-facing rendering; for everything but
+strings they coincide. Strings are where they differ:
+
+```
+>>> name = "it's"
+>>> name
+"it's"
+>>> print(name)
+it's
+```
+
+Note the quote choice: repr prefers single quotes and switches to
+double quotes when the string contains a single quote — CPython's
+algorithm, reproduced exactly. `None` echoes as nothing at the REPL
+(§1.3) but reprs as `None` when it appears inside a container:
+
+```
+>>> [None, True, 2.0]
+[None, True, 2.0]
+```
+
+---
+
+## 4. Numbers
+
+### 4.1 Three numeric types
+
+Boa has Python's two numeric types plus one of its own:
+
+- **`int`** — arbitrary precision. There is no overflow, no word size,
+  no "long"; an int is as big as its digits. `2 ** 200` is just a
+  61-digit number.
+- **`float`** — an IEEE-754 double, same as Python, Java, and nearly
+  everything else. Fast, and exactly as approximate as doubles always
+  are.
+- **`Dec`** — exact decimal arithmetic (Boa, under `ki_types`; §4.6).
+
+`bool` participates as a number everywhere — `True` is 1 and `False`
+is 0 in any arithmetic position, as chapter 3 showed.
+
+### 4.2 The operators, and the two division stories
+
+The operator set is Python's:
+
+| Operator | Meaning | Result type |
+|---|---|---|
+| `+` `-` `*` | add, subtract, multiply | int if both int, else float |
+| `/` | true division | **always float** |
+| `//` | floor division | int if both int, else float |
+| `%` | modulo | follows `//` |
+| `**` | exponentiation | see §4.3 |
+| unary `-` `+` | negate, identity | operand's type |
+| `~` | bitwise not | int only |
+
+Two behaviors deserve their own paragraphs because they differ from C,
+Java, Kotlin, and spreadsheet intuition — in exactly the way Python
+differs.
+
+**`/` always yields a float.** Even when the answer is whole:
+
+```
+>>> 7 / 2
+3.5
+>>> 4 / 2
+2.0
+```
+
+Want integer division? That's what `//` is for.
+
+**`//` and `%` floor toward negative infinity.** Java and C truncate
+toward zero; Python floors, and the remainder therefore takes the
+**sign of the divisor**:
+
+```
+>>> 7 // 2
+3
+>>> -7 // 2
+-4
+>>> -7 % 3
+2
+>>> 7 % -3
+-2
+```
+
+`-7 // 2` is −4, not −3: the floor of −3.5. This is the behavior that
+makes `%` useful for wraparound arithmetic — `(angle % 360)` is always
+in `0..359` for any sign of angle — and Boa reproduces it exactly,
+floats included:
+
+```
+>>> 7.5 % 2
+1.5
+>>> -7.5 % 2
+0.5
+```
+
+### 4.3 Exponentiation
+
+`**` is right-associative — `2 ** 3 ** 2` is `2 ** 9`, not `8 ** 2`:
+
+```
+>>> 2 ** 3 ** 2
+512
+```
+
+A negative integer exponent produces a float, matching Python:
+
+```
+>>> 2 ** -1
+0.5
+>>> 9 ** 0.5
+3.0
+```
+
+One case Python handles and Boa (so far) does not: a negative base with
+a fractional exponent, e.g. `(-2.0) ** 0.5`. Python returns a complex
+number; Boa has no `complex` type yet (Appendix B) and raises
+`NotImplementedError: negative number cannot be raised to a fractional
+power (complex not supported)` — loudly, rather than approximately.
+
+### 4.4 Division by zero, and the edges of float
+
+Dividing by zero raises `ZeroDivisionError`, with CPython's exact
+message per operation — `division by zero` for int `/`, `float
+division by zero`, `integer division or modulo by zero` for `//`, and
+so on:
+
+```
+>>> 1 / 0
+ZeroDivisionError: division by zero
+```
+
+Where int meets float, precision has edges, and Boa walks them the way
+CPython does. `int / int` is **correctly rounded**: the quotient is
+computed exactly and rounded once to the nearest double, so it stays
+right even when the operands themselves are far too large to be floats:
+
+```
+>>> 10 ** 400 / 10 ** 399
+10.0
+```
+
+Both operands are astronomically past float range, yet the quotient is
+exact — no `inf`, no `nan`. And when the *quotient* genuinely exceeds
+float range, Boa raises rather than approximates:
+
+```
+>>> 10 ** 400 / 2
+OverflowError: integer division result too large for a float
+```
+
+### 4.5 `nan` and `inf`, briefly
+
+Floats include the IEEE specials, constructed the Python way — from
+strings, through `float()`:
+
+```
+>>> nan = float('nan')
+>>> inf = float('inf')
+```
+
+`inf` behaves like an infinity in comparisons and arithmetic — greater
+than every finite number, ints of any size included:
+
+```
+>>> inf > 10 ** 400
+True
+```
+
+`nan` ("not a number") is the result that poisons everything it
+touches. Two rules to carry: `nan` compares **unequal to everything,
+itself included** — so `x == x` being false is the classic nan test —
+
+```
+>>> nan == nan
+False
+>>> x = nan
+>>> x != x
+True
+```
+
+— and, as §3.2 noted, `nan` is *truthy*: `bool(nan)` is `True`. All of
+this is Python behavior, preserved deliberately. In data work, `nan`
+most often arrives inside imported datasets; chapter 12's builtins
+reference covers the tools for meeting it.
+
+### 4.6 `Dec` — exact decimal arithmetic
+
+The float lesson from §3.3 (`0.1 + 0.2 != 0.3`) has a classical
+consequence in lab code: quantities that are exact in decimal —
+concentrations, dilution factors, currency, anything a pipette or an
+invoice can express — accumulate binary noise when carried in floats.
+`Dec` is Boa's answer, modeled on Python's `decimal.Decimal`:
+
+```
+>>> Dec('0.1') + Dec('0.2')
+Dec('0.3')
+>>> Dec('0.1') + Dec('0.2') == Dec('0.3')
+True
+```
+
+Construct a `Dec` from a **string**, not a float — `Dec('0.1')` means
+exactly one tenth, while the float `0.1` was already contaminated
+before `Dec` could see it. Results carry decimal *scale*, so trailing
+zeros are significant-figure honest:
+
+```
+>>> Dec('0.10') + Dec('0.20')
+Dec('0.30')
+```
+
+Division that cannot terminate is rounded to **28 significant digits**
+(half-even), the same default context as Python's `decimal`:
+
+```
+>>> Dec('1') / Dec('3')
+Dec('0.3333333333333333333333333333')
+```
+
+**Mixing rules.** `Dec` mixes freely with `int` (and `bool`) — the
+integer is exact, so nothing is lost:
+
+```
+>>> Dec('2') + 1
+Dec('3')
+```
+
+But `Dec` with `float` is a `TypeError`, exactly as `decimal.Decimal`
+refuses — silently absorbing a float's binary noise would defeat the
+type's purpose:
+
+```
+>>> Dec('1') + 0.5
+TypeError: unsupported operand type(s) for +: 'Dec' and 'float'
+```
+
+If you mean it, convert explicitly and own the rounding: `Dec(str(x))`.
+
+**Two semantic differences from int arithmetic**, both inherited from
+`decimal.Decimal`, both about `//` and `%`: for `Dec`, floor division
+**truncates toward zero** and the remainder takes the **sign of the
+dividend** — the opposite conventions from §4.2's int rules:
+
+```
+>>> -7 // 3
+-3
+>>> Dec('-7') // Dec('3')
+Dec('-2')
+>>> -7 % 3
+2
+>>> Dec('-7') % Dec('3')
+Dec('-1')
+```
+
+Python's `decimal` module makes the same choice, so code ported between
+the two keeps its meaning.
+
+**`**` takes integer exponents only** — `Dec('2') ** 10` works
+(exactly), a fractional exponent raises `NotImplementedError: Dec **
+requires an int exponent`.
+
+Under `# boa: python`, the name `Dec` does not exist (§2.2) — a
+constrained file that needs exact decimals is asking for
+`decimal.Decimal`, which arrives when imports do (Appendix B).

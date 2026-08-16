@@ -15,6 +15,12 @@ import java.math.BigInteger
  *    the result of `%` takes the sign of the divisor: `-7 % 3 == 2`, `7 % -3 == -2`.
  *  - `**` with a negative integer exponent yields a float: `2 ** -1 == 0.5`.
  *  - Division/modulo by zero raises [ZeroDivisionError] with Python's messages.
+ *  - Mixing an int with a float converts the int first, and an int beyond
+ *    double range raises [OverflowError] (`int too large to convert to
+ *    float`) at the conversion, exactly as CPython does — while genuine
+ *    *float* overflow after a successful conversion stays IEEE `inf`
+ *    (`2 ** 1023 * 2.0 == inf`, `1e308 * 10 == inf`). The check lives on
+ *    the conversion seam, [toDouble], not on results.
  *
  * All formulas here were validated against CPython across a large operand battery.
  */
@@ -22,8 +28,23 @@ object Num {
 
     fun isInt(v: Any): Boolean = v is BigInteger
 
+    /**
+     * The int → float conversion seam for mixed arithmetic. CPython raises
+     * `OverflowError: int too large to convert to float` whenever an int
+     * operand cannot be represented as a double — on every mixed operator,
+     * `**` with a negative exponent included — and this is the one place all
+     * of Boa's mixed paths convert, so the guard here makes all of them
+     * right at once. `Builtins.ctorFloat` carries the same guard for
+     * `float(huge)`; comparisons never convert (`Py.numCompare` is exact)
+     * and are unaffected.
+     */
     fun toDouble(v: Any): Double = when (v) {
-        is BigInteger -> v.toDouble()
+        is BigInteger -> {
+            val d = v.toDouble()
+            if (d.isInfinite())
+                throw OverflowError("int too large to convert to float")
+            d
+        }
         is Double -> v
         else -> throw IllegalStateException("not a number: $v")
     }
