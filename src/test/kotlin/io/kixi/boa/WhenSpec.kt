@@ -283,7 +283,23 @@ class WhenSpec : FunSpec({
                     # boa: python
                     when 1:
                         1: x = 1
-                """.trimIndent())
+                    """.trimIndent())
+            }
+            e.detail shouldBe "invalid syntax"
+        }
+
+        test("when has no inline one-liner form, unlike if") {
+            // Probe-confirmed decision (Aug 2026): a when block contains
+            // branches, not statements, so `when x: matcher: suite` is the
+            // colon-after-colon shape Python itself rejects for inline
+            // compounds (see FlowControlSpec's nested-inline pin). The
+            // buffer accepts the line immediately — `when` can't join
+            // Input's startsCompound without breaking `when = 5`, since
+            // that test is first-token-based and `when` is a soft keyword —
+            // and the parser rejects it. Header form (`when x:` then
+            // indented branches) is the only form.
+            val e = shouldThrow<SyntaxError> {
+                runBoa("""when 1: 1: say "one"""")
             }
             e.detail shouldBe "invalid syntax"
         }

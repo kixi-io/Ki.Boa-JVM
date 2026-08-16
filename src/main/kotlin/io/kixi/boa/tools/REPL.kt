@@ -13,17 +13,21 @@ import org.jline.reader.UserInterruptException
 import org.jline.reader.impl.DefaultParser
 import org.jline.terminal.Terminal
 import org.jline.terminal.TerminalBuilder
+import java.io.File
 import java.util.logging.Level
 import java.util.logging.Logger
+import kotlin.system.exitProcess
 
 /**
- * The Boa interactive REPL.
+ * The Boa interactive REPL and script runner.
  *
  * Compiled entry point: `io.kixi.boa.tools.REPL` (via `@file:JvmName`) — this
  * is what the `boar` launcher and the `replJar` / `./gradlew repl` tasks
  * invoke, mirroring KS's `ksr` workflow.
  *
- * Two loops, chosen by what JLine reports about the console:
+ * With a file argument (`boar.sh script.boa`), the script is executed and the
+ * process exits — see [runFile]. With no arguments, the interactive REPL
+ * starts, with two loops chosen by what JLine reports about the console:
  *
  *  - **Real terminal** (Terminal.app, iTerm, IntelliJ's Terminal tab): the
  *    full JLine editor driven by [BoaParser]. An unfinished chunk (open
@@ -46,7 +50,9 @@ import java.util.logging.Logger
  * `# boa: python` pragma constrains later chunks to the Python subset
  * (`# boa: full` restores the default).
  */
-fun main() {
+fun main(args: Array<String>) {
+    if (args.isNotEmpty()) exitProcess(runFile(args))
+
     // JLine still works in dumb mode — it just can't do full-block editing.
     // Silence its "creating a dumb terminal" warning, as the KS REPL does.
     Logger.getLogger("org.jline").level = Level.OFF
@@ -68,6 +74,64 @@ fun main() {
     if (dumb) lineLoop(interp, style, terminal) else jlineLoop(interp, style, terminal)
 
     terminal.close()
+}
+
+/**
+ * Executes a `.boa` script and returns the process exit code.
+ *
+ * Runs like CPython running a file, not like the REPL: bare expression
+ * values are **not** echoed — the echoes [Interpreter.exec] produces are
+ * discarded — so the only output is what the script emits through `say` and
+ * `print`. A `# boa: python` script therefore prints byte-identically under
+ * `boar` and `python3`, which is the interop contract.
+ *
+ * The file is split with [Input.locatedChunks] — the same chunking the REPL
+ * and cross-check harness use, with each chunk carrying its 1-based start
+ * line. Error rendering is deliberately minimal for now: an uncaught
+ * [BoaError] prints its Python-style single-line rendering to stderr and the
+ * process exits 1. The `File "x.boa", line 7` + caret renderer (E1 piece 3)
+ * plugs in here later, deriving absolute lines from
+ * [Input.LocatedChunk.startLine] — which is why chunking runs through
+ * [Input.locatedChunks] already, not [Input.fileChunks].
+ *
+ * Exit codes follow CPython's convention: 0 on success, 1 for an uncaught
+ * error in the script, 2 when the file can't be opened or the command line
+ * is malformed. Exactly one script argument is accepted — Boa has no
+ * `sys.argv` yet, so trailing arguments would be silently lost rather than
+ * visible to the script; rejecting them is the honest behavior until
+ * argument passing lands.
+ */
+private fun runFile(args: Array<String>): Int {
+    if (args.size > 1) {
+        System.err.println(
+            "boar: expected one script file, got ${args.size} arguments " +
+                    "(script arguments are not supported yet)"
+        )
+        return 2
+    }
+    val path = args[0]
+    val file = File(path)
+    if (!file.isFile) {
+        System.err.println("boar: can't open file '$path': No such file or directory")
+        return 2
+    }
+
+    val interp = Interpreter()
+    for (chunk in Input.locatedChunks(file.readLines())) {
+        try {
+            interp.exec(chunk.src) // echoes discarded: a file runs silently
+        } catch (e: BoaError) {
+            System.err.println(e.render())
+            return 1
+        } catch (e: ArithmeticException) {
+            System.err.println("ArithmeticError: ${e.message}")
+            return 1
+        } catch (e: Exception) {
+            System.err.println("Error: ${e.message}")
+            return 1
+        }
+    }
+    return 0
 }
 
 private val EXIT_WORDS = setOf("exit", "quit", "exit()", "quit()", ":q")
