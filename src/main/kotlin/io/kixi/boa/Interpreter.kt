@@ -765,10 +765,26 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     /**
-     * Augmented assignment. Python dispatches to `__iadd__`/`__imul__` first,
-     * which for lists mutates *in place* (observable through aliases) and, for
-     * `+=`, accepts any iterable — unlike binary `+`, which requires a list.
-     * All other type/operator combinations fall through to the binary op.
+     * Augmented assignment. Python dispatches to the in-place operator
+     * (`__iadd__`, `__ior__`, ...) first, which for the mutable builtins
+     * mutates the receiver *in place* — observable through aliases — and only
+     * falls back to the binary op (and a rebind) for everything else:
+     *
+     *  - `list += iterable` extends in place, accepting any iterable — unlike
+     *    binary `+`, which requires a list; `list *= n` repeats in place.
+     *  - set `|=` / `&=` / `-=` / `^=` mutate in place and require a set
+     *    operand, raising with the *augmented* symbol (`unsupported operand
+     *    type(s) for |=: 'set' and 'list'`, oracle-pinned) — CPython's real
+     *    asymmetry: the named methods (`update`, `intersection_update`, ...)
+     *    accept any iterable, the operators do not.
+     *  - dict `|=` mutates in place and accepts everything `update` accepts —
+     *    a mapping, a view, or an iterable of pairs (PEP 584) — via
+     *    [Methods.dictMergeFrom], so the operator and the method can never
+     *    drift; a non-iterable operand raises with the `|=` symbol.
+     *
+     * Every other type/operator combination falls through to the binary op,
+     * which is correct CPython behavior for the immutables: tuple and str
+     * `+=` rebind the target to a new object.
      */
     private fun augmented(op: TokenType, current: Any?, value: Any?): Any? {
         if (current is MutableList<*>) {
@@ -793,8 +809,74 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 else -> {}
             }
         }
+        if (current is BoaSet) {
+            val sym = setAugSymbol(op)
+            if (sym != null) {
+                if (value !is BoaSet) throw TypeError(
+                    "unsupported operand type(s) for $sym: 'set' and '${Py.typeName(value)}'"
+                )
+                when (op) {
+                    TokenType.PIPE ->                 // s |= t → update in place
+                        for (item in value.items()) current.add(item)
+                    TokenType.AMP -> {                // s &= t → keep the intersection
+                        val keep = current.items().filter { value.contains(it) }
+                        current.clear()
+                        for (item in keep) current.add(item)
+                    }
+                    TokenType.MINUS ->                // s -= t → remove t's items
+                        for (item in value.items()) current.removeItem(item)
+                    TokenType.CARET -> {              // s ^= t → symmetric difference
+                        // Both snapshots are taken before either mutation, so
+                        // aliased operands resolve correctly: `s ^= s` finds
+                        // toRemove = everything, toAdd = nothing → empty set.
+                        val toRemove = current.items().filter { value.contains(it) }
+                        val toAdd = value.items().filter { !current.contains(it) }
+                        for (item in toRemove) current.removeItem(item)
+                        for (item in toAdd) current.add(item)
+                    }
+                    else -> {}
+                }
+                return current
+            }
+        }
+        if (current is BoaDict && op == TokenType.PIPE) {
+            if (value !is BoaDict && value !is BoaDictView && !isIterable(value))
+                throw TypeError(
+                    "unsupported operand type(s) for |=: 'dict' and '${Py.typeName(value)}'"
+                )
+            Methods.dictMergeFrom(current, value)
+            return current
+        }
         return Ops.binary(op, current, value)
     }
+
+    /**
+     * The augmented spelling of a set's in-place operator, or null when [op]
+     * has no in-place set form. [AugAssign.op] carries the *base* operator,
+     * but CPython's error for a failed in-place op names the augmented symbol
+     * — the distinction the oracle pinned (`for |=:`, not `for |:`).
+     */
+    private fun setAugSymbol(op: TokenType): String? = when (op) {
+        TokenType.PIPE -> "|="
+        TokenType.AMP -> "&="
+        TokenType.MINUS -> "-="
+        TokenType.CARET -> "^="
+        else -> null
+    }
+
+    /**
+     * True when [Py.iterator] accepts [v] — the screen in front of dict `|=`
+     * that picks between the merge path and the unsupported-operand error,
+     * mirroring how CPython's `dict.__ior__` returns NotImplemented for a
+     * non-iterable and lets the operator protocol report `|=`.
+     */
+    private fun isIterable(v: Any?): Boolean =
+        try {
+            Py.iterator(v)
+            true
+        } catch (e: TypeError) {
+            false
+        }
 
     private fun assignTo(target: Node, value: Any?) {
         when (target) {

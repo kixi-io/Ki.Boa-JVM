@@ -7,7 +7,7 @@ private typealias Impl = (Any?, List<Any?>, Map<String, Any?>, BoaCall) -> Any?
 
 /**
  * Attribute access on the builtin types: `xs.append`, `d.items`, `s.add`,
- * `t.index` — plus `range`'s `start`/`stop`/`step` data attributes.
+ * `t.index`, `r.count` — plus `range`'s `start`/`stop`/`step` data attributes.
  *
  * [getAttr] resolves `target.name` to a [BoaBoundMethod] (or a data-attribute
  * value); the ordinary call machinery invokes it, threading the keyword map
@@ -207,6 +207,38 @@ object Methods {
         }
     )
 
+    // ── range ───────────────────────────────────────────────────────────────
+
+    /**
+     * `range.index` / `range.count` — CPython's only two range methods, both
+     * METH_O (no start/stop, unlike their `list` cousins) with the qualified
+     * arity message (`range.count() takes exactly one argument (2 given)`),
+     * oracle-pinned against CPython 3.12.3.
+     *
+     * Both use `==` semantics via [Py.exactInt] — the same conversion behind
+     * `in range(...)` — so `range(10).index(2.0)` is `2` and non-numbers are
+     * simply absent (`count` returns 0) rather than an error. A range never
+     * repeats an element, so `count` only ever answers 0 or 1, and a hit's
+     * index is exact arithmetic: `(value - start) / step`, which
+     * [BoaRange.containsInt] has already guaranteed divides evenly.
+     */
+    private val rangeMethods: Map<String, Impl> = linkedMapOf(
+        "index" to { recv, args, kwargs, _ ->
+            exactlyOne("range.index", args, kwargs)
+            val r = recv as BoaRange
+            val v = Py.exactInt(args[0])
+            if (v == null || !r.containsInt(v))
+                throw ValueError("${Py.repr(args[0])} is not in range")
+            v.subtract(r.start).divide(r.step)
+        },
+        "count" to { recv, args, kwargs, _ ->
+            exactlyOne("range.count", args, kwargs)
+            val r = recv as BoaRange
+            val v = Py.exactInt(args[0])
+            if (v != null && r.containsInt(v)) BigInteger.ONE else BigInteger.ZERO
+        }
+    )
+
     // ── dict ────────────────────────────────────────────────────────────────
 
     private fun view(kind: BoaDictView.Kind): Impl = { recv, args, kwargs, _ ->
@@ -267,8 +299,14 @@ object Methods {
         }
     )
 
-    /** dict.update's positional source: a mapping or an iterable of pairs. */
-    private fun dictMergeFrom(d: BoaDict, source: Any?) {
+    /**
+     * dict.update's positional source: a mapping or an iterable of pairs.
+     * Internal rather than private since it is also the engine behind
+     * `dict |=` (`Interpreter.augmented`), so the operator and the method
+     * can never drift — PEP 584 defines `|=` as accepting exactly what
+     * `update` accepts.
+     */
+    internal fun dictMergeFrom(d: BoaDict, source: Any?) {
         when (source) {
             is BoaDict -> for ((k, v) in source.entries()) d.setItem(k, v)
             is BoaDictView -> for (e in source.elements()) mergePair(d, e, 0)
@@ -804,6 +842,7 @@ object Methods {
         is BoaDict -> dictMethods
         is BoaSet -> setMethods
         is String -> strMethods
+        is BoaRange -> rangeMethods
         else -> null
     }
 

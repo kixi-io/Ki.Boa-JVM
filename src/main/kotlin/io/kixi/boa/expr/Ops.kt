@@ -453,20 +453,12 @@ object Ops {
     /**
      * `x in range(...)` — CPython scans with `==` (O(1) fast path for ints),
      * so any numerically integral value can match and non-numbers are simply
-     * absent rather than an error.
+     * absent rather than an error. The conversion is [Py.exactInt], shared
+     * with `range.index`/`range.count` in `Methods` so membership and the
+     * methods can never disagree about which values are range elements.
      */
     private fun rangeContains(r: BoaRange, item: Any?): Boolean {
-        val exact: java.math.BigInteger? = when (item) {
-            is Boolean -> Py.asBigInt(item)
-            is java.math.BigInteger -> item
-            is Double ->
-                if (item.isFinite() && Math.floor(item) == item)
-                    java.math.BigDecimal(item).toBigIntegerExact()
-                else null
-            is java.math.BigDecimal ->
-                try { item.toBigIntegerExact() } catch (e: ArithmeticException) { null }
-            else -> null
-        }
+        val exact = Py.exactInt(item)
         return exact != null && r.containsInt(exact)
     }
 

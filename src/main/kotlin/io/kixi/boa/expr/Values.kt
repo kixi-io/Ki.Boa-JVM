@@ -90,6 +90,27 @@ object Py {
         else -> null
     }
 
+    /**
+     * The exact integer value of [v], or null when it has none: bool → 0/1,
+     * int → itself, float and Dec → their value only when it is
+     * mathematically an integer (`2.0` yes, `2.5`/nan/inf no).
+     *
+     * This is the `==`-style conversion behind range membership — CPython
+     * scans a range with equality, so `2.0 in range(5)` is True — shared by
+     * `Ops.rangeContains` and the `range.index`/`range.count` methods so the
+     * three can never disagree about which values count as range elements.
+     */
+    fun exactInt(v: Any?): BigInteger? = when (v) {
+        is Boolean -> asBigInt(v)
+        is BigInteger -> v
+        is Double ->
+            if (v.isFinite() && Math.floor(v) == v) BigDecimal(v).toBigIntegerExact()
+            else null
+        is BigDecimal ->
+            try { v.toBigIntegerExact() } catch (e: ArithmeticException) { null }
+        else -> null
+    }
+
     /** Exact decimal form of any finite number; null for NaN/±inf and non-numbers. */
     private fun exactDecimal(v: Any?): BigDecimal? = when (v) {
         is Boolean -> if (v) BigDecimal.ONE else BigDecimal.ZERO
