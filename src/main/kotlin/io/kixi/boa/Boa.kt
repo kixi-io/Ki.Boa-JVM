@@ -19,5 +19,5 @@ object Boa {
             ?: "dev"
 
     /** Short banner shown by the REPL. */
-    val BANNER: String = "Boa $VERSION — Python-syntax scripting for the Ki universe."
+    val BANNER: String = "Boa $VERSION — Python-syntax scripting for the Ki universe"
 }
