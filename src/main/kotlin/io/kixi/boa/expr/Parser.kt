@@ -1400,21 +1400,31 @@ class Parser(
             }
             TokenType.LBRACKET -> {
                 next()
-                val items = itemList(TokenType.RBRACKET)
+                if (peek().type == TokenType.RBRACKET) {
+                    next()
+                    return ListLit(emptyList())
+                }
+                val first = ternary()
+                if (peek().type == TokenType.FOR)
+                    return comprehension("<listcomp>", first, null, TokenType.RBRACKET, tok.pos)
+                val items = itemList(TokenType.RBRACKET, first)
                 expect(TokenType.RBRACKET)
                 ListLit(items)
             }
             TokenType.LBRACE -> {
                 next()
-                braceDisplay()
+                braceDisplay(tok.pos)
             }
             TokenType.EOF -> throw SyntaxError("unexpected EOF while parsing", tok.pos)
             else -> throw SyntaxError("invalid syntax", tok.pos)
         }
     }
 
-    /** `{}` (dict), `{a, b}` (set) or `{k: v, ...}` (dict). Opening brace consumed. */
-    private fun braceDisplay(): Node {
+    /**
+     * `{}` (dict), `{a, b}` (set), `{k: v, ...}` (dict), or a set/dict
+     * comprehension. Opening brace consumed; [pos] is its offset.
+     */
+    private fun braceDisplay(pos: Int): Node {
         if (peek().type == TokenType.RBRACE) {
             next()
             return DictLit(emptyList(), emptyList())
@@ -1422,8 +1432,11 @@ class Parser(
         val first = ternary()
         return if (peek().type == TokenType.COLON) {
             next()
+            val firstValue = ternary()
+            if (peek().type == TokenType.FOR)
+                return comprehension("<dictcomp>", first, firstValue, TokenType.RBRACE, pos)
             val keys = arrayListOf(first)
-            val values = arrayListOf(ternary())
+            val values = arrayListOf(firstValue)
             while (peek().type == TokenType.COMMA) {
                 next()
                 if (peek().type == TokenType.RBRACE) break
@@ -1434,6 +1447,8 @@ class Parser(
             expect(TokenType.RBRACE)
             DictLit(keys, values)
         } else {
+            if (peek().type == TokenType.FOR)
+                return comprehension("<setcomp>", first, null, TokenType.RBRACE, pos)
             val items = arrayListOf(first)
             while (peek().type == TokenType.COMMA) {
                 next()
@@ -1445,10 +1460,143 @@ class Parser(
         }
     }
 
-    private fun itemList(closer: TokenType): List<Node> {
+    /**
+     * A comprehension — `[x * 2 for x in xs if x > 0]`, `{c for c in s}`,
+     * `{k: v for k in keys}` — entered with the element expression(s) already
+     * parsed and the current token at `for`. [elemValue] is non-null exactly
+     * for dict comprehensions. Consumes through [closer].
+     *
+     * ## Desugared, not interpreted
+     *
+     * The comprehension compiles to an immediately-invoked hidden function —
+     * CPython's own model: its comprehensions run in a synthesized code
+     * object named `<listcomp>`/`<setcomp>`/`<dictcomp>` with the outermost
+     * iterable passed in as the argument `.0`. Reusing the [Lambda] carrier
+     * (whose called form the evaluator already supports) means no new node
+     * reaches the interpreter, and the semantics users can probe come out
+     * CPython-exact for free:
+     *
+     *  - the iteration variable does not leak — comprehension scope is
+     *    function scope (contrast the `for` *statement*, where the variable
+     *    persists after the loop);
+     *  - the *outermost* iterable is evaluated eagerly in the enclosing
+     *    scope — it is the call's argument — while inner iterables and every
+     *    condition evaluate inside the comprehension, per pass;
+     *  - enclosing names resolve through the ordinary closure chain, and the
+     *    recursion limit covers the hidden call like any other.
+     *
+     * The hidden names (`<acc>`, `<iter>`, `<key>`, `<value>`) cannot be
+     * minted by source — `<` never starts an identifier — so they can never
+     * collide with or shadow user names.
+     *
+     * A dict comprehension evaluates key first, then value (CPython's
+     * `MAP_ADD` order), which a direct `acc[k] = v` desugar would reverse —
+     * an assignment evaluates its right side first — hence the two hidden
+     * temporaries staging the pair before the store.
+     *
+     * The clause grammar is CPython's: iterables and conditions parse at
+     * [or] level, so a bare conditional expression or lambda in either
+     * position needs parentheses. Tuple targets are rejected with the same
+     * message as the `for` statement's ([forStmt]), so the two deferrals
+     * lift together when tuple targets land.
+     */
+    private fun comprehension(
+        name: String,
+        elem: Node,
+        elemValue: Node?,
+        closer: TokenType,
+        pos: Int
+    ): Node {
+        class ForClause(val target: Name, val iterable: Node)
+
+        val clauses = ArrayList<Any>() // ForClause | Node (an `if` condition)
+        val localNames = HashSet<String>()
+        while (true) {
+            when (peek().type) {
+                TokenType.FOR -> {
+                    next()
+                    val t = peek()
+                    if (t.type != TokenType.NAME) throw SyntaxError("invalid syntax", t.pos)
+                    next()
+                    if (peek().type == TokenType.COMMA)
+                        throw SyntaxError(
+                            "Boa does not yet support tuple targets in 'for' (planned)",
+                            peek().pos
+                        )
+                    val target = Name(t.value as String, t.pos)
+                    expect(TokenType.IN)
+                    clauses.add(ForClause(target, or()))
+                    localNames.add(target.id)
+                }
+                TokenType.IF -> {
+                    next()
+                    clauses.add(or())
+                }
+                else -> break
+            }
+        }
+        expect(closer)
+
+        val acc = "<acc>"
+        val iter = "<iter>"
+        localNames.add(acc)
+        localNames.add(iter)
+
+        // The element statements — the innermost loop body.
+        var body: List<Stmt> = if (elemValue == null) {
+            val method = if (name == "<setcomp>") "add" else "append"
+            listOf(ExprStmt(Call(Attribute(Name(acc, pos), method, pos), listOf(elem), pos)))
+        } else {
+            val key = "<key>"
+            val value = "<value>"
+            localNames.add(key)
+            localNames.add(value)
+            listOf(
+                Assign(listOf(Name(key, pos)), elem),
+                Assign(listOf(Name(value, pos)), elemValue),
+                Assign(listOf(Subscript(Name(acc, pos), Name(key, pos), pos)), Name(value, pos))
+            )
+        }
+
+        // Wrap in the clause chain, innermost-out. The first clause is
+        // necessarily a ForClause (the entry token was `for`); its iterable
+        // becomes the hidden parameter — the real expression travels outside
+        // as the call argument.
+        for (i in clauses.indices.reversed()) {
+            val c = clauses[i]
+            body = if (c is ForClause) {
+                val iterable = if (i == 0) Name(iter, pos) else c.iterable
+                listOf(For(c.target, iterable, body, emptyList()))
+            } else {
+                listOf(If(c as Node, body, emptyList()))
+            }
+        }
+
+        val init = Assign(
+            listOf(Name(acc, pos)),
+            when (name) {
+                "<dictcomp>" -> DictLit(emptyList(), emptyList())
+                "<setcomp>" -> SetLit(emptyList())
+                else -> ListLit(emptyList())
+            }
+        )
+        val def = FunctionDef(
+            name,
+            listOf(Param(iter, null, null, ParamKind.POSITIONAL)),
+            null,
+            listOf(init) + body + listOf(Return(Name(acc, pos), pos)),
+            localNames, emptySet(), emptySet(), pos
+        )
+        return Call(Lambda(def), listOf((clauses[0] as ForClause).iterable), pos)
+    }
+
+    private fun itemList(closer: TokenType, first: Node? = null): List<Node> {
         val items = ArrayList<Node>()
-        if (peek().type == closer) return items
-        items.add(ternary())
+        if (first != null) items.add(first)
+        else {
+            if (peek().type == closer) return items
+            items.add(ternary())
+        }
         while (peek().type == TokenType.COMMA) {
             next()
             if (peek().type == closer) break
