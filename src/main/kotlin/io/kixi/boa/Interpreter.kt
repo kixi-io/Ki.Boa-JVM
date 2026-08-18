@@ -780,7 +780,10 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      *  - dict `|=` mutates in place and accepts everything `update` accepts —
      *    a mapping, a view, or an iterable of pairs (PEP 584) — via
      *    [Methods.dictMergeFrom], so the operator and the method can never
-     *    drift; a non-iterable operand raises with the `|=` symbol.
+     *    drift. Errors are `update`'s own, propagated: CPython's `__ior__`
+     *    does not fall back to the operator protocol, so `d |= 5` raises
+     *    `'int' object is not iterable` rather than an unsupported-operand
+     *    error (oracle-pinned, 3.12.3).
      *
      * Every other type/operator combination falls through to the binary op,
      * which is correct CPython behavior for the immutables: tuple and str
@@ -840,10 +843,6 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             }
         }
         if (current is BoaDict && op == TokenType.PIPE) {
-            if (value !is BoaDict && value !is BoaDictView && !isIterable(value))
-                throw TypeError(
-                    "unsupported operand type(s) for |=: 'dict' and '${Py.typeName(value)}'"
-                )
             Methods.dictMergeFrom(current, value)
             return current
         }
@@ -863,20 +862,6 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         TokenType.CARET -> "^="
         else -> null
     }
-
-    /**
-     * True when [Py.iterator] accepts [v] — the screen in front of dict `|=`
-     * that picks between the merge path and the unsupported-operand error,
-     * mirroring how CPython's `dict.__ior__` returns NotImplemented for a
-     * non-iterable and lets the operator protocol report `|=`.
-     */
-    private fun isIterable(v: Any?): Boolean =
-        try {
-            Py.iterator(v)
-            true
-        } catch (e: TypeError) {
-            false
-        }
 
     private fun assignTo(target: Node, value: Any?) {
         when (target) {

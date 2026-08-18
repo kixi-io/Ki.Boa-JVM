@@ -226,9 +226,17 @@ object Methods {
         "index" to { recv, args, kwargs, _ ->
             exactlyOne("range.index", args, kwargs)
             val r = recv as BoaRange
-            val v = Py.exactInt(args[0])
-            if (v == null || !r.containsInt(v))
-                throw ValueError("${Py.repr(args[0])} is not in range")
+            val arg = args[0]
+            val v = Py.exactInt(arg)
+            if (v == null || !r.containsInt(v)) {
+                // CPython's two paths: exact ints (and bools) miss on the
+                // O(1) fast path, which formats the value; everything else
+                // misses in the generic sequence scan, whose message is the
+                // sequence machinery's. Both oracle-pinned (3.12.3).
+                if (arg is BigInteger || arg is Boolean)
+                    throw ValueError("${Py.repr(arg)} is not in range")
+                throw ValueError("sequence.index(x): x not in sequence")
+            }
             v.subtract(r.start).divide(r.step)
         },
         "count" to { recv, args, kwargs, _ ->

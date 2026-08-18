@@ -14,8 +14,10 @@ import io.kotest.matchers.string.shouldStartWith
  * `target.name` resolves to a *bound method* ([BoaBoundMethod]) invoked by the
  * ordinary call machinery, so keyword arguments and higher-order callbacks
  * (`xs.sort(key=lambda ...)`) come for free. Covered here: the list, dict,
- * set, and tuple method tables, live dict views (`keys`/`values`/`items`),
- * `range`'s data attributes, bound methods as first-class values, and every
+ * set, tuple, and range method tables, live dict views (`keys`/`values`/`items`),
+ * `range`'s data attributes, in-place augmented assignment on the mutable
+ * containers (set `|=`/`&=`/`-=`/`^=`, dict `|=`), bound methods as
+ * first-class values, and every
  * AttributeError shape — including the read-only/no-attribute split on
  * assignment. Error messages are byte-exact, inconsistencies included
  * (`list.append() takes exactly one argument (2 given)` vs `insert expected
@@ -230,6 +232,75 @@ class AttrMethodsSpec : FunSpec({
         runAll("r = 2..5", "r.start", "r.stop") shouldBe listOf("2", "6")
         // getset descriptors use CPython's bare message.
         err("r = range(3)", "r.start = 5") shouldBe "AttributeError: readonly attribute"
+    }
+
+    test("range index/count: ==-semantics, METH_O arity, oracle-pinned messages") {
+        runAll(
+            "r = range(0, 10, 2)",
+            "r.index(6)", "r.count(6)", "r.count(7)", "r.count('a')",
+            "range(10).index(2.0)", "range(5).count(True)"
+        ) shouldBe listOf("3", "1", "0", "0", "2", "1")
+        err("range(10).index(20)") shouldBe "ValueError: 20 is not in range"
+        // Non-int misses fall to CPython's generic sequence scan, whose
+        // message doesn't name the value — oracle-pinned (3.12.3).
+        err("range(10).index(20.5)") shouldBe
+                "ValueError: sequence.index(x): x not in sequence"
+        err("range(10).index('a')") shouldBe
+                "ValueError: sequence.index(x): x not in sequence"
+        // Qualified METH_O arity — no start/stop parameters, unlike list.index.
+        err("range(5).count(1, 2)") shouldBe
+                "TypeError: range.count() takes exactly one argument (2 given)"
+        err("range(5).index()") shouldBe
+                "TypeError: range.index() takes exactly one argument (0 given)"
+        // With a method table, assignment gets the read-only/no-attribute split.
+        err("range(5).index = 1") shouldBe
+                "AttributeError: 'range' object attribute 'index' is read-only"
+    }
+
+    // ── in-place augmented assignment (set and dict) ────────────────────────
+
+    test("set |= &= -= ^= mutate in place — visible through aliases") {
+        runAll("a = {1, 2}", "b = a", "a |= {3}", "b", "a is b") shouldBe
+                listOf("{1, 2, 3}", "True")
+        run1("a = {1, 2, 3}", "b = a", "a &= {2, 3, 4}", "b") shouldBe "{2, 3}"
+        run1("a = {1, 2, 3}", "b = a", "a -= {2}", "b") shouldBe "{1, 3}"
+        run1("a = {1, 2}", "b = a", "a ^= {2, 3}", "b") shouldBe "{1, 3}"
+        // Aliased operands: both ^= snapshots precede either mutation.
+        run1("s = {1, 2}", "s ^= s", "s") shouldBe "set()"
+        run1("s = {1, 2}", "s -= s", "s") shouldBe "set()"
+        run1("s = {1, 2}", "s |= s", "sorted(s)") shouldBe "[1, 2]"
+    }
+
+    test("set in-place operators require a set — the methods take any iterable") {
+        err("s = {1}", "s |= [1, 2]") shouldBe
+                "TypeError: unsupported operand type(s) for |=: 'set' and 'list'"
+        err("s = {1}", "s -= 'ab'") shouldBe
+                "TypeError: unsupported operand type(s) for -=: 'set' and 'str'"
+        err("s = {1}", "s &= 5") shouldBe
+                "TypeError: unsupported operand type(s) for &=: 'set' and 'int'"
+        err("s = {1}", "s ^= [1]") shouldBe
+                "TypeError: unsupported operand type(s) for ^=: 'set' and 'list'"
+        // ...while the named methods accept iterables — CPython's asymmetry.
+        run1("s = {1}", "s.update([2, 3])", "sorted(s)") shouldBe "[1, 2, 3]"
+    }
+
+    test("dict |= accepts what update accepts (PEP 584), mutating in place") {
+        runAll("d = {'a': 1}", "e = d", "d |= {'b': 2}", "e") shouldBe
+                listOf("{'a': 1, 'b': 2}")
+        run1("d = {}", "d |= [('a', 1), ('b', 2)]", "d") shouldBe "{'a': 1, 'b': 2}"
+        run1("d = {}", "x = {'k': 9}", "d |= x.items()", "d") shouldBe "{'k': 9}"
+        // Right side wins on collision; the key keeps its first slot.
+        run1("d = {'a': 1, 'b': 2}", "d |= {'a': 9}", "d") shouldBe "{'a': 9, 'b': 2}"
+        // update's own errors propagate — __ior__ has no operator fallback.
+        err("d = {}", "d |= 5") shouldBe "TypeError: 'int' object is not iterable"
+        err("d = {}", "d |= [1]") shouldBe
+                "TypeError: cannot convert dictionary update sequence element #0 to a sequence"
+    }
+
+    test("immutables fall through to the binary op and rebind; lists stay in place") {
+        runAll("t = (1,)", "u = t", "t += (2,)", "t", "u") shouldBe
+                listOf("(1, 2)", "(1,)")
+        runAll("x = [1]", "y = x", "x += [2]", "y") shouldBe listOf("[1, 2]")
     }
 
     // ── bound methods as values ─────────────────────────────────────────────
