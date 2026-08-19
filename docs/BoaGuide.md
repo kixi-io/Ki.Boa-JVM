@@ -1088,3 +1088,1591 @@ repository. The user-facing summary: indexing, length, iteration,
 search offsets, comparison, casing, and padding widths all agree with
 CPython on all text, verified against an oracle corpus built from
 exactly the characters that break lesser implementations.
+---
+
+## 6. Collections
+
+### 6.1 The collection zoo
+
+Most scientific scripts are, at heart, data plumbing: readings arrive,
+get grouped, filtered, keyed, counted, and summarized. Boa's tools for
+that work are Python's five container types, reproduced exactly — one
+transcript introduces the whole cast:
+
+```
+>>> wells = ['A1', 'A2', 'B1']            # list  — ordered, editable
+>>> coord = (3, 7)                        # tuple — fixed once built
+>>> conc = {'A1': 0.42, 'A2': 0.38}       # dict  — keys mapped to values
+>>> flagged = {'A2', 'B1'}                # set   — membership, no duplicates
+>>> rows = range(8)                       # range — numbers produced on demand
+```
+
+Each gets its own section in this chapter; the map, with the two
+properties that organize everything else:
+
+| Type | Literal | Mutable | Hashable | Section |
+|---|---|---|---|---|
+| `list` | `[10, 20, 30]` | yes | no | §6.2 |
+| `tuple` | `(10, 20)` — and `(10,)` for one element | no | if every element is | §6.3 |
+| `dict` | `{'A1': 0.42}` | yes | no | §6.4 |
+| `set` | `{2, 3, 5}` | yes | no | §6.5 |
+| `range` | `range(8)` — or `0..7`, `0..<8` | no | yes | §6.6 |
+
+**Mutable or not** is the deepest split in the table. A list, dict, or
+set is a workspace: it changes in place, and every name bound to it sees
+the change — the aliasing consequence §3.4 previewed, which §6.2 makes
+concrete. A tuple or range, once built, is a fact:
+
+```
+>>> coord = (3, 7)
+>>> coord[0] = 5
+TypeError: 'tuple' object does not support item assignment
+```
+
+**Hashable follows immutable**, and it decides what may serve as a dict
+key or a set element. Chapter 3 told the hashing story in full (§3.5);
+the consequence here is the table's fourth column. A mutable container
+cannot be a key — its contents could change after filing, leaving it
+findable under a hash it no longer has — while a tuple of hashable
+elements is the natural composite key:
+
+```
+>>> {[1, 2]: 'pair'}
+TypeError: unhashable type: 'list'
+>>> {(1, 2): 'pair'}
+{(1, 2): 'pair'}
+```
+
+Two spelling traps are worth defusing on day one, because the literal
+syntaxes collide. Empty braces are an empty **dict**, not an empty set —
+dicts had `{}` first, historically — and the empty set is therefore
+written, and echoed, as `set()`:
+
+```
+>>> type({})
+<class 'dict'>
+>>> set()
+set()
+```
+
+And a one-element tuple needs its comma — `(10,)` — because `(10)` is
+just a parenthesized number. §6.3 returns to both the comma and the
+places parentheses can be dropped entirely.
+
+Order is the last organizing thread. Lists and tuples are ordered by
+position — that is their job. Dicts remember **insertion order**, as
+Python has guaranteed since 3.7. Boa's sets also iterate in insertion
+order — a deliberate, documented refinement of CPython's hash-dependent
+order (§6.5, Appendix A) — and a range is ordered by its own arithmetic.
+
+The rest of the chapter walks the table in order — lists (§6.2), tuples
+and unpacking (§6.3), dicts and their views (§6.4), sets and their
+algebra (§6.5), then `range` and Boa's range literals `..` and `..<`
+(§6.6). After the types come the two cross-cutting stories:
+**comprehensions**, the expression form that builds a list, set, or dict
+from any iterable in one line (§6.7), and the machinery every collection
+shares — `in`, comparison, iteration, and the constructor and measuring
+builtins (§6.8).
+
+### 6.2 Lists
+
+The list is the workhorse: an ordered, editable sequence of anything —
+numbers, strings, other lists, a mix. In lab code it is the natural
+shape of "the readings, in the order they arrived":
+
+```
+>>> readings = [0.42, 0.11, 0.38]
+>>> plates = [['A1', 'A2'], ['B1', 'B2']]
+```
+
+**Indexing and slicing** follow exactly the rules strings set out in
+§5.3 — zero-based, negative from the end, `[start:stop:step]` with
+`stop` exclusive — with one addition lists earn by being mutable:
+item assignment.
+
+```
+>>> readings[0]
+0.42
+>>> readings[-1]
+0.38
+>>> readings[1] = 0.12
+>>> readings
+[0.42, 0.12, 0.38]
+>>> readings[9] = 0.5
+IndexError: list assignment index out of range
+```
+
+Reading a slice produces a **new list** (the original is untouched);
+*assigning* to a slice is not yet implemented and raises loudly rather
+than approximately, per the Appendix B contract:
+
+```
+>>> readings[1:]
+[0.12, 0.38]
+>>> readings[0:2] = [1, 2]
+NotImplementedError: slice assignment is not yet supported
+```
+
+#### The eleven methods
+
+Grouped the way you reach for them. One rule up front, because it bites
+every newcomer once: **the mutating methods return `None`**, not the
+list — they change the list in place, and that is the whole result.
+`cleaned = data.sort()` binds `None` to `cleaned`; the sorted data is
+in `data`.
+
+```
+>>> result = readings.sort()
+>>> print(result)
+None
+```
+
+**Grow:** `append(x)`, `extend(iterable)`, `insert(i, x)`.
+
+`append` adds one element; `extend` walks an iterable and adds each of
+its elements. The difference matters exactly when the argument is
+itself a collection:
+
+```
+>>> runs = [1, 2]
+>>> runs.append([3, 4])
+>>> runs
+[1, 2, [3, 4]]
+>>> runs = [1, 2]
+>>> runs.extend([3, 4])
+>>> runs
+[1, 2, 3, 4]
+```
+
+`insert(i, x)` places `x` before position `i`, and — a Python kindness
+— clamps rather than complains when `i` is out of range:
+
+```
+>>> runs.insert(0, 0)       # at the front
+>>> runs.insert(99, 5)      # past the end: same as append
+>>> runs
+[0, 1, 2, 3, 4, 5]
+```
+
+**Shrink:** `pop([i])`, `remove(x)`, `clear()`.
+
+`pop` removes *by position* — the last element by default, which is
+what makes a list a stack — and returns what it removed. Its two
+failure modes have their own messages:
+
+```
+>>> steps = ['wash', 'stain', 'image']
+>>> steps.pop()
+'image'
+>>> steps.pop(0)
+'wash'
+>>> steps
+['stain']
+>>> steps.pop(5)
+IndexError: pop index out of range
+>>> [].pop()
+IndexError: pop from empty list
+```
+
+`remove` removes *by value* — the first element equal (`==`) to its
+argument:
+
+```
+>>> vals = [1, 2, 1]
+>>> vals.remove(1)
+>>> vals
+[2, 1]
+>>> vals.remove(7)
+ValueError: list.remove(x): x not in list
+```
+
+`clear()` empties the list in place. Note what is absent: Boa does not
+yet have the `del` statement (Appendix B), so removal is always
+`pop(i)` or `remove(x)`:
+
+```
+>>> del vals[0]
+SyntaxError: invalid syntax
+```
+
+**Search:** `index(x[, start[, stop]])`, `count(x)`.
+
+`index` returns the position of the first match, searching the
+optional `[start, stop)` window; a miss raises with the value's repr.
+`count` tallies matches. Both compare with `==` — including the
+cross-type numeric equality of §3.3:
+
+```
+>>> bases = ['A', 'T', 'C', 'G', 'C']
+>>> bases.index('C')
+2
+>>> bases.index('C', 3)
+4
+>>> bases.index('X')
+ValueError: 'X' is not in list
+>>> bases.count('C')
+2
+>>> [1, 1.0, True, 2].count(1)
+3
+```
+
+**Arrange:** `sort(*, key=None, reverse=False)`, `reverse()`.
+
+`reverse()` flips the list in place. `sort()` deserves its own
+subsection below.
+
+**Duplicate:** `copy()` — a new list with the *same elements*. The
+copy is shallow: the two lists are independent, but they share any
+mutable elements inside:
+
+```
+>>> a = [1, [2, 3]]
+>>> b = a.copy()
+>>> b.append(4)         # the copy is its own list...
+>>> a
+[1, [2, 3]]
+>>> b[1].append(99)     # ...but shares its elements
+>>> a
+[1, [2, 3, 99]]
+```
+
+#### `sort` in depth
+
+`sort` reorders the list in place, and three properties define it —
+the same three that define CPython's sort, because it is a faithful
+reimplementation.
+
+**It is stable.** Elements that compare equal keep their original
+relative order. That sounds technical until the first time it saves an
+analysis: sort your samples by score, and same-score samples stay in
+collection order —
+
+```
+>>> pairs = [('A1', 2), ('B1', 1), ('A2', 2), ('B2', 1)]
+>>> pairs.sort(key=lambda p: p[1])
+>>> pairs
+[('B1', 1), ('B2', 1), ('A1', 2), ('A2', 2)]
+```
+
+— `B1` before `B2`, `A1` before `A2`, exactly as they started. Stable
+sorts also compose: sort by a secondary key first, then by the primary,
+and ties on the primary preserve the secondary order.
+
+**It compares with `<` only.** No comparator functions, no fallback to
+other operators — and therefore no sorting of lists whose elements
+can't be `<`-compared with each other, with the comparison's own error:
+
+```
+>>> [3, 'two'].sort()
+TypeError: '<' not supported between instances of 'str' and 'int'
+```
+
+**`key=` and `reverse=` are its only knobs**, and they are
+keyword-only, policed with CPython's exact refusals:
+
+```
+>>> pairs.sort(True)
+TypeError: sort() takes no positional arguments
+>>> pairs.sort(order='asc')
+TypeError: 'order' is an invalid keyword argument for sort()
+```
+
+`key=` takes a one-argument function, called once per element; the
+list is sorted by what the function returns, as the `pairs` transcript
+above showed. `reverse=True` reverses the sense of the comparison —
+implemented by swapping the operands of `<`, not by reversing the
+result, which is exactly what keeps equal elements in original order
+even when reversed (CPython's choice, reproduced deliberately):
+
+```
+>>> readings = [0.42, 0.11, 0.38]
+>>> readings.sort(reverse=True)
+>>> readings
+[0.42, 0.38, 0.11]
+```
+
+The `sorted(...)` builtin — same engine, returns a new list, accepts
+any iterable — waits with the other cross-collection builtins in §6.8.
+
+#### Aliasing, `+=`, and the two plus signs
+
+Chapter 3 introduced aliasing as a fact about `is` (§3.4); lists are
+where it becomes daily reality. Binding never copies — two names bound
+to one list are two views of the same object:
+
+```
+>>> a = [1, 2]
+>>> b = a
+>>> a.append(3)
+>>> b
+[1, 2, 3]
+```
+
+The subtle version of this is the difference between `a += [x]` and
+`a = a + [x]`. **`+` builds a new list; `+=` mutates in place.**
+Rebinding `a` to a new list leaves `b` looking at the old one, while
+`+=` changes the one list they share:
+
+```
+>>> a += [4]        # in place: b sees it
+>>> b
+[1, 2, 3, 4]
+>>> a = a + [5]     # new list: b does not
+>>> a
+[1, 2, 3, 4, 5]
+>>> b
+[1, 2, 3, 4]
+```
+
+The two spellings also differ in what they accept — CPython's
+asymmetry, matched exactly. `+` insists on a list; `+=`, like
+`extend`, takes any iterable:
+
+```
+>>> a + 'xy'
+TypeError: can only concatenate list (not "str") to list
+>>> a += 'xy'
+>>> a
+[1, 2, 3, 4, 5, 'x', 'y']
+```
+
+`*` repeats — `[0] * 8` is a zeroed row, the initialization idiom —
+and `*=` repeats in place under the same rules (`n <= 0` empties;
+a non-int count is `TypeError: can't multiply sequence by non-int of
+type 'float'`). One famous trap: repetition copies *references*, so
+repeating a nested list makes rows that are all the same object:
+
+```
+>>> grid = [[0]] * 2
+>>> grid[0].append(1)
+>>> grid
+[[0, 1], [0, 1]]
+```
+
+One grid, or so it looked. The fix is §6.7's comprehension —
+`[[0] for _ in range(2)]` builds a genuinely new inner list each time.
+
+### 6.3 Tuples
+
+A tuple is a fixed sequence: built once, never edited. Where a list
+says "readings, and more may come," a tuple says "these values, in
+these positions, *are* the thing" — a coordinate, an RGB triple, a
+(plate, well) address, a (mean, sd) result. Indexing, slicing, `len`,
+`in`, and iteration all work exactly as they do for lists; what's
+missing is every way to change one:
+
+```
+>>> coord = (3, 7)
+>>> coord[0]
+3
+>>> coord[0] = 5
+TypeError: 'tuple' object does not support item assignment
+```
+
+No `append`, no `sort` — a tuple has exactly two methods, `index` and
+`count`, the two that don't mutate. They work like their list cousins
+(`==`-based, `index` with the optional start/stop window), with one
+faithful quirk: a tuple's `index` miss message differs from a list's,
+because CPython's does:
+
+```
+>>> rgb = (255, 160, 0)
+>>> rgb.index(160)
+1
+>>> rgb.index(7)
+ValueError: tuple.index(x): x not in tuple
+>>> rgb.count(0)
+1
+```
+
+**Writing tuples.** Parentheses with commas — and for one element, the
+comma is what matters. `(10)` is just a parenthesized number;
+`(10,)` is a tuple. The empty tuple is `()`:
+
+```
+>>> (10,)
+(10,)
+>>> len(())
+0
+```
+
+In assignment contexts the parentheses can drop entirely — `a = 3, 7`
+builds the same tuple — which is what makes the unpacking idioms below
+read the way they do.
+
+**Hashability is inherited from the elements.** A tuple of hashable
+values is hashable — that is why the composite dict key from §3.5,
+`results[(plate, well)]`, works. Hashing recurses, so a tuple that
+*contains* a mutable container is itself unhashable, with the inner
+type's own message:
+
+```
+>>> {('P1', 'A1'): 0.42}
+{('P1', 'A1'): 0.42}
+>>> {('P1', [1, 2]): 0.42}
+TypeError: unhashable type: 'list'
+```
+
+**Operators.** `+` concatenates (tuples only — `(1,) + [2]` is
+`TypeError: can only concatenate tuple (not "list") to tuple`) and `*`
+repeats, both producing new tuples. `+=` therefore means something
+different for tuples than for lists: with no way to mutate, it falls
+through to concatenate-and-rebind, so an alias keeps the old tuple —
+the exact opposite of §6.2's list behavior:
+
+```
+>>> t = (1, 2)
+>>> u = t
+>>> t += (3,)
+>>> t
+(1, 2, 3)
+>>> u
+(1, 2)
+```
+
+Immutable does not mean frozen contents, though: a tuple holding a
+list holds *that list*, and the list is as editable as ever. The tuple
+fixes which objects sit in its slots, not what those objects do.
+
+#### Unpacking
+
+Unpacking is assignment run in reverse: a sequence of names on the
+left, one iterable on the right, and each name binds one element.
+
+```
+>>> pair = ('A1', 0.42)
+>>> well, conc = pair
+>>> well
+'A1'
+>>> conc
+0.42
+```
+
+The counts must match exactly, and each direction of mismatch has its
+own message — as does unpacking something that isn't iterable at all:
+
+```
+>>> a, b = (1, 2, 3)
+ValueError: too many values to unpack (expected 2)
+>>> a, b, c = (1, 2)
+ValueError: not enough values to unpack (expected 3, got 2)
+>>> a, b = 5
+TypeError: cannot unpack non-iterable int object
+```
+
+**The right side is evaluated completely before any name is bound.**
+That ordering is a guarantee, not an accident, and it is what makes
+the classic swap work — the right-hand tuple is built from the *old*
+bindings, so neither name is clobbered while the other still needs it:
+
+```
+>>> a, b = 1, 2
+>>> a, b = b, a
+>>> (a, b)
+(2, 1)
+```
+
+Targets nest — a parenthesized group on the left unpacks the matching
+element on the right, recursively:
+
+```
+>>> plate, (row, col) = 'P1', (0, 3)
+>>> row
+0
+```
+
+And each target slot may be anything assignable — a name, a subscript,
+an attribute — not just a plain name. Square brackets on the left work
+identically to parentheses (`[a, b] = pair`), matching CPython.
+
+The right side can be any iterable, not just a tuple — a list, a
+string, a range:
+
+```
+>>> first, second = 'AB'
+>>> x, y, z = range(3)
+>>> z
+2
+```
+
+**Two deferrals, one workaround.** Starred targets (`first, *rest =
+samples`) are not yet supported, and neither are tuple targets in a
+`for` header — the flagged deferral §6.7's comprehensions share:
+
+```
+>>> for well, conc in [('A1', 0.42)]:
+...     print(well)
+... 
+SyntaxError: Boa does not yet support tuple targets in 'for' (planned)
+```
+
+The workaround is the loop-body unpack — take one loop variable, then
+unpack it as the first statement, which is ordinary assignment and
+fully supported:
+
+```
+>>> for item in [('A1', 0.42), ('A2', 0.11)]:
+...     well, conc = item
+...     print(f"{well}: {conc}")
+... 
+A1: 0.42
+A2: 0.11
+```
+
+When the lift lands, the header form will be exactly this, folded into
+the `for` itself.
+
+### 6.4 Dicts
+
+A dict maps keys to values — the data structure lab work runs on,
+because measurements come *keyed*: by well, by sample ID, by gene, by
+timestamp. Literals pair keys with values in braces; lookup and
+assignment use square brackets:
+
+```
+>>> conc = {'A1': 0.42, 'A2': 0.38}
+>>> conc['A1']
+0.42
+>>> conc['B1'] = 0.11      # new key: added
+>>> conc['A1'] = 0.44      # existing key: overwritten
+>>> conc
+{'A1': 0.44, 'A2': 0.38, 'B1': 0.11}
+```
+
+That echo shows the ordering rule: a dict remembers **insertion
+order** — the order keys first arrived, regardless of later
+re-assignment — as Python has guaranteed since 3.7. Iterating a dict
+yields its keys in that order, `len(d)` counts entries, and `in`
+tests *keys*, not values:
+
+```
+>>> len(conc)
+3
+>>> 'A2' in conc
+True
+>>> 0.38 in conc
+False
+```
+
+A missing key raises `KeyError`, and the message is simply **the
+key's repr** — quoted for strings, bare for numbers — which is worth
+knowing before you first meet one in a traceback:
+
+```
+>>> conc['Z9']
+KeyError: 'Z9'
+>>> {1: 'x'}[2]
+KeyError: 2
+```
+
+What counts as "the same key" is §3.5's story: equality, across
+numeric types, with the first-inserted key object retained. And one
+absence to plan around: with no `del` statement yet (§6.2), removal
+is `d.pop(k)`.
+
+#### The ten methods
+
+**Views:** `keys()`, `values()`, `items()` — important enough to get
+their own subsection below.
+
+**Lookup with a fallback:** `get(k[, default])`, `setdefault(k[,
+default])`. `get` is the no-drama lookup — a miss returns the default
+(`None` if you gave none) instead of raising. `setdefault` goes one
+step further: on a miss it *inserts* the default, then returns
+whatever is now there — the standard first-seen initializer:
+
+```
+>>> d = {'a': 1}
+>>> d.get('a')
+1
+>>> d.get('z', 9)
+9
+>>> d.setdefault('a', 5)
+1
+>>> d.setdefault('b', 5)
+5
+>>> d
+{'a': 1, 'b': 5}
+```
+
+**Remove:** `pop(k[, default])`, `popitem()`, `clear()`. `pop`
+removes a key and returns its value; without a default, a miss is the
+same `KeyError` as subscripting. `popitem` removes and returns the
+**most recently inserted** entry as a `(key, value)` tuple — LIFO,
+matching CPython — with its own message on an empty dict:
+
+```
+>>> d = {'a': 1, 'b': 2}
+>>> d.pop('a')
+1
+>>> d.pop('a', 9)
+9
+>>> d.popitem()
+('b', 2)
+>>> d
+{}
+>>> d.popitem()
+KeyError: 'popitem(): dictionary is empty'
+```
+
+**Merge in:** `update(...)` — the general "pour these entries in"
+method, and the semantic anchor for `|=` below. Its one positional
+argument may be a mapping *or* an iterable of key–value pairs, and
+keyword arguments add string-keyed entries on top:
+
+```
+>>> d = {'a': 1}
+>>> d.update([('b', 2)])
+>>> d.update(c=3)
+>>> d.update({'d': 4}, e=5)
+>>> d
+{'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5}
+```
+
+A malformed source gets one of two precise complaints — not iterable
+at all, or iterable of the wrong shape:
+
+```
+>>> {}.update(1)
+TypeError: 'int' object is not iterable
+>>> {}.update([(1, 2, 3)])
+ValueError: dictionary update sequence element #0 has length 3; 2 is required
+```
+
+**Duplicate:** `copy()` — a new dict, same entries, shallow exactly
+as `list.copy` was (§6.2): independent dicts, shared values.
+
+#### Views: live windows onto the dict
+
+`keys()`, `values()`, and `items()` do not return lists. They return
+**views** — lightweight objects that stay attached to the dict and
+always show its *current* contents:
+
+```
+>>> d = {'a': 1}
+>>> k = d.keys()
+>>> d['b'] = 2
+>>> list(k)
+['a', 'b']
+```
+
+The view saw a key inserted after the view was created — no snapshot,
+no refresh call. Views know their size, test membership, iterate in
+the dict's insertion order, and print with their own reprs:
+
+```
+>>> d = {'a': 1, 'b': 2}
+>>> d.keys()
+dict_keys(['a', 'b'])
+>>> d.values()
+dict_values([1, 2])
+>>> d.items()
+dict_items([('a', 1), ('b', 2)])
+>>> ('a', 1) in d.items()
+True
+```
+
+Their equality rules are CPython's, and they are stricter than they
+look. **Keys and items views are set-like**: they compare equal to
+sets (and to each other's kind) with the same elements — order
+ignored — and *never* to lists. **Values views compare equal to
+nothing but themselves** — not even to another values view of the
+same dict:
+
+```
+>>> d.keys() == {'b', 'a'}
+True
+>>> d.keys() == ['a', 'b']
+False
+>>> d.values() == d.values()
+False
+```
+
+(Two calls, two view objects, `False`.) Views are unhashable
+(`TypeError: unhashable type: 'dict_keys'`), and they feed anything
+that takes an iterable — `sorted(d.items())`, `sum(d.values())` — the
+combinations §6.8 collects.
+
+#### Merging: `|` and `|=`
+
+Python 3.9's merge operator works on dicts: `|` builds a **new** dict,
+left entries first, and on a duplicate key **the right side wins**:
+
+```
+>>> defaults = {'temp': 37, 'co2': 5}
+>>> overrides = {'co2': 8}
+>>> defaults | overrides
+{'temp': 37, 'co2': 8}
+>>> defaults
+{'temp': 37, 'co2': 5}
+```
+
+`|=` merges **in place** — and here Boa reproduces a CPython
+asymmetry pinned this session against 3.12.3, because it is easy to
+get wrong. Per PEP 584, `|=` accepts exactly what `update` accepts:
+a mapping, an iterable of pairs, even a live `items()` view — while
+bare `|` insists on dicts on both sides:
+
+```
+>>> d = {}
+>>> d |= [('a', 1), ('b', 2)]
+>>> d
+{'a': 1, 'b': 2}
+>>> d | [('c', 3)]
+TypeError: unsupported operand type(s) for |: 'dict' and 'list'
+```
+
+Being in-place, `|=` is alias-visible, exactly like the list `+=` of
+§6.2:
+
+```
+>>> d = {'a': 1}
+>>> e = d
+>>> d |= {'b': 2}
+>>> e
+{'a': 1, 'b': 2}
+```
+
+And when `|=`'s source is unusable, the error is **`update`'s own**,
+propagated directly — there is no fallback to an unsupported-operand
+complaint, because `__ior__` never fails over to the operator
+protocol:
+
+```
+>>> d |= 5
+TypeError: 'int' object is not iterable
+>>> d |= [1]
+TypeError: cannot convert dictionary update sequence element #0 to a sequence
+```
+
+Contrast held for §6.5: for *sets*, the in-place operators refuse
+non-sets with an operand error that names the augmented symbol. Two
+container types, two deliberate CPython designs, both reproduced
+byte for byte.
+
+### 6.5 Sets
+
+A set holds each value once and answers one question fast: *is this in
+there?* Duplicates vanish on entry, membership is O(1)-ish, and the
+algebra — union, intersection, difference — is built in. In lab code
+sets are the natural shape of "the flagged wells," "the genes both
+runs detected," "the samples we haven't processed yet."
+
+```
+>>> flagged = {'A2', 'B1', 'A2'}
+>>> flagged
+{'A2', 'B1'}
+>>> 'A2' in flagged
+True
+```
+
+Elements must be hashable — the same §3.5 rule that governs dict keys,
+with the same collapse (`{1, 1.0, True}` is one element) and the same
+refusal for mutable containers:
+
+```
+>>> {'P1', ['A1', 'A2']}
+TypeError: unhashable type: 'list'
+```
+
+Sets themselves are mutable, hence unhashable — a set can't be an
+element of a set. And recall §6.1's spelling trap: `{}` is an empty
+dict; the empty set is written and echoed `set()`.
+
+**Order: a documented Boa refinement.** CPython's set iteration order
+is hash-dependent — effectively arbitrary, and famously unstable
+across runs for strings. Boa's sets instead iterate in **insertion
+order**, deterministically. Contents, equality, and membership are
+identical to CPython's; only the *ordering* of iteration and reprs
+differs, and always in the more reproducible direction. This is
+Appendix A's kind of deviation: deliberate, visible above (`'A2'`
+before `'B1'`, as entered), and relied on nowhere by correct code —
+CPython programs must not depend on set order anyway. One place it
+pleasantly shows: `set.pop()` removes the **first-inserted** element,
+where CPython documents "an arbitrary element."
+
+#### The thirteen methods
+
+**Edit one element:** `add(x)`, `remove(x)`, `discard(x)`. `remove`
+raises on a miss — `KeyError`, the key's repr, like a dict — while
+`discard` is the shrugging version:
+
+```
+>>> s = {1, 2}
+>>> s.add(3)
+>>> s.remove(1)
+>>> s
+{2, 3}
+>>> s.remove(9)
+KeyError: 9
+>>> s.discard(9)
+>>> s.add([1])
+TypeError: unhashable type: 'list'
+```
+
+**Take from it:** `pop()` — removes and returns the first-inserted
+element (the refinement above), with its own empty-set message:
+
+```
+>>> s = {7}
+>>> s.pop()
+7
+>>> s
+set()
+>>> s.pop()
+KeyError: 'pop from an empty set'
+```
+
+**Whole-set:** `clear()` empties in place; `copy()` is a new set with
+the same elements.
+
+**Bulk in:** `update(*iterables)` — pours in the elements of any
+number of iterables of any kind:
+
+```
+>>> s = {1}
+>>> s.update({2}, [3])
+>>> s
+{1, 2, 3}
+```
+
+**The algebra, as methods:** `union(*others)`,
+`intersection(*others)`, `difference(*others)` — each takes any
+number of iterables and returns a **new** set —
+`symmetric_difference(other)` takes exactly one. Result order is the
+insertion-order rule applied left to right: the receiver's survivors
+first, in their order, then any newcomers in theirs:
+
+```
+>>> run1 = {'tp53', 'brca1', 'egfr'}
+>>> run2 = {'egfr', 'kras'}
+>>> run1.intersection(run2)
+{'egfr'}
+>>> run1.difference(run2)
+{'tp53', 'brca1'}
+>>> run1.union(run2)
+{'tp53', 'brca1', 'egfr', 'kras'}
+>>> run1.symmetric_difference(run2)
+{'tp53', 'brca1', 'kras'}
+```
+
+**Relation tests:** `issubset(other)`, `issuperset(other)` — one
+iterable each:
+
+```
+>>> {1, 2}.issubset([1, 2, 3])
+True
+>>> {1, 2}.issuperset({1})
+True
+```
+
+The arity policing is CPython's, message for message —
+`set.add() takes exactly one argument (0 given)`,
+`set.pop() takes no arguments (1 given)`,
+`set.union() takes no keyword arguments`.
+
+#### Operators require sets; methods take iterables
+
+Every algebra method has an operator twin: `|` union, `&`
+intersection, `-` difference, `^` symmetric difference, and the
+comparison chain for subset tests. But CPython draws a deliberate line
+that Boa reproduces exactly: **the operators insist on sets on both
+sides**, while the methods coerce any iterable. This is Python
+protecting you from ambiguity — `{1} | [1, 2]` could mean too many
+things — and the refusals say so:
+
+```
+>>> a = {'A1', 'A2'}
+>>> b = {'A2', 'B1'}
+>>> a | b
+{'A1', 'A2', 'B1'}
+>>> a & b
+{'A2'}
+>>> a - b
+{'A1'}
+>>> a ^ b
+{'A1', 'B1'}
+>>> a | ['B2']
+TypeError: unsupported operand type(s) for |: 'set' and 'list'
+>>> a.union(['B2'])
+{'A1', 'A2', 'B2'}
+```
+
+**Subset ordering** rides the comparison operators: `<=` is subset,
+`<` is *proper* subset (subset and not equal), with `>=`/`>` the
+superset mirrors. Unlike numbers, sets are only **partially** ordered
+— two sets can each be `<` the other in neither direction:
+
+```
+>>> {1} <= {1, 2}
+True
+>>> {1, 2} < {1, 2}
+False
+>>> {1} < {2}
+False
+>>> {2} < {1}
+False
+```
+
+Neither `{1}` nor `{2}` contains the other, so both comparisons are
+honestly `False` — no ordering exists, and none is invented.
+
+#### The in-place operators
+
+`|=`, `&=`, `-=`, `^=` mutate the receiver — alias-visible, exactly
+like list `+=` (§6.2) and dict `|=` (§6.4):
+
+```
+>>> a = {1, 2}
+>>> b = a
+>>> a |= {3}
+>>> b
+{1, 2, 3}
+>>> a &= {2, 3, 4}
+>>> b
+{2, 3}
+```
+
+Like their binary twins — and *unlike* dict's `|=`, which takes
+anything `update` takes — the set in-place operators **require a set
+operand**, and their refusal names the augmented symbol, an
+oracle-pinned CPython subtlety (`for |=:`, not `for |:`):
+
+```
+>>> a |= [1, 2]
+TypeError: unsupported operand type(s) for |=: 'set' and 'list'
+>>> a -= 'ab'
+TypeError: unsupported operand type(s) for -=: 'set' and 'str'
+```
+
+Want the take-any-iterable behavior in place? That is what `update`
+(and its cousins) are for.
+
+One aliasing edge is handled the careful way: an operand aliased to
+the receiver. `s ^= s` computes both "what leaves" and "what arrives"
+from snapshots taken *before* either mutation, so the answer is the
+mathematical one — everything leaves, nothing arrives:
+
+```
+>>> s = {1, 2}
+>>> s ^= s
+>>> s
+set()
+```
+
+The §6.4 contrast, completed: dicts merge permissively and propagate
+`update`'s errors; sets operate strictly and speak in operand errors.
+Both are CPython's designs, reproduced byte for byte — down to which
+symbol the message names.
+
+### 6.6 `range` and the Boa range literals
+
+A range is not a list of numbers. It is **three numbers pretending to
+be a sequence**: a start, a stop, and a step, producing values one at
+a time as you iterate. Nothing is materialized up front — a range over
+a trillion values costs the same memory as a range over three, because
+each stores exactly three integers.
+
+```
+>>> range(5)
+range(0, 5)
+>>> list(range(5))
+[0, 1, 2, 3, 4]
+>>> list(range(2, 20, 5))
+[2, 7, 12, 17]
+>>> list(range(3, 0, -1))
+[3, 2, 1]
+```
+
+The constructor forms are Python's — `range(stop)`, `range(start,
+stop)`, `range(start, stop, step)` — with `stop` always **exclusive**,
+the same half-open convention slices use, and a negative step counting
+down. The repr always shows start and stop, and shows the step only
+when it isn't 1.
+
+Because membership is arithmetic, not search, it is instant at any
+scale — this is the laziness made visible:
+
+```
+>>> 10 ** 12 in range(10 ** 18)
+True
+```
+
+No sequence was built and no scan happened: bounds check, divisibility
+check, done. Membership uses `==` semantics, like everything in
+chapter 3 — a float that *is* an integer counts; one that isn't,
+doesn't; non-numbers are simply absent:
+
+```
+>>> 2.0 in range(5)
+True
+>>> 2.5 in range(5)
+False
+>>> 'a' in range(5)
+False
+```
+
+**The three numbers are attributes** — readable, and read-only with
+CPython's bare getset message:
+
+```
+>>> r = range(1, 10, 2)
+>>> r.start
+1
+>>> r.stop
+10
+>>> r.step
+2
+>>> r.start = 5
+AttributeError: readonly attribute
+```
+
+**Ranges index and slice** like any sequence — and slicing a range
+yields another *range*, three new numbers, still nothing materialized:
+
+```
+>>> range(10)[2]
+2
+>>> range(10)[-1]
+9
+>>> range(10)[20]
+IndexError: range object index out of range
+>>> range(10)[::2]
+range(0, 10, 2)
+```
+
+**Equality is by sequence denoted**, not by the numbers stored — two
+ranges are `==` when they would produce the same values, CPython's
+deliberately clever rule:
+
+```
+>>> range(0) == range(2, 2, 3)
+True
+```
+
+Both are empty, so both denote the same (empty) sequence — start and
+step never mattered. And since ranges are immutable they are hashable
+(§6.1's table): a range can key a dict.
+
+#### `index` and `count`
+
+Ranges have exactly two methods, and both carry chapter-3 `==`
+semantics — the same `exactInt` conversion membership uses, so the
+three can never disagree about what counts as an element:
+
+```
+>>> r = range(0, 10, 2)
+>>> r.index(6)
+3
+>>> range(10).index(2.0)
+2
+>>> range(5).count(True)
+1
+>>> r.count(7)
+0
+>>> r.count('a')
+0
+```
+
+A hit's position is computed, not found — `(value - start) / step` —
+and since a range never repeats a value, `count` only ever answers 0
+or 1.
+
+A miss in `index` exposes a genuine CPython split, oracle-pinned
+against 3.12.3 because it is unguessable: **exact ints and bools miss
+on the O(1) fast path**, whose message formats the value, while
+**everything else falls through to the generic sequence scan**, whose
+message doesn't:
+
+```
+>>> range(10).index(20)
+ValueError: 20 is not in range
+>>> range(10).index(20.5)
+ValueError: sequence.index(x): x not in sequence
+>>> range(10).index('a')
+ValueError: sequence.index(x): x not in sequence
+```
+
+Same miss, two messages — two implementation paths inside CPython,
+reproduced faithfully. Unlike their `list` cousins, neither method
+takes start/stop arguments, and the arity messages are the qualified
+METH_O form:
+
+```
+>>> range(5).count(1, 2)
+TypeError: range.count() takes exactly one argument (2 given)
+>>> range(5).index()
+TypeError: range.index() takes exactly one argument (0 given)
+```
+
+One last faithful split: assigning to a *method* attribute gets a
+different read-only message than the getset attributes above —
+
+```
+>>> range(5).index = 1
+AttributeError: 'range' object attribute 'index' is read-only
+```
+
+— `readonly attribute` for `start`/`stop`/`step`, the possessive form
+for `index`/`count`. CPython distinguishes them; so does Boa.
+
+#### The Boa range literals: `..` and `..<`
+
+Under `ki_syntax` (§2.2), Boa adds two operators that build ranges the
+way you say them: `a..b` runs from `a` **through** `b` inclusive, and
+`a..<b` stops **before** `b`:
+
+```
+>>> 2..5
+range(2, 6)
+>>> list(1..4)
+[1, 2, 3, 4]
+>>> list(0..<8)
+[0, 1, 2, 3, 4, 5, 6, 7]
+```
+
+The echo tells the whole story: a range literal is **pure surface
+syntax over the `range` type**. `2..5` doesn't build some new kind of
+value — it *is* `range(2, 6)`, with every behavior this section
+described: laziness, O(1) membership, the attributes, the two methods,
+slicing, sequence equality:
+
+```
+>>> 1..4 == range(1, 5)
+True
+>>> (2..5).start
+2
+```
+
+The literals cover the everyday case and stay simple on purpose: the
+step is always 1, and the bounds must be ints, with Boa's own message
+when they aren't:
+
+```
+>>> 1.5..4
+TypeError: '..' range bounds must be int, not 'float'
+```
+
+(Need a step? That's what `range(start, stop, step)` is for.) An empty
+span is an empty range, matching both `range` and Kotlin's own `..`:
+
+```
+>>> list(5..1)
+[]
+```
+
+Where they shine is anywhere a count reads more naturally as a span —
+`for cycle in 1..40:` for forty PCR cycles, `x in 0..96` for a plate
+bound, the inclusive phrasing matching how protocols are written.
+Under `# boa: python` the literals are unrecognized like every
+`ki_syntax` extension (§2.2), and `range(...)` is the portable
+spelling.
+
+### 6.7 Comprehensions
+
+A comprehension builds a whole collection from one expression: take an
+iterable, transform each element, keep the ones you want, collect the
+results. It is the single most idiomatic line of Python there is, and
+Boa implements it the way CPython itself does — as a hidden function,
+which is the key to every scoping fact below.
+
+All **three kinds** share one grammar, differing only in their
+brackets and what they collect:
+
+```
+>>> [x * 2 for x in [1, 2, 3]]
+[2, 4, 6]
+>>> {c for c in 'mississippi'}
+{'m', 'i', 's', 'p'}
+>>> {k: k ** 2 for k in range(4)}
+{0: 0, 1: 1, 2: 4, 3: 9}
+```
+
+A list comprehension keeps everything in order; a set comprehension
+deduplicates (in first-appearance order — §6.5's refinement at work
+in that echo); a dict comprehension pairs a key expression with a
+value expression. Dict comprehensions inherit dict key semantics: a
+repeated key keeps its **first slot** and its **last value** —
+
+```
+>>> {k % 2: k for k in range(4)}
+{0: 2, 1: 3}
+```
+
+— and, a detail that matters once expressions have side effects, each
+pair evaluates **key first, then value**, matching CPython's bytecode
+order. The element slot takes any expression, including a conditional:
+
+```
+>>> [x if x > 1 else -x for x in [0, 1, 2, 3]]
+[0, -1, 2, 3]
+```
+
+#### Clause chains
+
+After the first `for`, clauses stack: `if` clauses filter, and more
+`for` clauses nest, **rightmost fastest** — read them left to right
+exactly as you would read nested statements:
+
+```
+>>> [x for x in range(10) if x % 3 == 0]
+[0, 3, 6, 9]
+>>> [x for x in range(20) if x % 2 == 0 if x % 3 == 0]
+[0, 6, 12, 18]
+>>> [(i, j) for i in range(2) for j in range(2)]
+[(0, 0), (0, 1), (1, 0), (1, 1)]
+```
+
+A later clause sees the targets bound by earlier ones — the inner
+loop's bounds can depend on the outer loop's variable:
+
+```
+>>> [i * 10 + j for i in range(3) for j in range(i)]
+[10, 20, 21]
+```
+
+And comprehensions nest as expressions, which redeems §6.2's shared-row
+trap: where `[[0]] * 2` made two names for one list, a comprehension
+runs its element expression **once per iteration**, building genuinely
+fresh rows:
+
+```
+>>> [[j for j in range(i)] for i in range(3)]
+[[], [0], [0, 1]]
+>>> grid = [[0] for _ in range(2)]
+>>> grid[0].append(1)
+>>> grid
+[[0, 1], [0]]
+```
+
+One grid entry changed, the other didn't — compare §6.2's echo.
+
+#### Scoping: the hidden function at work
+
+CPython compiles every comprehension into an invisible function
+(`<listcomp>` in tracebacks) and calls it immediately; Boa builds the
+same model. Three consequences, each surprising exactly once:
+
+**The iteration variable does not leak** — unlike a `for` statement's,
+which stays bound after the loop. The target lives and dies inside the
+hidden function:
+
+```
+>>> x = 99
+>>> q = [x for x in range(3)]
+>>> x
+99
+```
+
+**The outermost iterable is evaluated eagerly, in the enclosing
+scope** — before the hidden function exists. That is why the target
+can shadow the very name it iterates:
+
+```
+>>> x = [1, 2]
+>>> [x for x in x]
+[1, 2]
+```
+
+The final `x` was read *outside*, while the old binding still held;
+the first two `x`s belong to the comprehension. (CPython passes it in
+as the hidden function's one argument, named `.0`.)
+
+**Everything else resolves through the closure chain**, like any
+nested function — enclosing locals, globals, builtins:
+
+```
+>>> n = 3
+>>> [x * n for x in range(3)]
+[0, 3, 6]
+>>> def squares(k):
+...     return [x ** 2 for x in range(k)]
+... 
+>>> squares(4)
+[0, 1, 4, 9]
+```
+
+The model also has teeth: a comprehension-local name read before its
+clause binds it raises `UnboundLocalError`, exactly as it would in a
+written-out function — the hidden function is real, not a metaphor.
+
+#### Comprehensions are ordinary expressions
+
+They go anywhere an expression goes — arguments, f-strings, other
+comprehensions — and compose with everything, Boa extensions included:
+
+```
+>>> sum([x * x for x in range(4)])
+14
+>>> sorted({c for c in 'cab'})
+['a', 'b', 'c']
+>>> f"{[x for x in range(3)]}"
+'[0, 1, 2]'
+>>> [n * n for n in 1..4]
+[1, 4, 9, 16]
+```
+
+And because comprehensions are plain Python, all of this (minus the
+range literal) works unchanged under `# boa: python`.
+
+#### The sorting idiom
+
+The classic partner to a comprehension is `sorted` with a computed
+key — the pattern LabNexus's own example file uses to rank students.
+Records arrive as dicts; a lambda builds a **tuple key**, sorting by
+score descending (the minus flips the order) and breaking ties by
+name, case-insensitively:
+
+```
+>>> students = [
+...     {"name": "Charlie", "score": 85},
+...     {"name": "Alice", "score": 92},
+...     {"name": "Bob", "score": 85},
+... ]
+>>> ranked = sorted(
+...     students,
+...     key=lambda student: (-student["score"], student["name"].lower())
+... )
+>>> [s["name"] for s in ranked]
+['Alice', 'Bob', 'Charlie']
+```
+
+Alice leads on score; Bob and Charlie tie at 85 and fall back to the
+tuple's second element. Tuples compare lexicographically — element by
+element, first difference wins — which is what makes them the natural
+multi-level sort key; §6.8 gives that comparison rule in full. The
+final line is the idiom's payoff: one comprehension to project the
+ranked records down to exactly what you need.
+
+#### Two deferrals
+
+**Tuple targets** in a comprehension's `for` clause are the same
+flagged deferral as the `for` statement's (§6.3), with the same
+message — `[v for k, v in pairs]` raises `SyntaxError: Boa does not
+yet support tuple targets in 'for' (planned)`. Until the coupled lift
+lands, index instead:
+
+```
+>>> pairs = [('A1', 0.42), ('A2', 0.11)]
+>>> [p[1] for p in pairs]
+[0.42, 0.11]
+```
+
+**Generator expressions** — the lazy sibling written with parentheses,
+`(x * x for x in data)` — are a named follow-up, not yet implemented:
+they require suspended execution, which Boa will not fake eagerly (an
+eager imitation lies the moment the source is infinite). Where you
+would reach for one today, a list comprehension does the job for any
+source that fits in memory.
+
+### 6.8 Cross-cutting machinery
+
+Everything in this chapter shares one substrate: membership, comparison,
+iteration, and a family of builtins that treat every collection alike.
+This section is that substrate, made explicit.
+
+#### `in`, precisely
+
+`in` adapts to its container. For a string it means *substring* (§5.3);
+for a dict, *key*; for a range, arithmetic (§6.6); for sets and dicts
+it is a hash lookup, O(1)-ish; for lists and tuples it is a scan. The
+scan compares each element the same careful way throughout Python:
+**identity first, then equality** — is it the *same object*, and if
+not, is it `==`? The shortcut is invisible until the one value that is
+never equal to anything:
+
+```
+>>> nan = float('nan')
+>>> nan == nan
+False
+>>> nan in [nan]
+True
+```
+
+`nan != nan` (§4.5), yet the membership test passes — the element *is*
+the very object being sought, and identity answers before equality is
+consulted. This is CPython's rule, and it is why containers holding
+`nan` still behave sanely.
+
+One faithful wrinkle: asking `in` of a non-container gets a
+*different* message than iterating one — CPython has two, and Boa
+matches each:
+
+```
+>>> 4 in 5
+TypeError: argument of type 'int' is not iterable
+>>> for x in 5: pass
+... 
+TypeError: 'int' object is not iterable
+```
+
+#### Lexicographic comparison
+
+Lists compare with lists, and tuples with tuples, the way words
+alphabetize: **element by element, first difference decides**, and if
+one is a prefix of the other, the shorter one is smaller.
+
+```
+>>> [1, 2, 3] < [1, 2, 4]
+True
+>>> (1, 2) < (1, 2, 0)
+True
+>>> ['b'] < ['a', 'z']
+False
+```
+
+Matching elements are skipped using full `==` — cross-type numeric
+equality included (`1` matches `1.0` and the comparison moves on) —
+and only the first *difference* must be orderable. When it isn't, the
+error names the two elements, not the containers:
+
+```
+>>> [1, 'a'] < [1, 2]
+TypeError: '<' not supported between instances of 'str' and 'int'
+```
+
+Kinds never mix under ordering — a tuple is not `<` or `>` any list —
+while `==` across kinds is quietly `False` rather than an error, even
+for identical contents:
+
+```
+>>> (1, 2) < [1, 2]
+TypeError: '<' not supported between instances of 'tuple' and 'list'
+>>> range(3) == [0, 1, 2]
+False
+```
+
+Same values, different kind: not equal, not comparable. (Strings order
+by code point, §5.3; sets order by subset, §6.5 — the two deliberate
+exceptions to the sequence rule.) Element-wise comparison is also what
+made §6.7's tuple sort key work: `(-score, name)` sorts by score, then
+name, for free.
+
+#### The iteration protocol, and single-pass iterators
+
+Every construct in this chapter that walks a collection — `for`,
+comprehensions, unpacking, constructors, `sum`, membership scans —
+uses one protocol: ask for an **iterator** with `iter()`, then pull
+values with `next()` until it runs dry. You can drive it by hand:
+
+```
+>>> it = iter([10, 20])
+>>> next(it)
+10
+>>> next(it)
+20
+>>> next(it, 'done')
+'done'
+```
+
+An exhausted `next()` raises `StopIteration` unless you gave it a
+default — the exception `for` loops catch silently as "we're done."
+A non-iterable refuses at the `iter()` step with the message the
+`for x in 5` transcript above showed.
+
+The distinction that matters daily: a *collection* hands out a fresh
+iterator every time — loop a list twice and it works twice — but an
+**iterator spends itself**:
+
+```
+>>> it = iter(range(3))
+>>> list(it)
+[0, 1, 2]
+>>> list(it)
+[]
+```
+
+The first `list()` drained it; the second found nothing. This is why
+builtins that *return* iterators — `zip`, `enumerate`, `reversed`,
+`map`, `filter` (chapter 12) — are one-shot values: capture their
+output in a `list()` if you need it more than once. Ranges, despite
+their laziness, are on the reusable side of the line: `range(3)` is a
+description, not a cursor, and every use starts fresh.
+
+#### Constructors
+
+Each collection type's name is its converter, taking any iterable —
+which makes moving between shapes a one-call affair:
+
+```
+>>> list({3, 1, 2})
+[3, 1, 2]
+>>> tuple([1, 2])
+(1, 2)
+>>> set('mississippi')
+{'m', 'i', 's', 'p'}
+>>> dict(zip(['A1', 'A2'], [0.42, 0.38]))
+{'A1': 0.42, 'A2': 0.38}
+```
+
+(That first echo is §6.5's insertion-order refinement again — the
+set's own order, preserved.) With no argument each builds its empty
+value — `list()`, `tuple()`, `dict()`, `set()`, the last being the
+only way to *write* an empty set (§6.1). `dict` accepts what `update`
+accepts (§6.4) — a mapping or pairs, plus keyword entries — with the
+same two malformed-pair errors; the `dict(zip(keys, values))` pairing
+above is the classic column-stitcher.
+
+#### The measuring builtins
+
+**`len`** counts elements for every type in this chapter — list,
+tuple, dict (entries), set, range, view — and strings (code points,
+§5.1). Anything else:
+
+```
+>>> len(5)
+TypeError: object of type 'int' has no len()
+```
+
+**`sum`** adds up an iterable, from an optional start value (default
+0). It refuses strings with a message that ships its own advice:
+
+```
+>>> sum([2, 4, 6])
+12
+>>> sum([1, 2], 10)
+13
+>>> sum(['a', 'b'], '')
+TypeError: sum() can't sum strings [use ''.join(seq) instead]
+```
+
+**`min` and `max`** take either one iterable or several bare
+arguments, an optional `key=` (same contract as `sort`'s), and — for
+the one-iterable form only — a `default=` for when it's empty; with
+no default, empty raises:
+
+```
+>>> min(3, 1, 2)
+1
+>>> max([0.42, 0.11, 0.38])
+0.42
+>>> min([], default=0)
+0
+>>> min([])
+ValueError: min() iterable argument is empty
+```
+
+**`sorted`** is `list.sort`'s expression twin (§6.2): same stable
+engine, same `<`-only rule, same keyword-only `key=`/`reverse=` — but
+it takes **any iterable** and returns a **new list**, always, no
+matter what went in:
+
+```
+>>> sorted('cab')
+['a', 'b', 'c']
+>>> sorted({'b': 2, 'a': 1})
+['a', 'b']
+```
+
+One CPython quirk, preserved because byte-exact means byte-exact: hand
+`sorted` a bad keyword and the message blames `sort()` — the shared
+implementation showing through:
+
+```
+>>> sorted([1], x=1)
+TypeError: 'x' is an invalid keyword argument for sort()
+```
+
+That completes the collections. Chapter 7 puts them to work — flow
+control, where `for` meets everything built here, and Boa's `when`
+structure joins the family.
