@@ -1,0 +1,125 @@
+# BoaGuide Ledger
+
+*The durable index for the Boa Language & Library Guide effort. This file
+survives across all sessions and is the single source of truth for where
+the guide stands. Kickoff documents are per-session and disposable once
+their session ends; this ledger is not. Update it at the end of every
+session, alongside producing the next kickoff.*
+
+---
+
+## The organization system
+
+- **Chapters** are the unit of organization. **Sessions** are sub-units
+  within a chapter, numbered from 1 inside each chapter.
+- A chapter always starts at the beginning of a session. A session never
+  spans chapters. A short final session inside a chapter is acceptable —
+  the clean boundary is worth it.
+- **Naming template:** `BoaGuide-ch<NN>-s<N>` with an optional `-addition`
+  suffix (a topic like `-when`, or a document type like `-kickoff`).
+  Chapter numbers are zero-padded to two digits so `docs/` sorts
+  correctly. Examples: `BoaGuide-ch07-s1` (session ID / chat title),
+  `BoaGuide-ch07-s1-kickoff.md` (that session's kickoff document).
+
+## Legacy session mapping (frozen)
+
+The first five sessions predate this system. Their kickoff files are
+frozen under their original names as historical records; do not rename
+or edit them.
+
+There are exactly three legacy kickoff files. Sessions 1–2 (chapters
+1–5) produced no surviving kickoffs of their own — their state was
+absorbed into the session-3 kickoff.
+
+| Legacy name | Covered | Kickoff file |
+|---|---|---|
+| Sessions 1–3 | Chapters 1–5 (sessions 1–2, absorbed) + session 3's runtime gap closure before ch. 6 (range.index/count, augmented assignment, comprehensions); test ledger 505 (504 passed, 1 pending) | `docs/BoaGuide-session3-kickoff.md` (frozen) |
+| Session 4 | Chapter 6 in full (§6.1–6.8) — chat title "Boa guide chapter 6 continuation" | `docs/BoaGuide-session4-kickoff.md` (frozen) |
+| Session 5 | Renamed → **ch07-s1** under the new system | `docs/BoaGuide-session5-kickoff.md` (frozen; superseded by `BoaGuide-ch07-s1-kickoff.md`) |
+
+## Chapter status
+
+Titles per the guide's own roadmap (§1.6). Status values:
+**planned → outline approved → in progress → accepted → applied+pushed.**
+
+| Ch. | Title | Sessions | Status |
+|---|---|---|---|
+| 1 | Welcome & first steps | legacy s1–s2 | applied+pushed |
+| 2 | The Python compatibility promise | legacy s1–s2 | applied+pushed |
+| 3 | Values & types | legacy s1–s2 | applied+pushed |
+| 4 | Numbers | legacy s1–s2 | applied+pushed |
+| 5 | Strings | legacy s1–s2 | applied+pushed |
+| 6 | Collections | legacy s4 | applied+pushed (verified against `BoaGuide.md`, 2026-08-20) |
+| 7 | Flow control (incl. `when`) | ch07-s1 (next) | planned — outline proposal is s1's first step |
+| 8 | Functions | — | planned |
+| 9 | Classes | — | planned |
+| 10 | `say` | — | planned |
+| 11 | Rules | — | planned |
+| 12 | Builtins reference | — | planned (parking lot below) |
+| 13 | Error taxonomy | — | planned |
+| 14 | Embedding Boa in Kotlin | — | planned (Ki.Core KTS types as opaque host objects) |
+| A | Documented deviations from CPython | — | planned (accretes as chapters land) |
+| B | Features not yet implemented | — | planned (accretes as chapters land) |
+
+After the guide: KS review/improvement cycle; exec-boundary crash safety
+slotted at Daniel's call (highest-priority closure-doc item).
+
+## Probe ledger (carried, non-blocking)
+
+Live-REPL confirmations still wanted; prose stays shape-agnostic until
+pasted.
+
+- §6.3/§6.7 REPL rendering — **SOURCE-VERIFIED 2026-08-20** (REPL.kt
+  `handleChunk` + BoaParser/Input completeness + `BoaError.render()`):
+  the tuple-target `SyntaxError` prints after the blank line closing
+  the block, rendered as `SyntaxError: ` + detail, on both REPL loops.
+  Transcripts stand as written; a live paste remains the optional gold
+  pin.
+- §6.5 four derived set-algebra reprs (gene-set transcripts) — derived
+  from BoaSet order semantics, not pinned.
+- §6.6 `range(10)[::2]` → `range(0, 10, 2)` — high confidence, unpinned.
+- §6.8 `iter`/`next` transcripts (drained iterator, `next(it, 'done')`)
+  — source-verified, unpinned.
+- Failure shapes unknown: starred targets (`a, *rest = xs`), generator
+  expressions.
+
+## Open threads (carried)
+
+- Misplaced-`else`-after-`when` diagnostic — **check status during
+  ch07-s1 before documenting `when`.**
+- Generator expressions — named follow-up slice (suspended execution).
+- Tuple targets (`for k, v in ...`, comprehension clauses, starred) —
+  one coupled lift, shared deferral message.
+- General augmented-symbol thread — non-collection fall-through reports
+  the base symbol (`x //= 'a'` → `//`); Daniel's call.
+- D-suffix `Dec` literals — design conversation before code.
+- `chr` lone-surrogate repr divergence — chapter 5/12 thread.
+- Chapter-12 parking lot (from §6.8): `any`/`all` (incl. short-circuit
+  leaves-rest-unconsumed), `zip`/`enumerate`/`reversed`/`map`/`filter`
+  details, constructor arity messages, `min`/`max` default-restriction
+  message.
+- File/REPL error rendering is single-line by design — no traceback,
+  no `File "x.boa", line N` + caret (E1 piece 3; `Input.locatedChunks`
+  already threads start lines for it). Chapter 13 material; appendix B
+  "not yet" entry.
+- Carried unchanged: CLASS_SCOPE pins (shelved by choice); f-string
+  boundary mapping; `%`-formatting; phase-2 string caching; `__class__`;
+  complex (pending test ready).
+
+## Conventions locked
+
+- Ground truth: the specs (transcripts) + CPython 3.12.3 as oracle. No
+  behavioral claim from memory — spec-pinned, source-verified, or
+  flagged with a probe.
+- One section at a time; complete-file redeliveries of `BoaGuide.md`;
+  Daniel's review between sections. Every delivery: action line first,
+  semantic-marker grep check, verification notes, "Known limitations
+  and open questions" list.
+- Marker-grep applies to deliveries only — never to Daniel's project
+  files. `TODO.md` in the project root is his futures list and stays.
+- Examples in `>>>` transcript style, scientist-flavored. Multi-arg
+  `print` is fair game (test_party.boa evidence).
+- Terminology: "cross-check suite(s)"; "when structure".
+- Usage-then-reference duplication across sections is accepted style.
+- Each session ends by updating this ledger and producing the next
+  session's kickoff.
