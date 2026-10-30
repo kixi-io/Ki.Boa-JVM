@@ -1,3 +1,38 @@
+# Foundations: exceptions, with, imports (phase C, Oct 2026)
+
+Design: `docs/BoaFoundations-design.md`. All Python, so CPython 3.12.3 is the
+specification; every message is oracle-pinned.
+
+## Exceptions as objects
+- The built-in exceptions are classes in CPython's hierarchy (`expr/Exceptions.kt`);
+  user exceptions subclass them. `e.args`, `str(e)`, `repr(e)`, `__cause__`,
+  `__context__`, `__suppress_context__`.
+- Interpreter errors (`1 / 0`, unit mismatches, math domain errors) are caught by
+  their class; the exception object is created only when a handler needs it.
+- Uncaught exceptions render as before; hosts still catch `BoaError` (`kind` is
+  the class name).
+
+## Statements
+- `try` / `except` / `else` / `finally`, `raise` (bare, `from`), `with` (user
+  `__enter__`/`__exit__` and native `BoaContextManager`s, parenthesized items),
+  `assert`. `as` in `with` and `except` headers binds a name; inside brackets it
+  still converts units.
+- `import` / `from ... import` over built-in modules: `math` (CPython 3.12's),
+  and host modules via `Modules.register("lab.tools") { ... }`, one module
+  object per interpreter.
+- `super()` (zero-argument in methods, and `super(C, obj)`), `issubclass`,
+  `type.__name__`, `module.__name__`.
+
+## Fixes
+- `sum()` follows CPython 3.12 (Neumaier-compensated floats): `sum([0.1] * 10)`
+  is `1.0`.
+- `delattr` on `object` (and now the built-in exception classes) uses CPython's
+  `cannot set ... attribute of immutable type` wording.
+
+## Tests
+- Cross-check corpus `foundations_cases.txt` (92 cases, CPython-generated) and
+  `FoundationsSpec` (16 tests); suite 571 passing.
+
 # Units of measure & embedding API (phase A, Oct 2026)
 
 Design: `docs/BoaUnits-design.md`. Every new form is a SyntaxError in CPython

@@ -102,6 +102,13 @@ pasted.
   no `File "x.boa", line N` + caret (E1 piece 3; `Input.locatedChunks`
   already threads start lines for it). Chapter 13 material; appendix B
   "not yet" entry.
+- Language added outside the guide sessions, needing guide coverage when
+  its chapters come up (design notes are the source): units of measure
+  and measures (phase A, `BoaUnits-design.md`; chapter 4 or its own);
+  exceptions as classes, `try`/`raise`/`with`/`assert`, `import` and
+  `math`, `super()`, `issubclass` (phase C, `BoaFoundations-design.md`;
+  chapters 7, 9, 12, 13). §6.8's `sum` could add one line: float totals
+  are compensated as in CPython 3.12 (`sum([0.1] * 10)` is `1.0`).
 - Carried unchanged: CLASS_SCOPE pins (shelved by choice); f-string
   boundary mapping; `%`-formatting; phase-2 string caching; `__class__`;
   complex (pending test ready).
