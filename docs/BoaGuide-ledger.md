@@ -107,7 +107,8 @@ pasted.
   and measures (phase A, `BoaUnits-design.md`; chapter 4 or its own);
   exceptions as classes, `try`/`raise`/`with`/`assert`, `import` and
   `math`, `super()`, `issubclass` (phase C, `BoaFoundations-design.md`;
-  chapters 7, 9, 12, 13). §6.8's `sum` could add one line: float totals
+  chapters 7, 9, 12, 13); Ki type bags, `.dna("ATG")` literals, members
+  and `import ki.bio` (phase D, `BoaTypeBags-design.md`). §6.8's `sum` could add one line: float totals
   are compensated as in CPython 3.12 (`sum([0.1] * 10)` is `1.0`).
 - Carried unchanged: CLASS_SCOPE pins (shelved by choice); f-string
   boundary mapping; `%`-formatting; phase-2 string caching; `__class__`;

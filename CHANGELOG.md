@@ -1,3 +1,20 @@
+# Type bags (phase D, Oct 2026)
+
+Design: `docs/BoaTypeBags-design.md` (Ki type bags TB6). Bag literals are a
+SyntaxError in CPython 3.12.3 wherever Boa reads one, and are gated by `ki_syntax`.
+
+- Literals: `.dna("ATG")`, `.el(Na)`, read by their bag when evaluated, as in KS;
+  they print as themselves.
+- Members: `s.gc`, `s.slice(1, 4)`, including members other bags add; `len()`,
+  `in` and truth through a type's `length` and `contains`; ordering by sort key;
+  `==` and `hash` the Kotlin class's; `type(s)` is the bag type.
+- `import ki.bio`, `from ki.bio import revcomp, DNA`: functions, constants and
+  types; `DNA("ATG")` reads text; importing activates the bag.
+- Bag exceptions become ValueError, TypeError, IndexError or RuntimeError with
+  the bag's message.
+- Tests: `TypeBagsSpec` (16) against a sample bag in Boa's tests, plus a bag
+  discovered from its manifest; suite 587 passing.
+
 # Foundations: exceptions, with, imports (phase C, Oct 2026)
 
 Design: `docs/BoaFoundations-design.md`. All Python, so CPython 3.12.3 is the
