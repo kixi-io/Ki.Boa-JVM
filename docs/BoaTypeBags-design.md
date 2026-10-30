@@ -29,12 +29,19 @@ syntax (`import`, attribute access, calls).
 * Errors: a literal no bag reads is `NameError: no type bag reads .x(…)
   (available: bio, sci, …)`; a reserved KD literal (`.id(…)`, `.blob(…)`)
   says Boa doesn't read it; text the bag refuses is a ValueError with the
-  bag's message.
+  bag's message. The inside is KD, whose strings take double quotes, so
+  Python's habit `.smiles('CCO')` is a ValueError that shows the literal
+  with double quotes rather than whatever the bag makes of `'CCO'`.
 
 ## 2. Values
 
-* `repr` and `str` are the literal (`.dna("ATG")`), which reads back; a
-  type with no literal shows the value's own text.
+* `repr` is the literal (`.dna("ATG")`), which reads back; a type with no
+  literal shows the value's own text. `str` (and so `print` and an
+  f-string) is the value's own text, as KS shows it (`ATG`, `C6H12O6`,
+  `Na`): Python's split, where `repr` is for reading back and `str` for
+  people. A class with no text of its own (only `Object.toString`) shows
+  its literal under `str` too. A list shows its items' `repr`, as Python's
+  does.
 * `type(s)` is the bag type (`<class 'DNA'>`, `__name__` `'DNA'`), one
   object per bag type for the life of the JVM, so `type(s) is DNA` holds
   across imports and interpreters.

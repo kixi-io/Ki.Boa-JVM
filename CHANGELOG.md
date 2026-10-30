@@ -1,3 +1,17 @@
+# Type bag examples and printing (Oct 2026)
+
+- `str` of a bag value (and so `print` and f-strings) is its own text, as KS shows
+  it (`C6H12O6`, a sequence's letters); `repr` stays the literal that reads back.
+  Changed: before, both were the literal.
+- `str` of a `Dec` is the number (`1.50`), as Python's `str(Decimal('1.50'))` is;
+  the repr is still `Dec('1.50')`. Changed: before, `str` was the repr.
+- A bag literal written with single quotes (`.smiles('CCO')`) is a ValueError that
+  shows it with the double quotes KD needs.
+- LabNexus bundles Boa versions of the type bag examples (Sci1, Sci2, Math1, Bio1
+  and the measures part of Measures-Vectors); its `BoaTypeBagExamplesTest` runs them.
+- Tests: `TypeBagsSpec` (str and repr, the quote hint), `VariablesAndTypingSpec`
+  (str of a Dec).
+
 # I/O (phase E, Oct 2026)
 
 Design: `docs/BoaIO-design.md`. Python 3.12 is the specification for all but `ki.io`.
