@@ -1,3 +1,10 @@
+# The liter as 1.L (Oct 2026)
+
+- `1.L`, `2.5.L`, `1e3.L`: a liter, as KS, KD and KQ now read it (Ki.Core's
+  `Quantity.parse` reads the form). `L` after a number is a Long's suffix in Ki, so the
+  liter puts a dot before the `L`; it prints as `ℓ`. `1.L.unit` is `'ℓ'`, and `1..L`
+  stays a range. CPython rejects `1.L`, so Python code is unchanged.
+
 # A class's own __str__, __repr__ and __format__ (Oct 2026)
 
 - `str()`, `print`, `repr()`, a container's repr, the REPL's echo, `format()`, f-strings

@@ -56,6 +56,11 @@ fee = 100USD           # currency suffix
 ic50 = 0.0042±0.0006µM # Measure; the unit written once applies to both
 ```
 
+* A liter is written `1.L`, with a dot (2026-10-30), as in KS, KD and KQ:
+  in Ki `1L` is a Long, so the liter puts a dot between the number and the
+  `L` (`2.5.L`, `1e3.L`). `ℓ` and `LT` are the other spellings; a liter
+  prints as `ℓ`. CPython rejects `1.L` (`invalid decimal literal`), so
+  nothing Python means changes, and `1..L` stays a range.
 * Every literal's amount is an exact `Dec`, integers included, as in KS
   (Ki.Core's `Quantity.parse` default), so `0.1cm + 0.2cm == 0.3cm` and a
   literal means the same in Boa, KS, KD and RevDB. Boa's own `float` never
