@@ -51,9 +51,20 @@ internal object Bags {
         )
         // The inside is KD, whose strings take double quotes; a Python habit
         // (.smiles('CCO')) would reach the bag as a bare token and fail obscurely.
+        // When the bag also reads the text bare (.dna(ATG), as KS writes a
+        // sequence), the hint offers that form first.
         val inside = text.substringAfter('(').substringBeforeLast(')').trim()
-        if (inside.length >= 2 && inside.startsWith('\'') && inside.endsWith('\''))
-            throw ValueError("a type bag literal is KD, so its text takes double quotes: .$name(\"${inside.substring(1, inside.length - 1)}\")")
+        if (inside.length >= 2 && inside.startsWith('\'') && inside.endsWith('\'')) {
+            val body = inside.substring(1, inside.length - 1).replace("\\'", "'")
+            val quoted = ".$name(\"" + body.replace("\\", "\\\\").replace("\"", "\\\"") + "\")"
+            val bare = ".$name($body)"
+            val readsBare = body.isNotEmpty() && body.none { it.isWhitespace() || it in "\"'()`" } &&
+                runCatching { type.parse(bare) }.isSuccess
+            throw ValueError(
+                if (readsBare) "a type bag literal is KD, so its text is bare or in double quotes: $bare or $quoted"
+                else "a type bag literal is KD, so its text takes double quotes: $quoted"
+            )
+        }
         return run(".$name literal") { type.parse(text) }
     }
 

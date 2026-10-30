@@ -51,7 +51,11 @@ class TypeBagsSpec : FunSpec({
             err(".nosuch(1)") shouldStartWith "NameError: no type bag reads .nosuch(…) (available: "
             err(".id(1)") shouldBe "NameError: .id(…) is a KD literal Boa doesn't read"
             err(".seq(\"AXG\")") shouldBe "ValueError: Not a Seq: AXG"
-            err(".seq('ACG')") shouldBe "ValueError: a type bag literal is KD, so its text takes double quotes: .seq(\"ACG\")"
+            // Single quotes: the bare form is offered when the bag reads it (as KS writes a sequence).
+            err(".seq('ACG')") shouldBe
+                "ValueError: a type bag literal is KD, so its text is bare or in double quotes: .seq(ACG) or .seq(\"ACG\")"
+            err(".seq('AC GT')") shouldBe "ValueError: a type bag literal is KD, so its text takes double quotes: .seq(\"AC GT\")"
+            err(".shape('oval')") shouldBe "ValueError: a type bag literal is KD, so its text takes double quotes: .shape(\"oval\")"
             boa("try:\n    .seq(\"AXG\")\nexcept ValueError as e:\n    str(e)") shouldBe "'Not a Seq: AXG'"
             shouldThrow<SyntaxError> { Interpreter().exec("x = .seq(\"A\"") }.detail shouldBe
                 "the .seq literal must close on its line (missing ')')"
