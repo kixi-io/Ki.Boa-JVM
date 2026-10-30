@@ -114,6 +114,9 @@ class Lexer(private val src: String) {
             "return" to TokenType.RETURN,
             "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL,
             "lambda" to TokenType.LAMBDA,
+            "try" to TokenType.TRY, "except" to TokenType.EXCEPT, "finally" to TokenType.FINALLY,
+            "raise" to TokenType.RAISE, "with" to TokenType.WITH, "assert" to TokenType.ASSERT,
+            "import" to TokenType.IMPORT, "from" to TokenType.FROM,
             // A hard keyword in Python 3 (`as = 5` is a SyntaxError there too);
             // Boa's unit conversion (`q as cm`) under KI_SYNTAX.
             "as" to TokenType.AS

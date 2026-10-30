@@ -212,6 +212,39 @@ data class Lambda(val def: FunctionDef) : Node
 /** `global n1, n2, ...` — scope directive; a no-op at execution time. */
 data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 
+/** One `except [type [as name]]:` clause; [type] null is a bare `except:`. */
+data class ExceptHandler(val type: Node?, val name: String?, val body: List<Stmt>, val pos: Int)
+
+/** `try` / `except` / `else` / `finally` (at least one handler or a `finally`). */
+data class Try(
+    val body: List<Stmt>,
+    val handlers: List<ExceptHandler>,
+    val orElse: List<Stmt>,
+    val finalBody: List<Stmt>,
+    val pos: Int
+) : Stmt
+
+/** `raise`, `raise exc`, `raise exc from cause`. */
+data class Raise(val exc: Node?, val cause: Node?, val pos: Int) : Stmt
+
+/** One `with` item: `context [as target]`. */
+data class WithItem(val context: Node, val target: Node?)
+
+/** `with item, item: body` (or the parenthesized item list). */
+data class With(val items: List<WithItem>, val body: List<Stmt>, val pos: Int) : Stmt
+
+/** A name in an import, with its `as` binding: `math`, `math as m`, `ki.bio as bio`. */
+data class Alias(val name: String, val asName: String?)
+
+/** `import a, b.c as d`. */
+data class Import(val names: List<Alias>, val pos: Int) : Stmt
+
+/** `from module import a, b as c` / `from module import *`; [level] counts leading dots. */
+data class ImportFrom(val module: String, val names: List<Alias>, val level: Int, val pos: Int) : Stmt
+
+/** `assert test[, msg]`. */
+data class Assert(val test: Node, val msg: Node?, val pos: Int) : Stmt
+
 /** `nonlocal n1, n2, ...` — scope directive; a no-op at execution time. */
 data class NonlocalDecl(val names: List<String>, val pos: Int) : Stmt
 

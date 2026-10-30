@@ -1,0 +1,294 @@
+=== case 0 ===
+<class 'ValueError'>
+ValueError('x')
+ValueError()
+ValueError('a', 1)
+('', 'x', "('a', 1)")
+("'a'", "KeyError('a')")
+<class 'ValueError'>
+('ValueError', 'KeyError')
+=== case 1 ===
+True
+True
+False
+True
+True
+True
+(True, True, False)
+True
+TypeError: issubclass() arg 1 must be a class
+TypeError: issubclass() arg 2 must be a class, a tuple of classes, or a union
+=== case 2 ===
+('a', 2)
+(True, False, True)
+(True, True)
+TypeError: ValueError() takes no keyword arguments
+False
+True
+=== case 3 ===
+caught division by zero
+=== case 4 ===
+ZeroDivisionError ('division by zero',)
+=== case 5 ===
+lookup list index out of range
+=== case 6 ===
+KeyError('k') ('k',) 'k'
+=== case 7 ===
+bare
+=== case 8 ===
+5
+=== case 9 ===
+ZeroDivisionError: division by zero
+=== case 10 ===
+ZeroDivisionError: division by zero
+=== case 11 ===
+NameError: name 'e' is not defined
+=== case 12 ===
+handler types are evaluated only when needed
+=== case 13 ===
+TypeError: catching classes that do not inherit from BaseException is not allowed
+=== case 14 ===
+TypeError: catching classes that do not inherit from BaseException is not allowed
+=== case 15 ===
+NameError: name 'undefined_name' is not defined
+=== case 16 ===
+ok
+finally
+5.0
+zero
+finally
+-1
+=== case 17 ===
+2
+=== case 18 ===
+'swallowed'
+=== case 19 ===
+cleanup
+'try'
+=== case 20 ===
+body 0
+fin 0
+fin 1
+body 2
+fin 2
+=== case 21 ===
+fin
+out
+=== case 22 ===
+runs first
+ZeroDivisionError: division by zero
+=== case 23 ===
+30
+=== case 24 ===
+'ZeroDivisionError: division by zero'
+"ValueError: invalid literal for int() with base 10: 'x'"
+'IndexError: list index out of range'
+"KeyError: 'k'"
+"NameError: name 'undefined' is not defined"
+"AttributeError: 'NoneType' object has no attribute 'foo'"
+'TypeError: can only concatenate str (not "int") to str'
+"TypeError: object of type 'int' has no len()"
+'OverflowError: int too large to convert to float'
+=== case 25 ===
+True True False
+=== case 26 ===
+'UnboundLocalError'
+=== case 27 ===
+done ()
+=== case 28 ===
+'k' ('k',)
+=== case 29 ===
+base KeyboardInterrupt()
+=== case 30 ===
+ValueError: bad well
+=== case 31 ===
+ValueError
+=== case 32 ===
+TypeError: exceptions must derive from BaseException
+=== case 33 ===
+RuntimeError: No active exception to reraise
+=== case 34 ===
+TypeError: exceptions must derive from BaseException
+=== case 35 ===
+AssayError ('plate 3', 7) ('plate 3', 7) AssayError('plate 3', 7)
+AssayError: plate 4
+=== case 36 ===
+bad reading 3.5 in B7 B7 3.5 ('bad reading 3.5 in B7',)
+AssayError: bad reading 0 in A1
+=== case 37 ===
+((42,), 42, '42')
+=== case 38 ===
+E() ()
+TypeError: E() takes no keyword arguments
+=== case 39 ===
+ZeroDivisionError True ZeroDivisionError
+=== case 40 ===
+None True KeyError('x')
+=== case 41 ===
+IndexError('list index out of range') ZeroDivisionError('division by zero') None False
+=== case 42 ===
+exception causes must derive from BaseException
+=== case 43 ===
+KeyError()
+=== case 44 ===
+True invalid literal for int() with base 10: 'x'
+=== case 45 ===
+RuntimeError: No active exception to reraise
+=== case 46 ===
+ZeroDivisionError: division by zero
+=== case 47 ===
+True
+=== case 48 ===
+SyntaxError: <syntax>
+=== case 49 ===
+SyntaxError: <syntax>
+=== case 50 ===
+'CBA'
+'A'
+'BA'
+=== case 51 ===
+['D', 'L', 'R', 'Base']
+=== case 52 ===
+(1, 2)
+=== case 53 ===
+RuntimeError: super(): no arguments
+=== case 54 ===
+RuntimeError: super(): no arguments
+=== case 55 ===
+RuntimeError: super(): __class__ cell not found
+=== case 56 ===
+TypeError: super(type, obj): obj must be an instance or subtype of type
+=== case 57 ===
+AttributeError: 'super' object has no attribute 'nothing'
+=== case 58 ===
+AssertionError
+=== case 59 ===
+AssertionError: nope
+=== case 60 ===
+(('empty', 3),)
+=== case 61 ===
+open P1
+using P1
+close P1 None None
+open P2
+close P2 ZeroDivisionError division by zero
+ZeroDivisionError: division by zero
+open P3
+close P3 None None
+'P3'
+open A
+open B
+A B
+close B None None
+close A None None
+open C
+open D
+both C D
+close D None None
+close C None None
+open X
+X
+close X None None
+open 0
+close 0 None None
+open 1
+close 1 None None
+=== case 62 ===
+q
+exit KeyError
+after
+exit (None, None, None)
+=== case 63 ===
+3
+=== case 64 ===
+TypeError: 'int' object does not support the context manager protocol
+=== case 65 ===
+TypeError: 'Half' object does not support the context manager protocol (missed __exit__ method)
+=== case 66 ===
+TypeError: 'NoEnter' object does not support the context manager protocol
+=== case 67 ===
+ValueError: enter failed
+=== case 68 ===
+from exit ZeroDivisionError('division by zero')
+=== case 69 ===
+<module 'math' (built-in)>
+<class 'module'>
+(3.141592653589793, 2.718281828459045, 6.283185307179586)
+4.0
+(2, -2, -2)
+'math'
+AttributeError: module 'math' has no attribute 'foo'
+=== case 70 ===
+6.283185307179586
+=== case 71 ===
+(3.141592653589793, 1.4142135623730951)
+=== case 72 ===
+(2.718281828459045, -1, inf)
+=== case 73 ===
+2.0
+=== case 74 ===
+ModuleNotFoundError: No module named 'nosuch'
+=== case 75 ===
+ModuleNotFoundError: No module named 'math.nosuch'; 'math' is not a package
+=== case 76 ===
+ImportError: cannot import name 'foo' from 'math' (unknown location)
+=== case 77 ===
+ModuleNotFoundError: No module named 'nosuch'
+=== case 78 ===
+2.718281828459045
+=== case 79 ===
+3.0
+NameError: name 'math' is not defined
+=== case 80 ===
+ModuleNotFoundError No module named 'nosuch'
+=== case 81 ===
+(True, False)
+(True, True)
+(1.0, 1.0)
+(2432902008176640000, 1)
+(6, 12, 0, 2)
+(120, 20, 120)
+(2.0, 3.0, 3.0, 1.0)
+(5.0, 3.0)
+(180.0, 3.141592653589793)
+(0.7853981633974483, 0.0, 1.0)
+(-3.0, 1.0, 2.0)
+(True, True, True)
+(24, 1, 60)
+(1024.0, 1.0)
+(-1, 100000000000000000000, 1)
+=== case 82 ===
+ValueError: math domain error
+=== case 83 ===
+ValueError: math domain error
+=== case 84 ===
+OverflowError: math range error
+=== case 85 ===
+ValueError: factorial() not defined for negative values
+=== case 86 ===
+TypeError: 'float' object cannot be interpreted as an integer
+=== case 87 ===
+TypeError: must be real number, not str
+=== case 88 ===
+ValueError: math domain error
+=== case 89 ===
+OverflowError: cannot convert float infinity to integer
+=== case 90 ===
+ValueError: cannot convert float NaN to integer
+=== case 91 ===
+(1.0, 1.0, 0.6)
+(1.1805916207174113e+21, 1.75, 1.6)
+(inf, inf, 0.0, -0.0)
+(2.0, 3.6893488147419103e+19, 0.5)
+-7.557364000000035
+-1.0000000000001322e+16
+-131.98399999900002
+101.88
+802.333123
+9999999999999338.0
+684.485245
+9999999999999110.0
+2729.076826
+749.58162
+-229.7611
+1106.6259

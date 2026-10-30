@@ -21,6 +21,7 @@ enum class TokenType {
     // Keywords (statement level)
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
     DEF, CLASS, RETURN, GLOBAL, NONLOCAL,
+    TRY, EXCEPT, FINALLY, RAISE, WITH, IMPORT, FROM, ASSERT,
 
     // Layout (multi-line source structure)
     NEWLINE,    // end of a logical line

@@ -40,6 +40,8 @@ def run_repl_case(idx, lines):
                 print(f"{kind}: <syntax>")
             elif isinstance(e, KeyError):
                 print(f"{kind}: {e.args[0]!r}")
+            elif str(e) == "":
+                print(kind)                      # CPython's traceback: `ValueError`, no colon
             else:
                 print(f"{kind}: {e}")
 
@@ -62,6 +64,8 @@ def run_case(idx, lines):
                 print(f"{kind}: <syntax>")   # detail wording varies; compare kind only
             elif isinstance(e, KeyError):
                 print(f"{kind}: {e.args[0]!r}")
+            elif str(e) == "":
+                print(kind)                      # CPython's traceback: `ValueError`, no colon
             else:
                 print(f"{kind}: {e}")
 

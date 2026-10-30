@@ -166,6 +166,36 @@ object Builtins {
     /** Ki addition: a value with its standard uncertainty (`5±1cm`), Ki.Core's [io.kixi.Measure]. */
     val MEASURE = BoaType("Measure", { it is io.kixi.Measure }, { args -> Quantities.constructMeasure(args) })
 
+    /** `module`: what `type(math)` is. Modules are made by `import`, not by calling this. */
+    val MODULE = BoaType("module", { it is BoaModule })
+
+    /**
+     * `super`. The zero-argument form needs the calling frame (the class the
+     * method was defined in and its first argument), so `Evaluator`
+     * intercepts `super()` before this constructor sees it; what reaches
+     * here is the explicit form, `super(C, obj)`.
+     */
+    val SUPER = BoaType("super", { it is BoaSuper }, { args ->
+        when (args.size) {
+            0 -> throw RuntimeError("super(): no arguments")
+            1 -> throw BoaUnsupported("super() with one argument is not supported")
+            2 -> superOf(args[0], args[1])
+            else -> throw TypeError("super() takes at most 2 arguments (${args.size} given)")
+        }
+    })
+
+    /** `super(type, obj)`, with CPython's checks. */
+    fun superOf(type: Any?, obj: Any?): BoaSuper {
+        if (type !is BoaType) throw TypeError("super() argument 1 must be a type, not ${Py.typeName(type)}")
+        val ok = type is BoaClass && when (obj) {
+            is BoaInstance -> obj.cls.isSubclassOf(type)
+            is BoaClass -> obj.isSubclassOf(type)
+            else -> false
+        }
+        if (!ok) throw TypeError("super(type, obj): obj must be an instance or subtype of type")
+        return BoaSuper(type as BoaClass, obj)
+    }
+
     fun typeOf(v: Any?): BoaType = when (v) {
         null -> NONE_TYPE
         is Boolean -> BOOL
@@ -185,6 +215,8 @@ object Builtins {
         is BoaIterator -> iteratorType(v.pyTypeName)
         is BoaDictView -> iteratorType(v.kind.typeName)
         is BoaCallable, is BoaBoundMethod -> BUILTIN_FUNCTION_OR_METHOD
+        is BoaModule -> MODULE
+        is BoaSuper -> SUPER
         // An instance's type is its class. A BoaClass itself, being a
         // BoaType, falls through to TYPE below — `type(Person)` is
         // `<class 'type'>`, exactly right until metaclasses exist.
@@ -809,8 +841,59 @@ object Builtins {
         }
         if (acc is String)
             throw TypeError("sum() can't sum strings [use ''.join(seq) instead]")
-        for (item in Py.iterator(args[0])) acc = Ops.binary(TokenType.PLUS, acc, item)
-        acc
+        sumFrom(acc, Py.iterator(args[0]))
+    }
+
+    /**
+     * CPython 3.12's `sum`, stage for stage, because the float stage is not
+     * plain `+`: while the total is an int, int and bool items add exactly;
+     * once it is a float, float items add with Neumaier's compensated
+     * summation (so `sum([0.1] * 10)` is `1.0`, as in 3.12) and int items as
+     * doubles; the compensation is applied when the floats end, and any
+     * other item continues with ordinary `+`.
+     */
+    private fun sumFrom(start: Any?, items: Iterator<Any?>): Any? {
+        var acc = start
+        if (acc is BigInteger) {
+            while (items.hasNext()) {
+                val item = items.next()
+                if (item is BigInteger || item is Boolean) {
+                    acc = (acc as BigInteger).add(Py.asBigInt(item))
+                    continue
+                }
+                acc = Ops.binary(TokenType.PLUS, acc, item)
+                break
+            }
+        }
+        if (acc is Double) {
+            var f: Double = acc
+            var c = 0.0
+            var rest: Any? = null
+            var hasRest = false
+            while (items.hasNext()) {
+                val item = items.next()
+                when {
+                    item is Double -> {
+                        val t = f + item
+                        c += if (Math.abs(f) >= Math.abs(item)) (f - t) + item else (item - t) + f
+                        f = t
+                    }
+                    item is Boolean -> f += if (item) 1.0 else 0.0
+                    item is BigInteger && item.bitLength() < 64 -> f += item.toLong().toDouble()
+                    else -> {
+                        rest = item
+                        hasRest = true
+                        break
+                    }
+                }
+            }
+            if (c != 0.0 && c.isFinite()) f += c
+            acc = f
+            if (!hasRest) return acc
+            acc = Ops.binary(TokenType.PLUS, acc, rest)
+        }
+        while (items.hasNext()) acc = Ops.binary(TokenType.PLUS, acc, items.next())
+        return acc
     }
 
     /**
@@ -869,6 +952,25 @@ object Builtins {
                     .matches(v)
             }
             else -> throw TypeError("isinstance() arg 2 must be a type, a tuple of types, or a union")
+        }
+    }
+
+    /**
+     * `issubclass(cls, classinfo)`. User classes (exceptions included) by
+     * their MRO; among the built-in types, `bool` is a subclass of `int` and
+     * everything of `object`.
+     */
+    private val ISSUBCLASS = BoaCallable("issubclass", 2, 2) { args ->
+        val c = args[0] as? BoaType ?: throw TypeError("issubclass() arg 1 must be a class")
+        fun sub(t: Any?): Boolean = when (t) {
+            is BoaType -> t === BoaClass.OBJECT || c === t ||
+                    (c is BoaClass && t is BoaClass && c.isSubclassOf(t)) ||
+                    (c === BOOL && t === INT)
+            else -> throw TypeError("issubclass() arg 2 must be a class, a tuple of classes, or a union")
+        }
+        when (val t = args[1]) {
+            is BoaTuple -> t.items.any { sub(it) }
+            else -> sub(t)
         }
     }
 
@@ -1286,8 +1388,9 @@ object Builtins {
         "format" to FORMAT,
         "getattr" to GETATTR, "setattr" to SETATTR,
         "hasattr" to HASATTR, "delattr" to DELATTR,
-        "callable" to CALLABLE, "id" to ID
-    )
+        "callable" to CALLABLE, "id" to ID,
+        "issubclass" to ISSUBCLASS, "super" to SUPER
+    ).apply { putAll(Exceptions.builtins) }
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */
     val ki: Map<String, Any> = linkedMapOf(

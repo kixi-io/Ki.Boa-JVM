@@ -272,12 +272,12 @@ object Methods {
                 d.delItem(args[0])
                 v
             } else if (args.size == 2) args[1]
-            else throw KeyError(Py.repr(args[0]))
+            else throw KeyError(args[0])
         },
         "popitem" to { recv, args, kwargs, _ ->
             noArgs("dict.popitem", args, kwargs)
             val (k, v) = (recv as BoaDict).popLastEntry()
-                ?: throw KeyError(Py.repr("popitem(): dictionary is empty"))
+                ?: throw KeyError("popitem(): dictionary is empty")
             BoaTuple(listOf(k, v))
         },
         "setdefault" to { recv, args, kwargs, _ ->
@@ -365,7 +365,7 @@ object Methods {
         },
         "remove" to { recv, args, kwargs, _ ->
             exactlyOne("set.remove", args, kwargs)
-            if (!(recv as BoaSet).removeItem(args[0])) throw KeyError(Py.repr(args[0]))
+            if (!(recv as BoaSet).removeItem(args[0])) throw KeyError(args[0])
             null
         },
         "discard" to { recv, args, kwargs, _ ->
@@ -376,7 +376,7 @@ object Methods {
         "pop" to { recv, args, kwargs, _ ->
             noArgs("set.pop", args, kwargs)
             val s = recv as BoaSet
-            if (s.size == 0) throw KeyError(Py.repr("pop from an empty set"))
+            if (s.size == 0) throw KeyError("pop from an empty set")
             s.popFirst()
         },
         "clear" to { recv, args, kwargs, _ ->
@@ -917,20 +917,39 @@ object Methods {
         if (receiver is BoaInstance) {
             if (receiver.dict.containsKey(name)) return receiver.dict[name]
             val owner = receiver.cls.lookupOwner(name)
-            if (owner != null) {
-                val v = owner.dict[name]
-                return if (v is BoaFunction) BoaMethod(v, receiver, owner) else v
-            }
+            if (owner != null) return bindTo(owner.dict[name], receiver, owner)
             throw AttributeError(
                 "'${receiver.cls.name}' object has no attribute '$name'"
             )
         }
         if (receiver is BoaClass) {
+            // `__name__` is a property of the type itself (a data descriptor
+            // in CPython), so a class attribute of that name never shadows it.
+            if (name == "__name__") return receiver.name
             val owner = receiver.lookupOwner(name)
             if (owner != null) return owner.dict[name]
             throw AttributeError(
                 "type object '${receiver.name}' has no attribute '$name'"
             )
+        }
+        if (receiver is BoaType && name == "__name__") return receiver.name
+        if (receiver is BoaModule) {
+            if (receiver.attrs.containsKey(name)) return receiver.attrs[name]
+            if (name == "__name__") return receiver.name
+            throw AttributeError("module '${receiver.name}' has no attribute '$name'")
+        }
+        // `super().name`: the MRO of the receiver's class, from just after
+        // the class `super` was called in, bound to the receiver.
+        if (receiver is BoaSuper) {
+            val mro = receiver.startClass.mro
+            for (i in mro.indexOf(receiver.thisClass) + 1 until mro.size) {
+                val cls = mro[i]
+                if (cls.dict.containsKey(name)) {
+                    val v = cls.dict[name]
+                    return if (receiver.obj is BoaInstance) bindTo(v, receiver.obj, cls) else v
+                }
+            }
+            throw AttributeError("'super' object has no attribute '$name'")
         }
         // A bound method proxies attribute *reads* to the function it wraps,
         // which is what makes `alice.greet.__name__` work in CPython and what
@@ -960,6 +979,22 @@ object Methods {
     }
 
     /**
+     * A class attribute [v] read through an instance: a user function binds
+     * into a [BoaMethod] reporting [owner]; a builtin function stored in a
+     * built-in class (`BaseException.__init__`) binds as a method
+     * descriptor, so `e.__init__('x')` and `super().__init__('x')` pass the
+     * receiver; anything else is the value itself.
+     */
+    private fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {
+        v is BoaFunction -> BoaMethod(v, receiver, owner)
+        v is BoaCallable && Exceptions.isBuiltin(owner) ->
+            BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
+                v(listOf(r) + args, kwargs, call)
+            }
+        else -> v
+    }
+
+    /**
      * Attribute assignment: `obj.x = v`, `Person.limit = v`, and the
      * `setattr()` builtin.
      *
@@ -973,18 +1008,20 @@ object Methods {
      * every interpreter, so a write to it would leak state across scripts —
      * across *runs* in an embedding host. CPython forbids the same thing for
      * its own reason (`object` is an immutable type), with the message used
-     * here; pin the delete-side wording against the oracle when class
-     * corpora exist.
+     * here, which CPython also uses for deletes (oracle-pinned, 3.12.3). The
+     * built-in exception classes are shared singletons too, and guarded the
+     * same way.
      */
     fun setAttr(receiver: Any?, name: String, value: Any?) {
         when (receiver) {
             is BoaInstance -> receiver.dict[name] = value
             is BoaClass -> {
-                if (receiver === BoaClass.OBJECT) throw TypeError(
-                    "cannot set '$name' attribute of immutable type 'object'"
+                if (receiver === BoaClass.OBJECT || Exceptions.isBuiltin(receiver)) throw TypeError(
+                    "cannot set '$name' attribute of immutable type '${receiver.name}'"
                 )
                 receiver.dict[name] = value
             }
+            is BoaModule -> receiver.attrs[name] = value
             else -> builtinAttrError(receiver, name)
         }
     }
@@ -1011,13 +1048,20 @@ object Methods {
                 receiver.dict.remove(name)
             }
             is BoaClass -> {
-                if (receiver === BoaClass.OBJECT) throw TypeError(
-                    "cannot delete '$name' attribute of immutable type 'object'"
+                if (receiver === BoaClass.OBJECT || Exceptions.isBuiltin(receiver)) throw TypeError(
+                    // CPython's wording for deletes too (one setattro slot), pinned 3.12.3.
+                    "cannot set '$name' attribute of immutable type '${receiver.name}'"
                 )
                 if (!receiver.dict.containsKey(name)) throw AttributeError(
                     "type object '${receiver.name}' has no attribute '$name'"
                 )
                 receiver.dict.remove(name)
+            }
+            is BoaModule -> {
+                if (!receiver.attrs.containsKey(name)) throw AttributeError(
+                    "module '${receiver.name}' has no attribute '$name'"
+                )
+                receiver.attrs.remove(name)
             }
             else -> builtinAttrError(receiver, name)
         }

@@ -78,6 +78,8 @@ object Py {
         is BoaCallable -> "builtin_function_or_method"
         is BoaBoundMethod -> "builtin_function_or_method"
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.typeName(v)
+        is BoaModule -> "module"
+        is BoaSuper -> "super"
         else -> v.javaClass.simpleName
     }
 
@@ -312,11 +314,16 @@ object Py {
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.repr(v)
+        is BoaInstance -> if (Exceptions.isException(v)) Exceptions.repr(v) else v.toString()
         else -> v.toString()
     }
 
-    /** Renders a value the way Python's `str` would (strings unquoted). */
-    fun str(v: Any?): String = if (v is String) v else repr(v)
+    /** Renders a value the way Python's `str` would (strings unquoted, an exception's message). */
+    fun str(v: Any?): String = when {
+        v is String -> v
+        Exceptions.isException(v) -> Exceptions.str(v as BoaInstance)
+        else -> repr(v)
+    }
 
     /** Python's `repr` for strings: quote selection + escapes. */
     private fun strRepr(s: String): String {
@@ -396,7 +403,7 @@ class BoaDict {
     /** `d[key]` — raises Python's `KeyError` (whose message is the key's repr). */
     fun getItem(key: Any?): Any? {
         val k = PyKey(key)
-        if (!map.containsKey(k)) throw KeyError(Py.repr(key))
+        if (!map.containsKey(k)) throw KeyError(key)
         return map[k]
     }
 
@@ -643,6 +650,14 @@ class BoaFunction(
     val paramTypes: Map<String, BoaType> = emptyMap(),
     val returnType: BoaType? = null
 ) {
+    /**
+     * The class whose body defined this function, set when that class is
+     * created: CPython's `__class__` cell, which zero-argument `super()`
+     * reads. Null for functions defined anywhere else.
+     */
+    var definingClass: BoaClass? = null
+        internal set
+
     override fun toString(): String = Py.repr(this)
 }
 

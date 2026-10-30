@@ -108,7 +108,8 @@ class Evaluator(var env: Environment) {
                     kwargs[k.name] = eval(k.value)
                 }
             }
-            invokeCallee(f, args, kwargs, node.pos)
+            if (f === Builtins.SUPER && args.isEmpty() && kwargs.isEmpty()) zeroArgSuper()
+            else invokeCallee(f, args, kwargs, node.pos)
         }
 
         // A lambda expression evaluates to a fresh function closing over the
@@ -207,6 +208,14 @@ class Evaluator(var env: Environment) {
         is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
         is BoaClass -> {
             val instance = BoaInstance(f)
+            // An exception gets its `args` before any `__init__` runs, as
+            // CPython's `BaseException.__new__` gives them, so a subclass
+            // `__init__` that never calls up still has `e.args`.
+            if (Exceptions.isExceptionClass(f)) {
+                Exceptions.prepare(instance, args)
+                if (kwargs.isNotEmpty() && Exceptions.isBuiltin(f.lookupOwner("__init__")))
+                    throw TypeError("${f.name}() takes no keyword arguments")
+            }
             val owner = f.lookupOwner("__init__")
             if (owner == null) {
                 if (args.isNotEmpty() || kwargs.isNotEmpty())
@@ -233,6 +242,22 @@ class Evaluator(var env: Environment) {
             }
         }
         else -> throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
+    }
+
+    /**
+     * Zero-argument `super()`: the class the running method was defined in
+     * (CPython's `__class__` cell, [BoaFunction.definingClass]) and the
+     * method's first argument, with CPython's RuntimeErrors when either is
+     * missing.
+     */
+    private fun zeroArgSuper(): BoaSuper {
+        // CPython's order: the argument first, then the `__class__` cell.
+        val fn = env.function ?: throw RuntimeError("super(): no arguments")
+        val first = fn.def.params.firstOrNull()
+        if (first == null || first.kind != ParamKind.POSITIONAL) throw RuntimeError("super(): no arguments")
+        if (!env.bindings().containsKey(first.name)) throw RuntimeError("super(): arg[0] deleted")
+        val cls = fn.definingClass ?: throw RuntimeError("super(): __class__ cell not found")
+        return Builtins.superOf(cls, env.getRaw(first.name))
     }
 
     /**

@@ -123,15 +123,209 @@ class Parser(
         while (peek().type == TokenType.NEWLINE) next()
     }
 
-    /** A full statement: compound (`if`/`while`/`for`/`when`/`def`/`class`) or a simple-statement line. */
+    /** A full statement: compound (`if`/`while`/`for`/`try`/`with`/`when`/`def`/`class`) or a simple-statement line. */
     private fun statementFull(): List<Stmt> = when {
         peek().type == TokenType.DEF -> listOf(funcDef())
         peek().type == TokenType.CLASS -> listOf(classDef())
         peek().type == TokenType.IF -> listOf(ifStmt())
         peek().type == TokenType.WHILE -> listOf(whileStmt())
         peek().type == TokenType.FOR -> listOf(forStmt())
+        peek().type == TokenType.TRY -> listOf(tryStmt())
+        peek().type == TokenType.WITH -> listOf(withStmt())
         atWhenKeyword() -> listOf(whenStmt())
         else -> simpleLine()
+    }
+
+    // ── try / with / raise / import / assert ────────────────────────────────
+
+    /**
+     * Whether `as` after an expression is unit conversion (Boa) here. False
+     * in the headers of `with` and `except`, where `as` binds a name
+     * (Python's meaning wins); true again inside brackets and calls, so
+     * `with open(p, (q as mm))` still converts.
+     */
+    private var unitAs = true
+
+    private inline fun <T> withUnitAs(value: Boolean, block: () -> T): T {
+        val saved = unitAs
+        unitAs = value
+        try {
+            return block()
+        } finally {
+            unitAs = saved
+        }
+    }
+
+    /** `try: … (except …: …)* [else: …] [finally: …]` — CPython's rules and messages. */
+    private fun tryStmt(): Stmt {
+        val t = next() // 'try'
+        val body = suite("'try' statement")
+        val handlers = ArrayList<ExceptHandler>()
+        while (peek().type == TokenType.EXCEPT) {
+            val e = next()
+            if (handlers.isNotEmpty() && handlers.last().type == null)
+                throw SyntaxError("default 'except:' must be last", e.pos)
+            var type: Node? = null
+            var name: String? = null
+            if (peek().type != TokenType.COLON) {
+                type = withUnitAs(false) { ternary() }
+                if (peek().type == TokenType.COMMA)
+                    throw SyntaxError("multiple exception types must be parenthesized", peek().pos)
+                if (peek().type == TokenType.AS) {
+                    next()
+                    name = expect(TokenType.NAME).value as String
+                }
+            }
+            handlers.add(ExceptHandler(type, name, suite("'except' statement"), e.pos))
+        }
+        val orElse = if (handlers.isNotEmpty() && peek().type == TokenType.ELSE) {
+            next()
+            suite("'else' clause")
+        } else emptyList()
+        val finalBody = if (peek().type == TokenType.FINALLY) {
+            next()
+            suite("'finally' clause")
+        } else emptyList()
+        if (handlers.isEmpty() && finalBody.isEmpty())
+            throw SyntaxError("expected 'except' or 'finally' block", peek().pos)
+        return Try(body, handlers, orElse, finalBody, t.pos)
+    }
+
+    /**
+     * `with item, item: …` and Python 3.10's parenthesized item list
+     * `with (a as x, b as y): …`, told apart from a parenthesized expression
+     * (`with (a) as x:`) by what follows the matching `)`: a `:`.
+     */
+    private fun withStmt(): Stmt {
+        val t = next() // 'with'
+        val items = ArrayList<WithItem>()
+        if (peek().type == TokenType.LPAREN && closingParenThenColon()) {
+            next() // '('
+            while (true) {
+                items.add(withItem())
+                if (peek().type != TokenType.COMMA) break
+                next()
+                if (peek().type == TokenType.RPAREN) break
+            }
+            expect(TokenType.RPAREN)
+        } else {
+            items.add(withItem())
+            while (peek().type == TokenType.COMMA) {
+                next()
+                items.add(withItem())
+            }
+        }
+        return With(items, suite("'with' statement"), t.pos)
+    }
+
+    private fun withItem(): WithItem {
+        val context = withUnitAs(false) { ternary() }
+        val target = if (peek().type == TokenType.AS) {
+            next()
+            asTarget(postfix())
+        } else null
+        return WithItem(context, target)
+    }
+
+    /** At a `(`: whether its matching `)` is directly followed by `:`. */
+    private fun closingParenThenColon(): Boolean {
+        var depth = 0
+        var i = pos
+        while (i < tokens.size) {
+            when (tokens[i].type) {
+                TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> depth++
+                TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE -> {
+                    depth--
+                    if (depth == 0) return i + 1 < tokens.size && tokens[i + 1].type == TokenType.COLON
+                }
+                TokenType.NEWLINE, TokenType.EOF -> return false
+                else -> {}
+            }
+            i++
+        }
+        return false
+    }
+
+    /** `raise`, `raise exc`, `raise exc from cause`. */
+    private fun raiseStmt(): Stmt {
+        val t = next() // 'raise'
+        if (peek().type !in EXPR_START) return Raise(null, null, t.pos)
+        val exc = ternary()
+        val cause = if (peek().type == TokenType.FROM) {
+            next()
+            ternary()
+        } else null
+        return Raise(exc, cause, t.pos)
+    }
+
+    /** A dotted module name: `math`, `ki.bio`. */
+    private fun dottedName(): String {
+        val sb = StringBuilder(expect(TokenType.NAME).value as String)
+        while (peek().type == TokenType.DOT) {
+            next()
+            sb.append('.').append(expect(TokenType.NAME).value as String)
+        }
+        return sb.toString()
+    }
+
+    /** `import a.b [as c], …` */
+    private fun importStmt(): Stmt {
+        val t = next() // 'import'
+        val names = ArrayList<Alias>()
+        while (true) {
+            val name = dottedName()
+            val asName = if (peek().type == TokenType.AS) {
+                next()
+                expect(TokenType.NAME).value as String
+            } else null
+            names.add(Alias(name, asName))
+            if (peek().type != TokenType.COMMA) break
+            next()
+        }
+        return Import(names, t.pos)
+    }
+
+    /** `from [.]module import name [as n], …` / `from module import (…)` / `from module import *` */
+    private fun fromStmt(): Stmt {
+        val t = next() // 'from'
+        var level = 0
+        while (peek().type == TokenType.DOT || peek().type == TokenType.DOTDOT) {
+            level += if (next().type == TokenType.DOT) 1 else 2
+        }
+        val module = if (peek().type == TokenType.NAME) dottedName() else ""
+        if (level == 0 && module.isEmpty()) throw SyntaxError("invalid syntax", peek().pos)
+        expect(TokenType.IMPORT)
+        if (peek().type == TokenType.STAR) {
+            next()
+            return ImportFrom(module, listOf(Alias("*", null)), level, t.pos)
+        }
+        val parenthesized = peek().type == TokenType.LPAREN
+        if (parenthesized) next()
+        val names = ArrayList<Alias>()
+        while (true) {
+            val name = expect(TokenType.NAME).value as String
+            val asName = if (peek().type == TokenType.AS) {
+                next()
+                expect(TokenType.NAME).value as String
+            } else null
+            names.add(Alias(name, asName))
+            if (peek().type != TokenType.COMMA) break
+            next()
+            if (parenthesized && peek().type == TokenType.RPAREN) break
+        }
+        if (parenthesized) expect(TokenType.RPAREN)
+        return ImportFrom(module, names, level, t.pos)
+    }
+
+    /** `assert test[, msg]` */
+    private fun assertStmt(): Stmt {
+        val t = next() // 'assert'
+        val test = ternary()
+        val msg = if (peek().type == TokenType.COMMA) {
+            next()
+            ternary()
+        } else null
+        return Assert(test, msg, t.pos)
     }
 
     /** `small_stmt (';' small_stmt)* [';'] NEWLINE` */
@@ -453,6 +647,16 @@ class Parser(
      * recursing into block bodies and when-expression branch bodies, but
      * never into nested function bodies, which are their own scopes.
      */
+    /** The names a binding target binds (`x`, `(a, b)`); subscripts and attributes bind none. */
+    private fun targetNames(target: Node?, bound: MutableSet<String>) {
+        when (target) {
+            is Name -> bound.add(target.id)
+            is TupleLit -> target.items.forEach { targetNames(it, bound) }
+            is ListLit -> target.items.forEach { targetNames(it, bound) }
+            else -> {}
+        }
+    }
+
     private fun collectBindings(
         stmts: List<Stmt>,
         bound: MutableSet<String>,
@@ -492,6 +696,21 @@ class Parser(
                 for (b in s.branches) collectBindings(b.body, bound, globals, nonlocals)
                 s.orElse?.let { collectBindings(it, bound, globals, nonlocals) }
             }
+            is Try -> {
+                collectBindings(s.body, bound, globals, nonlocals)
+                for (h in s.handlers) {
+                    h.name?.let { bound.add(it) }
+                    collectBindings(h.body, bound, globals, nonlocals)
+                }
+                collectBindings(s.orElse, bound, globals, nonlocals)
+                collectBindings(s.finalBody, bound, globals, nonlocals)
+            }
+            is With -> {
+                for (item in s.items) targetNames(item.target, bound)
+                collectBindings(s.body, bound, globals, nonlocals)
+            }
+            is Import -> for (a in s.names) bound.add(a.asName ?: a.name.substringBefore('.'))
+            is ImportFrom -> for (a in s.names) if (a.name != "*") bound.add(a.asName ?: a.name)
             is FunctionDef -> bound.add(s.name) // its body is a separate scope
             is ClassDef -> bound.add(s.name)    // its body is a separate namespace
             is GlobalDecl -> globals.addAll(s.names)
@@ -773,7 +992,8 @@ class Parser(
         if (peek().type != TokenType.NEWLINE) {
             // Inline suite: simple statements only.
             val t = peek().type
-            if (t == TokenType.IF || t == TokenType.WHILE || t == TokenType.FOR)
+            if (t == TokenType.IF || t == TokenType.WHILE || t == TokenType.FOR ||
+                t == TokenType.TRY || t == TokenType.WITH)
                 throw SyntaxError("invalid syntax", peek().pos)
             return simpleLine()
         }
@@ -826,6 +1046,10 @@ class Parser(
                 if (loopDepth == 0) throw SyntaxError("'continue' not properly in loop", t.pos)
                 return ContinueStmt(t.pos)
             }
+            TokenType.RAISE -> return raiseStmt()
+            TokenType.IMPORT -> return importStmt()
+            TokenType.FROM -> return fromStmt()
+            TokenType.ASSERT -> return assertStmt()
             else -> {}
         }
         val first = testlist()
@@ -966,7 +1190,7 @@ class Parser(
      */
     private fun asExpr(): Node {
         var node = rangeExpr()
-        while (peek().type == TokenType.AS) {
+        while (unitAs && peek().type == TokenType.AS) {
             val t = next()
             if (!kiSyntax) throw SyntaxError("invalid syntax", t.pos)
             val target = next()
@@ -1187,13 +1411,13 @@ class Parser(
             node = when (t.type) {
                 TokenType.LPAREN -> {
                     next()
-                    val (args, keywords) = callArguments()
+                    val (args, keywords) = withUnitAs(true) { callArguments() }
                     expect(TokenType.RPAREN)
                     Call(node, args, t.pos, keywords)
                 }
                 TokenType.LBRACKET -> {
                     next()
-                    val index = subscriptIndex(t.pos)
+                    val index = withUnitAs(true) { subscriptIndex(t.pos) }
                     expect(TokenType.RBRACKET)
                     Subscript(node, index, t.pos)
                 }
@@ -1446,7 +1670,7 @@ class Parser(
                 next()
                 Name(tok.value as String, tok.pos)
             }
-            TokenType.LPAREN -> {
+            TokenType.LPAREN -> withUnitAs(true) {
                 next()
                 if (peek().type == TokenType.RPAREN) {
                     next()
@@ -1456,7 +1680,7 @@ class Parser(
                 expect(TokenType.RPAREN)
                 inner
             }
-            TokenType.LBRACKET -> {
+            TokenType.LBRACKET -> withUnitAs(true) {
                 next()
                 if (peek().type == TokenType.RBRACKET) {
                     next()
@@ -1469,7 +1693,7 @@ class Parser(
                 expect(TokenType.RBRACKET)
                 ListLit(items)
             }
-            TokenType.LBRACE -> {
+            TokenType.LBRACE -> withUnitAs(true) {
                 next()
                 braceDisplay(tok.pos)
             }

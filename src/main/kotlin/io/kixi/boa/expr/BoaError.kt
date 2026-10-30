@@ -19,6 +19,14 @@ open class BoaError(
 
     /** Python-style single-line rendering, e.g. `ZeroDivisionError: division by zero`. */
     open fun render(): String = "$kind: $detail"
+
+    /**
+     * The Python exception object for this error, once something has needed
+     * it (an `except` clause, a `with` block's `__exit__`); see
+     * [Exceptions.instanceFor]. Cached so the same error is the same object
+     * everywhere it is caught, as `except E as e: ... raise` requires.
+     */
+    internal var materialized: BoaInstance? = null
 }
 
 /** Raised for malformed input during lexing or parsing. */
@@ -64,10 +72,11 @@ class IndexError(detail: String) : BoaError("IndexError", detail)
 
 /**
  * Raised when a dict key is missing. Python renders `KeyError` with the *repr*
- * of the key rather than a sentence, e.g. `KeyError: 'name'` — [detail] must
- * therefore already be the repr of the missing key.
+ * of the key rather than a sentence, e.g. `KeyError: 'name'`, so [detail] is
+ * the repr of [key]; [key] itself is the exception's `args[0]` when a script
+ * catches it (`except KeyError as e: e.args[0]`).
  */
-class KeyError(detail: String) : BoaError("KeyError", detail)
+class KeyError(val key: Any?) : BoaError("KeyError", Py.repr(key))
 
 /** Raised when a numeric result is too large to represent (e.g. int → float). */
 class OverflowError(detail: String) : BoaError("OverflowError", detail)
@@ -89,3 +98,24 @@ class StopIteration(detail: String = "") : BoaError("StopIteration", detail) {
  * (e.g. results that would require complex numbers).
  */
 class BoaUnsupported(detail: String) : BoaError("NotImplementedError", detail)
+
+/** `ModuleNotFoundError` / `ImportError` from `import` (see [Modules]). */
+class ImportError(kind: String, detail: String) : BoaError(kind, detail)
+
+/**
+ * A Python-level exception in flight: the [instance] a `raise` statement
+ * raised (or that an `except` clause materialized from an interpreter
+ * error and re-raised). Renders as CPython's last traceback line:
+ * `AssayError: bad well`, or the bare class name when `str(e)` is empty.
+ */
+class BoaRaise(val instance: BoaInstance, pos: Int = -1) :
+    BoaError(instance.cls.name, Exceptions.str(instance), pos) {
+    init {
+        materialized = instance
+    }
+
+    override fun render(): String = if (detail.isEmpty()) kind else super.render()
+}
+
+/** A `RuntimeError` raised by the interpreter itself (`raise` with nothing to re-raise, `super()` misuse). */
+class RuntimeError(detail: String) : BoaError("RuntimeError", detail)

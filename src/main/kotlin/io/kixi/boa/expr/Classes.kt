@@ -194,6 +194,25 @@ class BoaInstance(val cls: BoaClass) {
 }
 
 /**
+ * What `super()` and `super(C, obj)` return: attribute lookup that starts
+ * *after* [thisClass] in the MRO of [obj]'s class, binding what it finds to
+ * [obj] (see `Methods.getAttr`). So `super().__init__(msg)` in an
+ * `AssayError(ValueError)` method reaches `ValueError`'s (that is,
+ * `BaseException`'s) `__init__` with `self` already bound.
+ *
+ * @property obj An instance of [thisClass] (or of a subclass), or a class
+ *               that is [thisClass] or a subclass of it.
+ */
+class BoaSuper(val thisClass: BoaClass, val obj: Any?) {
+
+    /** The class whose MRO is searched: [obj]'s class, or [obj] itself when it is a class. */
+    val startClass: BoaClass get() = if (obj is BoaClass) obj else (obj as BoaInstance).cls
+
+    /** CPython's `<super: <class 'B'>, <B object>>`. */
+    override fun toString(): String = "<super: <class '${thisClass.name}'>, <${startClass.name} object>>"
+}
+
+/**
  * A user-defined method bound to its receiver — the value `alice.greet`
  * produces.
  *

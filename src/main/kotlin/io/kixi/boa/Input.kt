@@ -34,7 +34,7 @@ object Input {
         /** True when the line's first token is a block-introducing keyword. */
         val startsCompound: Boolean
 
-        /** True when the line's first token is `elif` or `else` (attaches to a prior chunk). */
+        /** True when the line's first token is `elif`, `else`, `except` or `finally` (attaches to a prior chunk). */
         val startsContinuationClause: Boolean
 
         /** True when the line starts at column 0 (no leading whitespace). */
@@ -51,9 +51,12 @@ object Input {
             // ending in `:` sets block mode through [endsWithColon].
             startsCompound = startsWithWord(trimmed, "if") ||
                     startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for") ||
-                    startsWithWord(trimmed, "def") || startsWithWord(trimmed, "class")
+                    startsWithWord(trimmed, "def") || startsWithWord(trimmed, "class") ||
+                    startsWithWord(trimmed, "try") || startsWithWord(trimmed, "with")
+            // `except` and `finally` attach to a `try` as `elif`/`else` attach to an `if`.
             startsContinuationClause =
-                startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else")
+                startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else") ||
+                        startsWithWord(trimmed, "except") || startsWithWord(trimmed, "finally")
 
             var quote = '\u0000'
             var lastSig = '\u0000'

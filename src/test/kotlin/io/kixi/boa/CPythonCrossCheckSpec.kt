@@ -90,6 +90,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("flow_random_cases.txt")) shouldBe load("flow_random_expected.txt")
     }
 
+    test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {
+        boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
+    }
+
     // Quarantined until Boa implements the `complex` type: these cases produce
     // complex results in CPython, where Boa currently raises
     // NotImplementedError by design. When complex lands, flip xtest → test and

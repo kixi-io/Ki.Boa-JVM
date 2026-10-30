@@ -1,0 +1,666 @@
+#===
+ValueError
+ValueError('x')
+ValueError()
+ValueError('a', 1)
+str(ValueError()), str(ValueError('x')), str(ValueError('a', 1))
+str(KeyError('a')), repr(KeyError('a'))
+type(ValueError('x'))
+ValueError.__name__, type(KeyError('k')).__name__
+#===
+issubclass(ZeroDivisionError, ArithmeticError)
+issubclass(KeyError, (IndexError, LookupError))
+issubclass(KeyboardInterrupt, Exception)
+issubclass(KeyboardInterrupt, BaseException)
+issubclass(FileNotFoundError, OSError)
+issubclass(UnboundLocalError, NameError)
+issubclass(bool, int), issubclass(int, object), issubclass(int, bool)
+issubclass(ValueError, object)
+issubclass(5, int)
+issubclass(int, 5)
+#===
+e = ValueError('a', 2)
+e.args
+isinstance(e, Exception), isinstance(e, LookupError), isinstance(e, BaseException)
+IOError is OSError, EnvironmentError is OSError
+ValueError(x=1)
+ValueError('x') == ValueError('x')
+hasattr(e, 'args')
+#===
+try:
+    1 / 0
+except ZeroDivisionError as e:
+    print('caught', e)
+
+#===
+try:
+    1 / 0
+except ArithmeticError as e:
+    print(type(e).__name__, e.args)
+
+#===
+try:
+    [][1]
+except (KeyError, IndexError) as e:
+    print('lookup', e)
+
+#===
+try:
+    {}['k']
+except LookupError as e:
+    print(repr(e), e.args, str(e))
+
+#===
+try:
+    undefined_name
+except:
+    print('bare')
+
+#===
+try:
+    5
+except:
+    pass
+
+#===
+try:
+    1 / 0
+except KeyError:
+    print('no')
+
+#===
+try:
+    pass
+except ZeroDivisionError:
+    print('handled')
+else:
+    1 / 0
+
+#===
+try:
+    1 / 0
+except ZeroDivisionError as e:
+    pass
+
+e
+#===
+try:
+    pass
+except undefined_name:
+    pass
+
+print('handler types are evaluated only when needed')
+#===
+try:
+    1 / 0
+except 5:
+    pass
+
+#===
+try:
+    1 / 0
+except (ValueError, 5):
+    pass
+
+#===
+try:
+    1 / 0
+except undefined_name:
+    pass
+
+#===
+def f(x):
+    try:
+        r = 10 / x
+    except ZeroDivisionError:
+        print('zero')
+        return -1
+    else:
+        print('ok')
+        return r
+    finally:
+        print('finally')
+
+f(2)
+f(0)
+#===
+def g():
+    try:
+        return 1
+    finally:
+        return 2
+
+g()
+#===
+def h():
+    try:
+        1 / 0
+    finally:
+        return 'swallowed'
+
+h()
+#===
+def k():
+    try:
+        return 'try'
+    finally:
+        print('cleanup')
+
+k()
+#===
+for i in range(3):
+    try:
+        if i == 1:
+            continue
+        print('body', i)
+    finally:
+        print('fin', i)
+
+#===
+while True:
+    try:
+        break
+    finally:
+        print('fin')
+
+print('out')
+#===
+try:
+    1 / 0
+finally:
+    print('runs first')
+
+#===
+try:
+    x = 1
+except ValueError:
+    x = 2
+else:
+    x = 3
+finally:
+    x = x * 10
+
+x
+#===
+def attempt(f):
+    try:
+        f()
+    except Exception as e:
+        return type(e).__name__ + ': ' + str(e)
+
+attempt(lambda: 1 / 0)
+attempt(lambda: int('x'))
+attempt(lambda: [][3])
+attempt(lambda: {}['k'])
+attempt(lambda: undefined)
+attempt(lambda: None.foo)
+attempt(lambda: 'a' + 1)
+attempt(lambda: len(5))
+attempt(lambda: 2 ** 10000 * 1.0)
+#===
+try:
+    1 / 0
+except Exception as e:
+    print(isinstance(e, ArithmeticError), isinstance(e, ZeroDivisionError), isinstance(e, ValueError))
+
+#===
+def f():
+    try:
+        x
+        x = 1
+    except NameError as e:
+        return type(e).__name__
+
+f()
+#===
+it = iter([])
+try:
+    next(it)
+except StopIteration as e:
+    print('done', e.args)
+
+#===
+try:
+    {}['k']
+except KeyError as e:
+    print(str(e), e.args)
+
+#===
+try:
+    try:
+        raise KeyboardInterrupt
+    except Exception:
+        print('wrong')
+except BaseException as e:
+    print('base', repr(e))
+
+#===
+raise ValueError('bad well')
+#===
+raise ValueError
+#===
+raise 5
+#===
+raise
+#===
+raise int
+#===
+class AssayError(ValueError):
+    pass
+
+try:
+    raise AssayError('plate 3', 7)
+except ValueError as e:
+    print(type(e).__name__, e.args, str(e), repr(e))
+
+raise AssayError('plate 4')
+#===
+class AssayError(Exception):
+    def __init__(self, well, reading):
+        super().__init__(f'bad reading {reading} in {well}')
+        self.well = well
+        self.reading = reading
+
+try:
+    raise AssayError('B7', 3.5)
+except AssayError as e:
+    print(e, e.well, e.reading, e.args)
+
+raise AssayError('A1', 0)
+#===
+class E(Exception):
+    def __init__(self, code):
+        self.code = code
+
+e = E(42)
+e.args, e.code, str(e)
+#===
+class E(Exception):
+    pass
+
+try:
+    raise E
+except E as e:
+    print(repr(e), e.args)
+
+E(x=1)
+#===
+try:
+    try:
+        1 / 0
+    except ZeroDivisionError as e:
+        raise ValueError('wrapped') from e
+except ValueError as v:
+    print(type(v.__cause__).__name__, v.__suppress_context__, type(v.__context__).__name__)
+
+#===
+try:
+    try:
+        {}['x']
+    except KeyError:
+        raise ValueError('clean') from None
+except ValueError as v:
+    print(v.__cause__, v.__suppress_context__, repr(v.__context__))
+
+#===
+try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        [][0]
+except IndexError as e:
+    print(repr(e), repr(e.__context__), e.__cause__, e.__suppress_context__)
+
+#===
+try:
+    raise ValueError('x') from 5
+except TypeError as e:
+    print(e)
+
+#===
+try:
+    raise ValueError('x') from KeyError
+except ValueError as e:
+    print(repr(e.__cause__))
+
+#===
+try:
+    try:
+        int('x')
+    except ValueError as first:
+        saved = first
+        raise
+except ValueError as second:
+    print(second is saved, second)
+
+#===
+try:
+    1 / 0
+except ZeroDivisionError:
+    pass
+
+raise
+#===
+try:
+    1 / 0
+except ZeroDivisionError:
+    try:
+        [][0]
+    except IndexError:
+        pass
+    raise
+
+#===
+e = ValueError('reuse')
+try:
+    raise e
+except ValueError as caught:
+    print(caught is e)
+
+#===
+try:
+    pass
+except:
+    pass
+except ValueError:
+    pass
+
+#===
+try:
+    pass
+
+x = 1
+#===
+class A:
+    def hello(self):
+        return 'A'
+
+class B(A):
+    def hello(self):
+        return 'B' + super().hello()
+
+class C(B):
+    def hello(self):
+        return 'C' + super().hello()
+
+C().hello()
+super(B, C()).hello()
+super(C, C()).hello()
+#===
+class Base:
+    def who(self):
+        return ['Base']
+
+class L(Base):
+    def who(self):
+        return ['L'] + super().who()
+
+class R(Base):
+    def who(self):
+        return ['R'] + super().who()
+
+class D(L, R):
+    def who(self):
+        return ['D'] + super().who()
+
+D().who()
+#===
+class P:
+    def __init__(self, x):
+        self.x = x
+
+class Q(P):
+    def __init__(self, x, y):
+        super().__init__(x)
+        self.y = y
+
+q = Q(1, 2)
+q.x, q.y
+#===
+super()
+#===
+def f():
+    return super()
+
+f()
+#===
+def f(x):
+    return super()
+
+f(1)
+#===
+class A:
+    pass
+
+super(A, 5)
+#===
+class A:
+    def m(self):
+        return super().nothing
+
+A().m()
+#===
+assert True
+assert 1 == 1, 'fine'
+assert False
+#===
+assert 1 == 2, 'nope'
+#===
+try:
+    assert [], ('empty', 3)
+except AssertionError as e:
+    print(e.args)
+
+#===
+class Plate:
+    def __init__(self, name):
+        self.name = name
+    def __enter__(self):
+        print('open', self.name)
+        return self
+    def __exit__(self, t, v, tb):
+        print('close', self.name, t.__name__ if t else None, v)
+        return False
+
+with Plate('P1') as p:
+    print('using', p.name)
+
+with Plate('P2'):
+    1 / 0
+
+def f():
+    with Plate('P3') as p:
+        return p.name
+
+f()
+with Plate('A') as a, Plate('B') as b:
+    print(a.name, b.name)
+
+with (Plate('C') as c,
+      Plate('D') as d):
+    print('both', c.name, d.name)
+
+with (Plate('X')) as x:
+    print(x.name)
+
+for i in range(3):
+    with Plate(str(i)):
+        if i == 1:
+            break
+
+#===
+class Quiet:
+    def __enter__(self):
+        return 'q'
+    def __exit__(self, *exc):
+        print('exit', exc[0].__name__ if exc[0] else exc)
+        return True
+
+with Quiet() as q:
+    print(q)
+    raise KeyError('k')
+
+print('after')
+with Quiet():
+    pass
+
+#===
+class Pair:
+    def __enter__(self):
+        return (1, 2)
+    def __exit__(self, t, v, tb):
+        pass
+
+with Pair() as (a, b):
+    print(a + b)
+
+#===
+with 5:
+    pass
+
+#===
+class Half:
+    def __enter__(self):
+        return self
+
+with Half():
+    pass
+
+#===
+class NoEnter:
+    def __exit__(self, t, v, tb):
+        pass
+
+with NoEnter():
+    pass
+
+#===
+class Loud:
+    def __enter__(self):
+        raise ValueError('enter failed')
+    def __exit__(self, t, v, tb):
+        print('exit should not run')
+
+with Loud():
+    print('body should not run')
+
+#===
+class Rethrow:
+    def __enter__(self):
+        return self
+    def __exit__(self, t, v, tb):
+        raise RuntimeError('from exit')
+
+try:
+    with Rethrow():
+        1 / 0
+except RuntimeError as e:
+    print(e, repr(e.__context__))
+
+#===
+import math
+math
+type(math)
+math.pi, math.e, math.tau
+math.sqrt(16)
+math.floor(2.7), math.ceil(-2.5), math.trunc(-2.5)
+math.__name__
+math.foo
+#===
+import math as m
+m.tau
+#===
+from math import pi, sqrt as root
+pi, root(2)
+#===
+from math import *
+e, floor(-0.5), inf
+#===
+from math import (pi,
+                  tau,)
+tau / pi
+#===
+import nosuch
+#===
+import math.nosuch
+#===
+from math import foo
+#===
+from nosuch import foo
+#===
+import math, math
+math.e
+#===
+def f():
+    import math
+    return math.sqrt(9)
+
+f()
+math
+#===
+try:
+    import nosuch
+except ImportError as e:
+    print(type(e).__name__, e)
+
+#===
+import math
+math.isclose(0.1 + 0.2, 0.3), 0.1 + 0.2 == 0.3
+math.isclose(1.0, 1.1, rel_tol=0.2), math.isclose(0.0, 1e-10, abs_tol=1e-9)
+math.fsum([0.1] * 10), sum([0.1] * 10)
+math.factorial(20), math.factorial(0)
+math.gcd(12, 18), math.lcm(4, 6), math.gcd(), math.gcd(-4, 6)
+math.comb(10, 3), math.perm(5, 2), math.perm(5)
+math.log(100, 10), math.log10(1000), math.log2(8), math.log(math.e)
+math.hypot(3, 4), math.hypot(1, 2, 2)
+math.degrees(math.pi), math.radians(180)
+math.atan2(1, 1), math.sin(0), math.cos(0)
+math.copysign(3, -0.0), math.fmod(7, -3), math.fabs(-2)
+math.isnan(math.nan), math.isinf(math.inf), math.isfinite(1e308)
+math.prod([1, 2, 3, 4]), math.prod([]), math.prod([2, 3], start=10)
+math.pow(2, 10), math.exp(0)
+math.floor(-0.5), math.ceil(1e20), math.floor(True)
+#===
+import math
+math.sqrt(-1)
+#===
+import math
+math.log(0)
+#===
+import math
+math.exp(1000)
+#===
+import math
+math.factorial(-1)
+#===
+import math
+math.factorial(2.5)
+#===
+import math
+math.sqrt('x')
+#===
+import math
+math.pow(0, -1)
+#===
+import math
+math.floor(math.inf)
+#===
+import math
+math.floor(math.nan)
+#===
+sum([0.1] * 10), sum([0.1] * 10, 0.0), sum([0.1, 0.2, 0.3])
+sum([1, 0.1, 0.2, 2 ** 70, 0.3]), sum([True, 0.5, 0.25]), sum([0.1, 0.2, 0.3], start=True)
+sum([1e308, 1e308, -1e308]), sum([float('inf'), 1.0]), sum([-0.0]), sum([-0.0], -0.0)
+sum([1e100, 1.0, -1e100, 1.0]), sum([2 ** 64, 0.5, 2 ** 64]), sum([], 0.5)
+sum([-332.4772, 586.51159, 31, -321.4077, 316.45, -431.626094, 483.12444, -351.9, -213.8724, 226.64])
+sum([-2, 302.13, 0.1, -851.812285, 139.4, -1e+16, 0.1, -19, 843.7021, -904.93, -828.78893, 0.3])
+sum([1e-09, -131.984, False])
+sum([25, False, 76.88])
+sum([-32, 0.1, 457.15506, 10, -343.4, 669.478063, 41])
+sum([False, 0.2, 1e+16, 1e-09, -832.621108, 161.2, -4, 13])
+sum([50, 740.8, -321.4, 957.815245, False, -742.73])
+sum([-903.7, -255.9, 545.2, 279.031696, 1e+16, -555.0897])
+sum([3.3, 142.88, False, 523.5, 0.2, 0.2, 721.949826, 696.004, 641.043])
+sum([233.5254, 511.85622, 0.2, 4, False])
+sum([420.5469, -49, True, -602.308])
+sum([586.1, 520.5259])

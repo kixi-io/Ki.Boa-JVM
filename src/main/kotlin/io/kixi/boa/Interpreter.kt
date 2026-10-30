@@ -54,6 +54,17 @@ class Environment(
 
     private val vars = LinkedHashMap<String, Any?>()
 
+    /**
+     * The function whose call this frame is; null for module and class-body
+     * frames. Zero-argument `super()` reads it for the defining class and the
+     * first argument, which is what CPython's `__class__` cell gives it.
+     */
+    internal var function: BoaFunction? = null
+
+    /** Functions a class body's `def`s created, given their class once it exists (for `super()`). */
+    internal val classBodyFunctions: MutableList<BoaFunction>? =
+        if (qualnamePrefix != null) ArrayList() else null
+
     /** Enforced annotations (`x: int = ...`) — full Boa mode only. */
     private val declared = HashMap<String, BoaType>()
 
@@ -199,6 +210,23 @@ class Environment(
         else
             "can't assign value of type '${Py.typeName(v)}' to variable '$name: ${t.name}'"
     )
+
+    /**
+     * Removes [name]'s binding where an assignment would have put it: what
+     * the end of an `except ... as name:` handler does (CPython deletes the
+     * name so the exception's traceback does not keep the frame alive). An
+     * absent name is not an error, as CPython's `name = None; del name`.
+     */
+    internal fun unbind(name: String) {
+        if (!isModule) {
+            if (name in globalDecls) return module.unbind(name)
+            if (name in nonlocalDecls) {
+                nonlocalOwner(name)?.vars?.remove(name)
+                return
+            }
+        }
+        vars.remove(name)
+    }
 
     /** Kotlin interop: raw access to this frame's binding map. */
     fun bindings(): Map<String, Any?> = vars
@@ -427,7 +455,227 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             is ContinueStmt -> throw ContinueSignal
             is PassStmt -> {}
 
+            is Try -> execTry(stmt, echo)
+            is With -> execWith(stmt.items, 0, stmt.body, echo)
+            is Raise -> execRaise(stmt)
+            is Assert ->
+                if (!Py.truthy(evaluator.eval(stmt.test))) {
+                    val args = stmt.msg?.let { listOf(evaluator.eval(it)) } ?: emptyList()
+                    throw BoaRaise(Exceptions.create(Exceptions.ASSERTION_ERROR, args), stmt.pos)
+                }
+            is Import -> execImport(stmt)
+            is ImportFrom -> execImportFrom(stmt)
+
             else -> execSimple(stmt)
+        }
+    }
+
+    // ── exceptions ──────────────────────────────────────────────────────────
+
+    /**
+     * The exceptions whose `except` clauses (or `with` exits) are running,
+     * innermost last: what a bare `raise` re-raises, and the `__context__`
+     * of an exception raised while handling another.
+     */
+    private val handling = ArrayList<BoaError>()
+
+    /**
+     * Runs [body] as the handler of [e]: [e] is the exception being handled
+     * meanwhile, and one raised out of [body] gets it as its `__context__`.
+     */
+    private inline fun <T> handlingOf(e: BoaError, body: () -> T): T {
+        handling.add(e)
+        try {
+            return body()
+        } catch (raised: BoaError) {
+            if (raised !== e) chain(raised, e)
+            throw raised
+        } finally {
+            handling.removeAt(handling.size - 1)
+        }
+    }
+
+    /** Sets [raised]'s `__context__` to [handled] unless it already has one (or is it). */
+    private fun chain(raised: BoaError, handled: BoaError) {
+        val inst = Exceptions.instanceFor(raised)
+        val ctx = Exceptions.instanceFor(handled)
+        if (inst !== ctx && inst.dict["__context__"] == null) inst.dict["__context__"] = ctx
+    }
+
+    /**
+     * `try` / `except` / `else` / `finally`. The handlers see only the body's
+     * exceptions (not the `else` clause's); the `finally` clause runs on
+     * every exit, and whatever it raises, returns or breaks with replaces
+     * what was pending (Kotlin's `finally` and Python's agree on that).
+     * Only Boa errors are catchable: Kotlin's control-flow signals (`return`,
+     * `break`, `continue`) pass through the handlers to the `finally`.
+     */
+    private fun execTry(stmt: Try, echo: (String) -> Unit) {
+        try {
+            var completed = false
+            try {
+                execStmts(stmt.body, echo)
+                completed = true
+            } catch (e: BoaError) {
+                if (stmt.handlers.isEmpty()) throw e
+                val inst = Exceptions.instanceFor(e)
+                handling.lastOrNull()?.let { if (it !== e) chain(e, it) }
+                val handler = handlingOf(e) {
+                    stmt.handlers.firstOrNull { h ->
+                        h.type == null || Exceptions.matches(inst, evaluator.eval(h.type))
+                    }
+                } ?: throw e
+                handlingOf(e) {
+                    val name = handler.name
+                    if (name != null) env.assign(name, inst)
+                    try {
+                        execStmts(handler.body, echo)
+                    } finally {
+                        if (name != null) env.unbind(name)
+                    }
+                }
+            }
+            if (completed) execStmts(stmt.orElse, echo)
+        } finally {
+            if (stmt.finalBody.isNotEmpty()) execStmts(stmt.finalBody, echo)
+        }
+    }
+
+    /**
+     * `raise`, `raise E`, `raise E(...)`, `raise E from cause`. A class is
+     * instantiated with no arguments; the cause may be an exception, a class
+     * (instantiated) or None (`from None` suppresses the context display).
+     */
+    private fun execRaise(stmt: Raise) {
+        if (stmt.exc == null) {
+            throw handling.lastOrNull() ?: RuntimeError("No active exception to reraise")
+        }
+        val instantiate: (BoaClass) -> Any? = { evaluator.invokeCallee(it, emptyList(), emptyMap()) }
+        val inst = Exceptions.raisable(evaluator.eval(stmt.exc), instantiate)
+        if (stmt.cause != null) {
+            val c = evaluator.eval(stmt.cause)
+            inst.dict["__cause__"] = when {
+                c == null -> null
+                Exceptions.isException(c) || Exceptions.isExceptionClass(c) -> Exceptions.raisable(c, instantiate)
+                else -> throw TypeError("exception causes must derive from BaseException")
+            }
+            inst.dict["__suppress_context__"] = true
+        }
+        throw BoaRaise(inst, stmt.pos)
+    }
+
+    /**
+     * One `with` item and, recursively, the rest: `with a, b: body` is
+     * `with a: with b: body`. The manager's `__exit__` runs on every exit:
+     * with the exception's class, instance and traceback (None) when the
+     * block raised, its truthy result suppressing the exception; with three
+     * Nones otherwise, including `return`, `break` and `continue`.
+     */
+    private fun execWith(items: List<WithItem>, i: Int, body: List<Stmt>, echo: (String) -> Unit) {
+        if (i == items.size) return execStmts(body, echo)
+        val item = items[i]
+        val manager = evaluator.eval(item.context)
+        val (enter, exit) = contextProtocol(manager)
+        val value = enter()
+        var exitPending = true
+        try {
+            item.target?.let { assignTo(it, value) }
+            execWith(items, i + 1, body, echo)
+        } catch (e: BoaError) {
+            exitPending = false
+            val inst = Exceptions.instanceFor(e)
+            val suppress = handlingOf(e) { Py.truthy(exit(inst.cls, inst, null)) }
+            if (!suppress) throw e
+        } finally {
+            if (exitPending) exit(null, null, null)
+        }
+    }
+
+    /**
+     * A context manager's enter and exit: a native [BoaContextManager]'s own,
+     * or `__enter__` / `__exit__` looked up on an instance's class (never the
+     * instance, as CPython does), with CPython's messages when one is missing.
+     */
+    private fun contextProtocol(m: Any?): Pair<() -> Any?, (Any?, Any?, Any?) -> Any?> {
+        if (m is BoaContextManager) return Pair({ m.enter() }, { t, v, tb -> m.exit(t, v, tb) })
+        val unsupported = "'${Py.typeName(m)}' object does not support the context manager protocol"
+        if (m !is BoaInstance) throw TypeError(unsupported)
+        val enterOwner = m.cls.lookupOwner("__enter__") ?: throw TypeError(unsupported)
+        val exitOwner = m.cls.lookupOwner("__exit__")
+            ?: throw TypeError("$unsupported (missed __exit__ method)")
+        fun bound(owner: BoaClass, name: String): Any? = when (val f = owner.dict[name]) {
+            is BoaFunction -> BoaMethod(f, m, owner)
+            else -> f
+        }
+        val enter = bound(enterOwner, "__enter__")
+        val exit = bound(exitOwner, "__exit__")
+        return Pair(
+            { evaluator.invokeCallee(enter, emptyList(), emptyMap()) },
+            { t, v, tb -> evaluator.invokeCallee(exit, listOf(t, v, tb), emptyMap()) }
+        )
+    }
+
+    // ── imports ─────────────────────────────────────────────────────────────
+
+    /** This interpreter's loaded modules by dotted name: its `sys.modules`. */
+    private val modules = HashMap<String, BoaModule>()
+
+    /**
+     * Loads [name] and its parents (`ki.bio` loads `ki`, then `ki.bio`, and
+     * sets `bio` on `ki`), returning the module named. CPython's messages
+     * when a module is missing or its parent is not a package.
+     */
+    private fun load(name: String): BoaModule {
+        modules[name]?.let { return it }
+        val dot = name.lastIndexOf('.')
+        val parent = if (dot < 0) null else load(name.substring(0, dot))
+        if (parent != null && !parent.isPackage) throw ImportError(
+            "ModuleNotFoundError", "No module named '$name'; '${parent.name}' is not a package"
+        )
+        val module = Modules.create(name)
+            ?: throw ImportError("ModuleNotFoundError", "No module named '$name'")
+        modules[name] = module
+        parent?.attrs?.set(name.substring(dot + 1), module)
+        return module
+    }
+
+    /** `import a.b` binds `a`; `import a.b as c` binds the module `a.b` itself to `c`. */
+    private fun execImport(stmt: Import) {
+        for (alias in stmt.names) {
+            val module = load(alias.name)
+            if (alias.asName != null) env.assign(alias.asName, module)
+            else {
+                val top = alias.name.substringBefore('.')
+                env.assign(top, modules[top])
+            }
+        }
+    }
+
+    /**
+     * `from m import a, b as c` and `from m import *`. A name the module
+     * lacks may be a submodule (`from ki import bio`); otherwise CPython's
+     * ImportError. `*` binds every name not starting with `_`.
+     */
+    private fun execImportFrom(stmt: ImportFrom) {
+        if (stmt.level > 0) throw ImportError(
+            "ImportError", "attempted relative import with no known parent package"
+        )
+        val module = load(stmt.module)
+        for (alias in stmt.names) {
+            if (alias.name == "*") {
+                for ((k, v) in module.attrs) if (!k.startsWith("_")) env.assign(k, v)
+                continue
+            }
+            val value = when {
+                module.attrs.containsKey(alias.name) -> module.attrs[alias.name]
+                module.isPackage && Modules.exists("${stmt.module}.${alias.name}") ->
+                    load("${stmt.module}.${alias.name}")
+                else -> throw ImportError(
+                    "ImportError",
+                    "cannot import name '${alias.name}' from '${stmt.module}' (unknown location)"
+                )
+            }
+            env.assign(alias.asName ?: alias.name, value)
         }
     }
 
@@ -555,9 +803,9 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 )
             }
         }
-        env.assign(stmt.name, BoaFunction(
-            stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType
-        ))
+        val fn = BoaFunction(stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType)
+        env.classBodyFunctions?.add(fn)
+        env.assign(stmt.name, fn)
     }
 
     /**
@@ -652,6 +900,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         if (callDepth >= RECURSION_LIMIT)
             throw RecursionError("maximum recursion depth exceeded")
         val frame = Environment(this, fn.closure, d.localNames, d.globalDecls, d.nonlocalDecls)
+        frame.function = fn
         for ((k, v) in slots) frame.setRaw(k, v)
         // Arm the frame so body reassignments to annotated parameters are
         // checked by the same machinery as annotated variables.
@@ -769,6 +1018,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         }
 
         val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
+        for (fn in frame.classBodyFunctions!!) fn.definingClass = cls
         env.assign(stmt.name, cls)
     }
 
