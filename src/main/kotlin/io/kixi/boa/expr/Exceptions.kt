@@ -32,9 +32,17 @@ object Exceptions {
         null
     }
 
+    /** `BaseException.__str__` and `__repr__`, so `super().__str__()` in a subclass reaches them. */
+    private val STR = BoaCallable("__str__", 1, 1) { args -> str(args[0] as BoaInstance) }
+    private val REPR = BoaCallable("__repr__", 1, 1) { args -> repr(args[0] as BoaInstance) }
+
     private fun define(name: String, vararg bases: BoaClass): BoaClass {
         val dict = LinkedHashMap<String, Any?>()
-        if (bases.isEmpty()) dict["__init__"] = INIT
+        if (bases.isEmpty()) {
+            dict["__init__"] = INIT
+            dict["__str__"] = STR
+            dict["__repr__"] = REPR
+        }
         val cls = BoaClass(name, if (bases.isEmpty()) listOf(BoaClass.OBJECT) else bases.toList(), dict)
         table[name] = cls
         return cls

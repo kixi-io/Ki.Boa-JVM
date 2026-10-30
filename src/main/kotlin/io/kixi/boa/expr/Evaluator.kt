@@ -280,7 +280,7 @@ class Evaluator(var env: Environment) {
      * `sorted(key=f)`, `iter(f, sentinel)`). Captured by lazy iterators at
      * creation time, keeping them bound to their creating interpreter.
      */
-    private val callHook: BoaCall = { f, args -> invokeCallee(f, args, emptyMap()) }
+    internal val callHook: BoaCall = { f, args -> invokeCallee(f, args, emptyMap()) }
 
     fun evalSubscript(node: Subscript): Any? =
         Ops.getItem(eval(node.target), evalIndex(node.index))

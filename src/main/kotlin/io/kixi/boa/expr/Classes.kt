@@ -56,6 +56,17 @@ class BoaClass(
     val mro: List<BoaClass> = linearize(this, bases)
 
     /**
+     * How the runtime calls this class's own methods when the value
+     * protocol needs one (`__repr__` for `repr()`, a container's repr or
+     * the REPL's echo; `__str__` for `print`; `__format__` for f-strings):
+     * the call hook of the interpreter that defined the class, as a Python
+     * function keeps its globals. So a Kotlin host that renders a Boa value
+     * after the script has run still gets the class's own text. Null for
+     * the built-in classes, whose behavior the runtime has.
+     */
+    internal var call: BoaCall? = null
+
+    /**
      * `isinstance(v, this)`.
      *
      * [OBJECT] matches everything, since in Python every value is an
@@ -98,12 +109,25 @@ class BoaClass(
          * The root of every class hierarchy, and the implicit base of any
          * class declared without one.
          *
-         * Its dict is empty: `object`'s behaviors (default `__repr__`,
-         * identity `__eq__`, and so on) are supplied by the runtime's
-         * fallbacks rather than by entries here, so a user class that
-         * overrides none of them costs nothing to look up.
+         * Its dict holds `__repr__`, `__str__` and `__format__`, so
+         * `object.__repr__(self)`, `super().__str__()` and
+         * `hasattr(x, '__repr__')` work as in CPython; the value protocol
+         * itself takes the runtime's fast path when a class inherits them
+         * ([Dunders]). `object`'s other behaviors (identity `__eq__`, and so
+         * on) are supplied by the runtime's fallbacks.
          */
-        val OBJECT = BoaClass("object", emptyList(), LinkedHashMap())
+        val OBJECT = BoaClass("object", emptyList(), LinkedHashMap()).also { o ->
+            o.dict["__repr__"] = BoaCallable("__repr__", 1, 1) { a ->
+                (a[0] as? BoaInstance)?.toString() ?: Py.repr(a[0])
+            }
+            // `object.__str__` is `repr()`, which reaches the class's own `__repr__`.
+            o.dict["__str__"] = BoaCallable("__str__", 1, 1) { a -> Py.repr(a[0]) }
+            o.dict["__format__"] = BoaCallable("__format__", 2, 2) { a ->
+                val spec = a[1] as? String
+                    ?: throw TypeError("__format__() argument must be str, not ${Py.typeName(a[1])}")
+                Dunders.objectFormat(a[0], spec)
+            }
+        }
 
         /**
          * C3 linearization — CPython's algorithm, and Dylan's before it.
@@ -371,5 +395,51 @@ class BoaRule(
             if (v is BoaRange && v.step == java.math.BigInteger.ONE)
                 "${v.start}..${v.stop.subtract(java.math.BigInteger.ONE)}"
             else Py.repr(v)
+    }
+}
+
+/**
+ * A class's own `__repr__`, `__str__` and `__format__`, called when the value
+ * protocol meets one of its instances: `repr()`, a container's repr and the
+ * REPL's echo ([Py.repr]); `str()`, `print` and an exception's message
+ * ([Py.str]); `format()` and f-strings (`Builtins.formatValue`).
+ *
+ * Each is found along the instance's MRO as CPython finds it. When the class
+ * takes it from `object` or a built-in exception class, the runtime's own
+ * rendering is used: the same text, without a call.
+ */
+internal object Dunders {
+
+    /** [v]'s [name] with the hook to call it, or null when it comes from a built-in class. */
+    private fun method(v: BoaInstance, name: String): Pair<Any?, BoaCall>? {
+        val owner = v.cls.lookupOwner(name) ?: return null
+        if (owner === BoaClass.OBJECT || Exceptions.isBuiltin(owner)) return null
+        val call = owner.call ?: v.cls.call ?: return null
+        return owner.dict[name] to call
+    }
+
+    /** `repr(v)` by the class's `__repr__`, or null when it has none of its own. */
+    fun repr(v: BoaInstance): String? = text(v, "__repr__")
+
+    /** `str(v)` by the class's `__str__`, or null when it has none of its own. */
+    fun str(v: BoaInstance): String? = text(v, "__str__")
+
+    private fun text(v: BoaInstance, name: String): String? {
+        val (f, call) = method(v, name) ?: return null
+        val result = call(f, listOf(v))
+        return result as? String ?: throw TypeError("$name returned non-string (type ${Py.typeName(result)})")
+    }
+
+    /** `format(v, spec)` by the class's `__format__`, or `object`'s rule when it has none. */
+    fun format(v: BoaInstance, spec: String): String {
+        val (f, call) = method(v, "__format__") ?: return objectFormat(v, spec)
+        val result = call(f, listOf(v, spec))
+        return result as? String ?: throw TypeError("__format__ must return a str, not ${Py.typeName(result)}")
+    }
+
+    /** `object.__format__`: `str(v)` for an empty spec; any other spec is CPython's TypeError. */
+    fun objectFormat(v: Any?, spec: String): String {
+        if (spec.isNotEmpty()) throw TypeError("unsupported format string passed to ${Py.typeName(v)}.__format__")
+        return Py.str(v)
     }
 }

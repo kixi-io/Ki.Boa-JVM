@@ -1009,7 +1009,7 @@ object Methods {
      */
     private fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {
         v is BoaFunction -> BoaMethod(v, receiver, owner)
-        v is BoaCallable && Exceptions.isBuiltin(owner) ->
+        v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT) ->
             BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
                 v(listOf(r) + args, kwargs, call)
             }

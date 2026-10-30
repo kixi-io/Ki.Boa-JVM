@@ -1,0 +1,138 @@
+#===
+class P:
+    def __init__(self, x):
+        self.x = x
+    def __repr__(self):
+        return f"P({self.x!r})"
+
+p = P(3)
+p
+repr(p), str(p), f"{p}", f"{p!r}", f"{p!s}", f"{p=}", ascii(P('é'))
+print(p)
+[p, P('a')]
+{'k': p}
+(p,)
+print([p], (p,), {'k': p})
+#===
+class Q:
+    def __str__(self):
+        return "a Q"
+
+q = Q()
+str(q), f"{q}", format(q), f"{q!s}"
+print(q)
+print(q, q, sep=" | ")
+#===
+class R:
+    def __str__(self): return "R-str"
+    def __repr__(self): return "R-repr"
+
+r = R()
+str(r), repr(r), f"{r}", f"{r!r}", f"{r=}", [r], str([r])
+print(r, [r])
+r
+#===
+class T:
+    def __format__(self, spec):
+        return "T:" + spec
+    def __str__(self):
+        return "t"
+
+t = T()
+f"{t}", f"{t:>5}", format(t), format(t, "x"), str(t), f"{t!s:>3}"
+#===
+class U:
+    def __str__(self): return "u"
+
+format(U())
+f"{U():>5}"
+#===
+class Bad:
+    def __str__(self): return 5
+    def __repr__(self): return None
+
+str(Bad())
+repr(Bad())
+f"{Bad()}"
+#===
+class BadF:
+    def __format__(self, spec): return 1
+
+format(BadF(), "")
+#===
+class AssayError(Exception):
+    def __init__(self, well, reason):
+        super().__init__(well, reason)
+        self.well = well
+        self.reason = reason
+    def __str__(self):
+        return f"well {self.well}: {self.reason}"
+
+e = AssayError("B3", "bubble")
+str(e), repr(e), e.args
+try:
+    raise e
+except AssayError as err:
+    print("caught:", err)
+
+raise AssayError("C4", "empty")
+#===
+class Coded(ValueError):
+    def __str__(self):
+        return super().__str__() + " (code 7)"
+
+str(Coded("bad value"))
+raise Coded("bad value")
+#===
+class Base:
+    def __repr__(self):
+        return type(self).__name__ + "()"
+
+class Child(Base):
+    pass
+
+Child(), [Child(), Base()]
+#===
+class M:
+    def __repr__(self): return "M!"
+    def __str__(self): return "m!"
+
+class E2(Exception, M):
+    pass
+
+repr(E2('x')), str(E2('x'))
+#===
+class W:
+    def __repr__(self):
+        return "W<" + object.__repr__(self)[1:2] + ">"
+
+W()
+class Z:
+    pass
+
+hasattr(Z(), '__str__'), hasattr(Z, '__format__'), hasattr(Z(), '__repr__')
+z = Z()
+format(z, "") == str(z) == repr(z)
+format(Z(), ">5")
+#===
+class Quiet(Exception):
+    def __str__(self):
+        raise RuntimeError("no")
+
+repr(Quiet("x"))
+#===
+class Well:
+    def __init__(self, row, col, od):
+        self.row, self.col, self.od = row, col, od
+    def __repr__(self):
+        return f"Well({self.row!r}, {self.col}, {self.od})"
+    def __str__(self):
+        return f"{self.row}{self.col}: OD {self.od:.3f}"
+    def __format__(self, spec):
+        return format(str(self), spec)
+
+w = Well("B", 3, 0.5124)
+w
+print(w)
+f"[{w:>20}]"
+sorted([Well("A", 2, 0.1), Well("A", 1, 0.2)], key=lambda x: x.col)

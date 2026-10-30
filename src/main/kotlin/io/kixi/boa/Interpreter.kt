@@ -1040,6 +1040,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         }
 
         val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
+        cls.call = evaluator.callHook
         for (fn in frame.classBodyFunctions!!) fn.definingClass = cls
         env.assign(stmt.name, cls)
     }

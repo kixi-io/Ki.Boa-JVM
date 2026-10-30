@@ -246,9 +246,21 @@ object Builtins {
         if (base != 0 && (base < 2 || base > 36))
             throw ValueError("int() base must be >= 2 and <= 36, or 0")
         val v = args[0]
+        if (v is BoaBytes) return fromBytes(v, "invalid literal for int() with base $base") { parseIntBase(it, base) }
         if (v !is String) throw TypeError("int() can't convert non-string with explicit base")
         return parseIntBase(v, base)
     }
+
+    /**
+     * `int(b'12')`, `float(b'0.5')`: bytes read as the ASCII text they hold,
+     * as CPython reads them; an error shows the bytes (`b'x'`), not the text.
+     */
+    private fun <T> fromBytes(b: BoaBytes, message: String, parse: (String) -> T): T =
+        try {
+            parse(String(b.data, Charsets.ISO_8859_1))
+        } catch (e: ValueError) {
+            throw ValueError("$message: ${Py.repr(b)}")
+        }
 
     /** Explicit-base parsing: prefixes, base 0 auto-detection, underscores. */
     private fun parseIntBase(s: String, declaredBase: Int): BigInteger {
@@ -307,6 +319,7 @@ object Builtins {
             }
             is BigDecimal -> v.setScale(0, RoundingMode.DOWN).toBigInteger()
             is String -> parseIntLiteral(v)
+            is BoaBytes -> fromBytes(v, "invalid literal for int() with base 10") { parseIntLiteral(it) }
             else -> throw TypeError(
                 "int() argument must be a string, a bytes-like object or a real number, not '${Py.typeName(v)}'"
             )
@@ -346,6 +359,7 @@ object Builtins {
             }
             is BigDecimal -> v.toDouble()
             is String -> parseFloatLiteral(v)
+            is BoaBytes -> fromBytes(v, "could not convert string to float") { parseFloatLiteral(it) }
             else -> throw TypeError(
                 "float() argument must be a string or a real number, not '${Py.typeName(v)}'"
             )
@@ -1235,6 +1249,7 @@ object Builtins {
      */
     /** `format(value, spec)`; an f-string field's formatting too ([FormatValue]). */
     internal fun formatValue(value: Any?, spec: String): String {
+        if (value is BoaInstance) return Dunders.format(value, spec)
         if (spec.isEmpty()) return Py.str(value)
         // With a spec a bool formats as the int it is (`format(True, '>3')` is `'  1'`), as in CPython.
         if (value is Boolean) return formatValue(if (value) BigInteger.ONE else BigInteger.ZERO, spec)

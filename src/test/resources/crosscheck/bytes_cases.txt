@@ -111,3 +111,9 @@ except ValueError as e:
 #===
 [chr(c) for c in [0x82, 0xa0, 0xad, 0x200b, 0x2028, 0xe000, 0x378, 0xe9, 0x4e2d, 0x1f600, 0xe0001, 0x3000, 0x7f, 0x20]]
 repr('a\xa0b'), ascii('x') if False else 'é😀', str('\x82') == '\x82'
+#===
+int(b"0512"), int(b" 12 "), int(b"ff", 16), int(b"1_000"), float(b"0.5"), float(b" 1e3 ")
+int(b"x")
+int(b"\xff")
+int(b"zz", 16)
+float(b"x")

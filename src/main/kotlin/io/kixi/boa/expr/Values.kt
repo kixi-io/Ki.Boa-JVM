@@ -347,7 +347,7 @@ object Py {
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.repr(v)
-        is BoaInstance -> if (Exceptions.isException(v)) Exceptions.repr(v) else v.toString()
+        is BoaInstance -> Dunders.repr(v) ?: if (Exceptions.isException(v)) Exceptions.repr(v) else v.toString()
         is BoaModule, is BoaSuper -> v.toString()
         is PyObject -> v.pyRepr()
         else -> if (Bags.isValue(v)) Bags.repr(v) else v.toString()
@@ -359,7 +359,8 @@ object Py {
         // The number, as Python's str(Decimal('1.5')) is '1.5'; only the repr
         // names the type. Plain form, as Boa's repr writes it (Dec('1000')).
         v is BigDecimal -> v.toPlainString()
-        Exceptions.isException(v) -> Exceptions.str(v as BoaInstance)
+        // A class's own `__str__`; else an exception's message, or `object`'s rule: the repr.
+        v is BoaInstance -> Dunders.str(v) ?: if (Exceptions.isException(v)) Exceptions.str(v) else repr(v)
         v is PyObject -> v.pyStr()
         Bags.isValue(v) -> Bags.str(v!!)
         else -> repr(v)

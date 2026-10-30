@@ -110,6 +110,10 @@ class CPythonCrossCheckSpec : FunSpec({
         actual shouldBe load("strings_expected.txt")
     }
 
+    test("dunders suite (a class's own __repr__, __str__ and __format__) matches CPython 3.12") {
+        boaReplOutput(load("dunders_cases.txt")) shouldBe load("dunders_expected.txt")
+    }
+
     test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {
         boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
     }

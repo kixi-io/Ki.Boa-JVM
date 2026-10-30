@@ -109,12 +109,18 @@ class ImportError(kind: String, detail: String) : BoaError(kind, detail)
  * `AssayError: bad well`, or the bare class name when `str(e)` is empty.
  */
 class BoaRaise(val instance: BoaInstance, pos: Int = -1) :
-    BoaError(instance.cls.name, Exceptions.str(instance), pos) {
+    BoaError(instance.cls.name, message(instance), pos) {
     init {
         materialized = instance
     }
 
     override fun render(): String = if (detail.isEmpty()) kind else super.render()
+
+    private companion object {
+        /** `str(e)`, the class's own `__str__` included; CPython's text when that fails. */
+        fun message(instance: BoaInstance): String =
+            try { Py.str(instance) } catch (e: BoaError) { "<exception str() failed>" }
+    }
 }
 
 /** A `RuntimeError` raised by the interpreter itself (`raise` with nothing to re-raise, `super()` misuse). */

@@ -1,0 +1,50 @@
+=== case 0 ===
+P(3)
+('P(3)', 'P(3)', 'P(3)', 'P(3)', 'P(3)', 'p=P(3)', "P('\\xe9')")
+P(3)
+[P(3), P('a')]
+{'k': P(3)}
+(P(3),)
+[P(3)] (P(3),) {'k': P(3)}
+=== case 1 ===
+('a Q', 'a Q', 'a Q', 'a Q')
+a Q
+a Q | a Q
+=== case 2 ===
+('R-str', 'R-repr', 'R-str', 'R-repr', 'r=R-repr', [R-repr], '[R-repr]')
+R-str [R-repr]
+R-repr
+=== case 3 ===
+('T:', 'T:>5', 'T:', 'T:x', 't', '  t')
+=== case 4 ===
+'u'
+TypeError: unsupported format string passed to U.__format__
+=== case 5 ===
+TypeError: __str__ returned non-string (type int)
+TypeError: __repr__ returned non-string (type NoneType)
+TypeError: __str__ returned non-string (type int)
+=== case 6 ===
+TypeError: __format__ must return a str, not int
+=== case 7 ===
+('well B3: bubble', "AssayError('B3', 'bubble')", ('B3', 'bubble'))
+caught: well B3: bubble
+AssayError: well C4: empty
+=== case 8 ===
+'bad value (code 7)'
+Coded: bad value (code 7)
+=== case 9 ===
+(Child(), [Child(), Base()])
+=== case 10 ===
+("E2('x')", 'x')
+=== case 11 ===
+W<W>
+(True, True, True)
+True
+TypeError: unsupported format string passed to Z.__format__
+=== case 12 ===
+"Quiet('x')"
+=== case 13 ===
+Well('B', 3, 0.5124)
+B3: OD 0.512
+'[        B3: OD 0.512]'
+[Well('A', 1, 0.2), Well('A', 2, 0.1)]

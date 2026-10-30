@@ -103,3 +103,9 @@ UnicodeDecodeError
 === case 37 ===
 ['\x82', '\xa0', '\xad', '\u200b', '\u2028', '\ue000', '\u0378', 'é', '中', '😀', '\U000e0001', '\u3000', '\x7f', ' ']
 ("'a\\xa0b'", 'é😀', True)
+=== case 38 ===
+(512, 12, 255, 1000, 0.5, 1000.0)
+ValueError: invalid literal for int() with base 10: b'x'
+ValueError: invalid literal for int() with base 10: b'\xff'
+ValueError: invalid literal for int() with base 16: b'zz'
+ValueError: could not convert string to float: b'x'
