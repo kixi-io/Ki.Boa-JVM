@@ -56,9 +56,11 @@ fee = 100USD           # currency suffix
 ic50 = 0.0042±0.0006µM # Measure; the unit written once applies to both
 ```
 
-* Integer literals give an `Int` amount (a `Long` when larger, a `Dec`
-  beyond that), decimal and exponent literals an exact `Dec` amount, as in
-  KS. Boa's own `float` never appears inside a literal.
+* Every literal's amount is an exact `Dec`, integers included, as in KS
+  (Ki.Core's `Quantity.parse` default), so `0.1cm + 0.2cm == 0.3cm` and a
+  literal means the same in Boa, KS, KD and RevDB. Boa's own `float` never
+  appears inside a literal; `Quantity(5, "cm")` also takes the amount as a
+  `Dec`.
 * `-5cm` is unary minus applied to `5cm`.
 
 ## 3. Operators
