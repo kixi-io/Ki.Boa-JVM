@@ -334,8 +334,12 @@ object Py {
     /** Renders a value the way Python's `str` would (strings unquoted, an exception's message). */
     fun str(v: Any?): String = when {
         v is String -> v
+        // The number, as Python's str(Decimal('1.5')) is '1.5'; only the repr
+        // names the type. Plain form, as Boa's repr writes it (Dec('1000')).
+        v is BigDecimal -> v.toPlainString()
         Exceptions.isException(v) -> Exceptions.str(v as BoaInstance)
         v is PyObject -> v.pyStr()
+        Bags.isValue(v) -> Bags.str(v!!)
         else -> repr(v)
     }
 

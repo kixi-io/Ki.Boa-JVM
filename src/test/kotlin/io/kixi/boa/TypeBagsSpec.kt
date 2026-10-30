@@ -31,7 +31,8 @@ class TypeBagsSpec : FunSpec({
             boa(".sq(ACGT)") shouldBe ".seq(\"ACGT\")"
             boa("s = .seq(\"AC\")\n[s, .seq(\"G\")]") shouldBe "[.seq(\"AC\"), .seq(\"G\")]"
             boa("def f():\n    return .shape(circle)\nf()") shouldBe ".shape(circle)"
-            boa("str(.seq(\"A\")), f'{.seq(\"T\")}'") shouldBe "('.seq(\"A\")', '.seq(\"T\")')"
+            // repr is the literal, which reads back; str the value's own text, as in KS.
+            boa("repr(.seq(\"A\")), str(.seq(\"A\")), f'{.seq(\"T\")}'") shouldBe "('.seq(\"A\")', 'Seq(A)', 'Seq(T)')"
             boa("x = 1 if .seq(\"A\") else 2\nx") shouldBe "1"
         }
 
@@ -50,6 +51,7 @@ class TypeBagsSpec : FunSpec({
             err(".nosuch(1)") shouldStartWith "NameError: no type bag reads .nosuch(…) (available: "
             err(".id(1)") shouldBe "NameError: .id(…) is a KD literal Boa doesn't read"
             err(".seq(\"AXG\")") shouldBe "ValueError: Not a Seq: AXG"
+            err(".seq('ACG')") shouldBe "ValueError: a type bag literal is KD, so its text takes double quotes: .seq(\"ACG\")"
             boa("try:\n    .seq(\"AXG\")\nexcept ValueError as e:\n    str(e)") shouldBe "'Not a Seq: AXG'"
             shouldThrow<SyntaxError> { Interpreter().exec("x = .seq(\"A\"") }.detail shouldBe
                 "the .seq literal must close on its line (missing ')')"

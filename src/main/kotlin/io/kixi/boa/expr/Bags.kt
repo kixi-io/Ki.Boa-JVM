@@ -49,6 +49,11 @@ internal object Bags {
             else "no type bag reads .$name(…)" + available(),
             pos
         )
+        // The inside is KD, whose strings take double quotes; a Python habit
+        // (.smiles('CCO')) would reach the bag as a bare token and fail obscurely.
+        val inside = text.substringAfter('(').substringBeforeLast(')').trim()
+        if (inside.length >= 2 && inside.startsWith('\'') && inside.endsWith('\''))
+            throw ValueError("a type bag literal is KD, so its text takes double quotes: .$name(\"${inside.substring(1, inside.length - 1)}\")")
         return run(".$name literal") { type.parse(text) }
     }
 
@@ -60,8 +65,16 @@ internal object Bags {
 
     // ── the value protocol ──────────────────────────────────────────────────
 
-    /** `repr` and `str`: the literal, which reads back (`.dna("ATG")`), or the value's own text when its type has none. */
+    /** `repr`: the literal, which reads back (`.dna("ATG")`), or the value's own text when its type has none. */
     fun repr(v: Any): String = TypeBags.format(v) ?: v.toString()
+
+    /**
+     * `str`: the value's own text, as KS shows it (`C6H12O6`, a sequence's
+     * letters), Python's split between `str` and `repr`; the literal when the
+     * class has no text of its own (only `Object.toString`).
+     */
+    fun str(v: Any): String =
+        if (v.javaClass.getMethod("toString").declaringClass == Any::class.java) repr(v) else v.toString()
 
     /** A bag value's `length` when its type has that property: what `len()` and truth use. */
     fun length(v: Any): BigInteger? {

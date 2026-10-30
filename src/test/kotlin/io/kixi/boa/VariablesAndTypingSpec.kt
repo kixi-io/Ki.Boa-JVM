@@ -93,6 +93,15 @@ class VariablesAndTypingSpec : FunSpec({
             boa.exec("price * 3") shouldBe listOf("Dec('59.97')")
             shouldThrow<TypeError> { boa.exec("price = 19.99") } // float is not a Dec
         }
+
+        test("a Dec's str is the number; its repr names the type") {
+            // As Python's str(Decimal('1.50')) is '1.50'. The plain form, as the repr writes it.
+            val boa = Interpreter()
+            boa.exec("p = Dec('1.50')")
+            boa.exec("str(p), repr(p), f'{p} mL', str([p])") shouldBe
+                listOf("('1.50', \"Dec('1.50')\", '1.50 mL', \"[Dec('1.50')]\")")
+            boa.exec("str(Dec('1E+3')), str(Dec('1e-7'))") shouldBe listOf("('1000', '0.0000001')")
+        }
     }
 
     test("Kotlin interop: set, compute, get") {
