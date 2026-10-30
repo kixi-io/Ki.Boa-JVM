@@ -1,3 +1,33 @@
+# Units of measure & embedding API (phase A, Oct 2026)
+
+Design: `docs/BoaUnits-design.md`. Every new form is a SyntaxError in CPython
+3.12.3 and is gated by `ki_syntax`, so valid Python means what it always did.
+
+## Units of measure (Ki.Core quantities and measures)
+- Literals: `23cm`, `2.5mg` (exact Dec amounts), `5.5e-7m` and KS's `5.5e(8)km` /
+  `5.5en7m` / `5.5ep8km`, `25°C`, `51.4m²`, currencies `$8.02` `€` `¥` `£` `₿` and
+  `100USD`. KS's `Ξ` prefix is not read (`Ξ2` is a Python identifier); write `2.5ETH`.
+- Measures: `0.0042±0.0006µM`, `mean ± sd`; `±` binds tighter than `*`.
+- Conversion: `q as cm` (as in KS, a unit symbol) and `q.to("cm")`; `⚭` as in KS.
+- Arithmetic through Ki.Core (`UnitAlgebra`: `150mM * 1ℓ` is `150mmol`); a plain
+  number on either side of `+`/`-` is an amount in the quantity's unit, so
+  `sum()` works over quantities.
+- `==` by amount (`10cm == 100mm`) with a hash that agrees, checked across every
+  registered unit pair; ordering within a dimension; unit mismatches are
+  TypeErrors naming both units.
+- `Quantity` and `Measure` builtins (`ki_types`): constructors, `isinstance`,
+  annotations, `when ... is Quantity`; `.value`, `.unit`, `.to()`; `abs()`.
+- `as` is now a hard keyword in every mode, as in Python.
+
+## Embedding API
+- `BoaProgram.compile(src)` / `Interpreter.compile(src)` parse once;
+  `execProgram(program)` / `exec(program, echo)` run it in any interpreter.
+- `Boa.KEYWORDS` and `Boa.SOFT_KEYWORDS` for hosts that validate names.
+- Ki.Core values cross the Kotlin seam unchanged (`Interop`).
+
+## Tests
+- `QuantitySpec`, `QuantityHashSpec`, `EmbeddingSpec` (49 tests); suite 554 passing.
+
 # Types, Variables & Capabilities milestone
  
 ## New / rewritten source (src/main/kotlin)
