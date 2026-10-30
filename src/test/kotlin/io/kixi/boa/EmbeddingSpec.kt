@@ -80,7 +80,8 @@ class EmbeddingSpec : FunSpec({
             val q = Quantity(150, KiUnit.getUnit("mM")!!)
             boa["c"] = q
             boa.exec("n = c * 1ℓ")
-            boa.getKotlin("n").shouldBeInstanceOf<Quantity<*>>().toString() shouldBe "150mmol:i"
+            boa.getKotlin("n").shouldBeInstanceOf<Quantity<*>>()
+            boa.evalExpr("n == 150mmol") shouldBe true
             boa.getKotlin("c") shouldBeSameInstanceAs q
         }
 

@@ -475,11 +475,13 @@ class Lexer(private val src: String) {
     }
 
     /**
-     * A quantity's amount from its number text: a decimal or exponent literal
-     * is an exact Dec (as in KS); an integer is an Int, Long or Dec by size.
+     * A quantity's amount from its number text: always an exact Dec, integer
+     * literals included, as in KS (Ki.Core's `Quantity.parse` default). So a
+     * literal means the same in Boa, KS, KD and RevDB.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun amountOf(clean: String, isFloat: Boolean, start: Int): Number = try {
-        if (isFloat) BigDecimal(clean) else Quantities.toKi(BigInteger(clean))!!
+        BigDecimal(clean)
     } catch (e: NumberFormatException) {
         throw SyntaxError("invalid syntax", start)
     }

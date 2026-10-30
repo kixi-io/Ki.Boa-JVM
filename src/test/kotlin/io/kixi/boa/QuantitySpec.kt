@@ -24,11 +24,12 @@ class QuantitySpec : FunSpec({
     fun err(src: String): String = shouldThrow<BoaError> { run(src) }.render()
 
     context("literals") {
-        test("unit suffixes; integer amounts are ints, decimal amounts exact Decs") {
+        test("unit suffixes; every literal amount is an exact Dec, as in KS") {
             run1("23cm") shouldBe "23cm"
             run1("2.5cm") shouldBe "2.5cm"
-            run1("type((23cm).value)") shouldBe "<class 'int'>"
+            run1("(23cm).value") shouldBe "Dec('23')"
             run1("(2.5cm).value") shouldBe "Dec('2.5')"
+            run1("(0.1cm + 0.2cm) == 0.3cm") shouldBe "True"
             run1("(23cm).unit") shouldBe "'cm'"
             run1("23cm.unit") shouldBe "'cm'"     // the suffix ends at the dot
         }
@@ -114,7 +115,7 @@ class QuantitySpec : FunSpec({
             run1("2 * 10cm") shouldBe "20cm"
             run1("10cm / 4") shouldBe "2.5cm"
             run1("10cm % 3") shouldBe "1cm"
-            run1("2.5 * 4cm") shouldBe "10.0cm"
+            run1("2.5 * 4cm") shouldBe "10cm"           // a float scalar counts as the decimal it prints as
             run1("3 * Dec('0.5') * 2cm") shouldBe "3cm"
         }
 
@@ -125,10 +126,9 @@ class QuantitySpec : FunSpec({
             run1("4cm ⚭ 3cm") shouldBe "12cm²"
         }
 
-        test("same-dimension division is a plain number: an int when whole, else an exact Dec") {
+        test("same-dimension division is a plain number") {
             run1("300mm / 1m") shouldBe "Dec('0.3')"
-            run1("1m / 1m") shouldBe "1"
-            run1("type(2m / 1m)") shouldBe "<class 'int'>"
+            run1("2m / 1m") shouldBe "Dec('2')"
         }
 
         test("unary operators, abs, augmented assignment") {

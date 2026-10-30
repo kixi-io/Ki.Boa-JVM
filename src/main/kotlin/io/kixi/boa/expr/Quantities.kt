@@ -466,7 +466,8 @@ internal object Quantities {
         if (args.isEmpty() || args.size > 2)
             throw TypeError("Quantity() takes 1 or 2 arguments (${args.size} given)")
         if (args.size == 2) {
-            val amount = toKi(args[0]) ?: throw TypeError(
+            // An int amount is an exact Dec, as the literal's is (Quantity(5, "cm") is 5cm).
+            val amount = (args[0] as? BigInteger)?.let { BigDecimal(it) } ?: toKi(args[0]) ?: throw TypeError(
                 "Quantity() amount must be a number, not '${Py.typeName(args[0])}'"
             )
             val symbol = args[1] as? String ?: throw TypeError(
