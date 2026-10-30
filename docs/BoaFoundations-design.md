@@ -135,8 +135,15 @@ host APIs, syntax errors CPython reports before a block is complete).
 * `__context__` is recorded when an exception is caught or leaves a
   handler or a `with` exit. An exception raised in a `finally` clause
   while another propagates gets none.
-* A user exception's `__str__` / `__repr__` are not consulted, because
-  Boa has no dunder protocol yet; `str(e)` comes from `args`.
+* A class's own `__str__`, `__repr__` and `__format__` are used (since
+  2026-10-30): by `str()`, `print`, `repr()`, containers, the REPL's
+  echo, `format()`, f-strings, and an uncaught exception's message. Each
+  is found along the MRO as CPython finds it, so `BaseException`'s own
+  `__str__` comes before a mixin's, and `super().__str__()` and
+  `object.__repr__(self)` work. A class remembers the interpreter that
+  defined it (`BoaClass.call`), so a host rendering a Boa object after
+  the script has run gets the same text. Other dunders (`__eq__`,
+  `__lt__`, `__len__`, `__iter__`, operators) are not consulted yet.
 * Zero-argument `super()` works in methods defined directly in a class
   body, not in functions or lambdas nested in them; one-argument `super(C)`
   raises NotImplementedError.

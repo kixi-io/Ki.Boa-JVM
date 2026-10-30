@@ -120,7 +120,10 @@ pasted.
   `strings_cases.txt` corpus pins; the f-string boundary thread is closed.
 - Carried unchanged: CLASS_SCOPE pins (shelved by choice);
   `%`-formatting; phase-2 string caching; `__class__`; complex (pending
-  test ready); a class's own `__str__` / `__repr__` (not consulted yet).
+  test ready).
+- A class's own `__str__`, `__repr__` and `__format__` (2026-10-30,
+  `BoaFoundations-design.md` 6; `dunders_cases.txt`): chapter 9 material.
+  Other dunders are not consulted yet.
 
 ## Conventions locked
 

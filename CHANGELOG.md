@@ -1,3 +1,19 @@
+# A class's own __str__, __repr__ and __format__ (Oct 2026)
+
+- `str()`, `print`, `repr()`, a container's repr, the REPL's echo, `format()`, f-strings
+  and an uncaught exception's message use a class's own `__str__`, `__repr__` and
+  `__format__`, found along the MRO as CPython finds them (`BaseException`'s own
+  `__str__` before a mixin's). `object` and `BaseException` carry theirs as real
+  methods, so `super().__str__()`, `object.__repr__(self)` and `hasattr(x, '__repr__')`
+  work. CPython's TypeErrors for a method that returns something else, and for a format
+  spec given to an object without `__format__`.
+- A class keeps the call hook of the interpreter that defined it (`BoaClass.call`), so a
+  host rendering a Boa object after the script ran gets the same text.
+- Fix: `int()` and `float()` read bytes as the ASCII text they hold (`int(b'0512')`,
+  `int(b'ff', 16)`, `float(b'0.5')`), with CPython's messages showing the bytes.
+- Tests: cross-check corpus `dunders_cases.txt` (15 cases against CPython 3.12.3);
+  `bytes_cases.txt` gains the `int()` and `float()` case.
+
 # Strings and f-strings as in Python 3.12 (Oct 2026)
 
 Python 3.12 is the specification; `strings_cases.txt` checks it against CPython 3.12.3.
