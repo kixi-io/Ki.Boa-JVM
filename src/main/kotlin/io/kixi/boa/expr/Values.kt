@@ -293,6 +293,28 @@ object Py {
     // ── repr / str ──────────────────────────────────────────────────────────
 
     /** Renders a value the way Python's `repr` would. */
+    /**
+     * `ascii(v)`: the [repr] with every non-ASCII character escaped
+     * (`\xe9`, ` `, `\U0001f600`), as CPython writes it.
+     */
+    fun ascii(v: Any?): String {
+        val r = repr(v)
+        if (r.all { it.code < 0x80 }) return r
+        val sb = StringBuilder()
+        var k = 0
+        while (k < r.length) {
+            val cp = r.codePointAt(k)
+            k += Character.charCount(cp)
+            when {
+                cp < 0x80 -> sb.appendCodePoint(cp)
+                cp < 0x100 -> sb.append("\\x").append("%02x".format(cp))
+                cp < 0x10000 -> sb.append("\\u").append("%04x".format(cp))
+                else -> sb.append("\\U").append("%08x".format(cp))
+            }
+        }
+        return sb.toString()
+    }
+
     fun repr(v: Any?): String = when (v) {
         null -> "None"
         is Boolean -> if (v) "True" else "False"

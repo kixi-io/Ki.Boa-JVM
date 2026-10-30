@@ -11,19 +11,171 @@ package io.kixi.boa
  */
 object Input {
 
-    /** What a quick string/comment-aware scan learned about one physical line. */
-    class LineInfo(line: String) {
-        /** Net bracket depth change: `(`/`[`/`{` minus `)`/`]`/`}` outside strings. */
-        var depthDelta = 0
+    /**
+     * Reads a source's physical lines in order and keeps what one line leaves
+     * open for the next, as Python's tokenizer does: brackets, a string in
+     * triple quotes or continued by a backslash, and f-string replacement
+     * fields, which may hold strings and fields of their own and span lines.
+     * A string in single quotes that a line leaves open without a backslash
+     * is closed there (the lexer reports it).
+     *
+     * [LineInfo] reads one line through it. Hosts that look at lines one at
+     * a time, such as a highlighter, use it to know which lines a literal
+     * joins.
+     */
+    class Scanner {
+        private sealed class Frame
+        /** Code: the top level, or an f-string field; [depth] counts its open brackets. */
+        private class Code(var depth: Int = 0) : Frame()
+        /** A string's text; [f] for an f-string, [start] its offset in the lines read. */
+        private class Text(val quote: Char, val triple: Boolean, val raw: Boolean, val f: Boolean, val start: Int) : Frame()
+        /** A field's format spec inside [text]. */
+        private class Spec(val text: Text) : Frame()
+
+        private val stack = arrayListOf<Frame>(Code())
+        private var offset = 0
+
+        /** True while a string or an f-string field is open. */
+        val inLiteral: Boolean get() = stack.size > 1
+
+        /** Brackets open at the top level. */
+        val depth: Int get() = (stack[0] as Code).depth
+
+        /** Where the outermost open string began (an offset in the lines read, joined by `\n`), or -1. */
+        val literalStart: Int get() = (stack.getOrNull(1) as? Text)?.start ?: -1
+
+        internal var lastSignificant = '\u0000'
+            private set
+        internal var endsWithBackslash = false
             private set
 
-        /** True when the line ends with `\` (outside strings/comments). */
-        var continuation = false
-            private set
+        /** Reads one physical line (without its line break). */
+        fun scan(line: String) {
+            lastSignificant = '\u0000'
+            endsWithBackslash = false
+            var textContinued = false
+            var i = 0
+            val n = line.length
+            scan@ while (i < n) {
+                val c = line[i]
+                when (val frame = stack.last()) {
+                    is Code -> {
+                        val top = stack.size == 1
+                        val prefix = if (c.isLetter() || c == '\'' || c == '"') prefixAt(line, i) else -1
+                        when {
+                            c == '#' -> break@scan
+                            c == ' ' || c == '\t' || c == '\r' || c == '\u000C' -> i++
+                            c == '\\' && line.substring(i + 1).isBlank() -> {
+                                if (top) endsWithBackslash = true
+                                break@scan
+                            }
+                            prefix >= 0 -> {
+                                val p = line.substring(i, i + prefix).lowercase()
+                                val q = line[i + prefix]
+                                val triple = line.startsWith("$q$q$q", i + prefix)
+                                stack.add(Text(q, triple, 'r' in p, 'f' in p, offset + i))
+                                i += prefix + if (triple) 3 else 1
+                            }
+                            c.isLetterOrDigit() || c == '_' -> {
+                                while (i < n && (line[i].isLetterOrDigit() || line[i] == '_')) i++
+                                if (top) lastSignificant = line[i - 1]
+                            }
+                            !top && frame.depth == 0 && c == '}' -> { stack.removeAt(stack.size - 1); i++ }
+                            !top && frame.depth == 0 && c == ':' -> {
+                                stack.removeAt(stack.size - 1)
+                                // A field in a spec belongs to the same f-string as the spec.
+                                val text = when (val parent = stack.last()) {
+                                    is Spec -> parent.text
+                                    else -> parent as Text
+                                }
+                                stack.add(Spec(text))
+                                i++
+                            }
+                            else -> {
+                                if (c == '(' || c == '[' || c == '{') frame.depth++
+                                else if ((c == ')' || c == ']' || c == '}') && frame.depth > 0) frame.depth--
+                                if (top) lastSignificant = c
+                                i++
+                            }
+                        }
+                    }
+                    is Text -> when {
+                        c == frame.quote && (!frame.triple || line.startsWith("${c}${c}${c}", i)) -> {
+                            stack.removeAt(stack.size - 1)
+                            i += if (frame.triple) 3 else 1
+                            if (stack.size == 1) lastSignificant = c
+                        }
+                        c == '\\' -> when {
+                            i + 1 >= n -> { textContinued = true; i++ }
+                            frame.f && (line[i + 1] == '{' || line[i + 1] == '}') -> i++
+                            frame.f && !frame.raw && line[i + 1] == 'N' && line.getOrNull(i + 2) == '{' -> {
+                                val close = line.indexOf('}', i + 3)
+                                i = if (close < 0) n else close + 1
+                            }
+                            else -> i += 2
+                        }
+                        frame.f && c == '{' -> if (line.getOrNull(i + 1) == '{') i += 2 else { stack.add(Code()); i++ }
+                        frame.f && c == '}' -> i += if (line.getOrNull(i + 1) == '}') 2 else 1
+                        else -> i++
+                    }
+                    is Spec -> when {
+                        c == '{' -> { stack.add(Code()); i++ }
+                        c == '}' -> { stack.removeAt(stack.size - 1); i++ }
+                        c == frame.text.quote -> { stack.removeAt(stack.size - 1); stack.removeAt(stack.size - 1); i++ }
+                        c == '\\' && !frame.text.raw -> i += 2
+                        else -> i++
+                    }
+                }
+            }
+            // Text in single quotes cannot pass the end of its line without a
+            // backslash: the literal is unterminated, an error the lexer reports,
+            // and the logical line is over, as CPython's REPL decides (even inside
+            // brackets or an f-string field). A field or a format spec may span
+            // lines, so they stay open.
+            val top = stack.last()
+            if (!textContinued && top is Text && !top.triple) {
+                stack.clear()
+                stack.add(Code())
+            }
+            offset += n + 1
+        }
+
+        /** The prefix length of a string literal starting at [i] (0 for a bare quote), or -1. */
+        private fun prefixAt(line: String, i: Int): Int {
+            if (line[i] == '\'' || line[i] == '"') return 0
+            // A prefix starts a word: in `xr"a"` the `r` is not one.
+            if (i > 0 && (line[i - 1].isLetterOrDigit() || line[i - 1] == '_')) return -1
+            var k = i
+            while (k < line.length && k - i < 2 && line[k].isLetter()) k++
+            if (k >= line.length || (line[k] != '\'' && line[k] != '"')) return -1
+            return if (line.substring(i, k).lowercase() in PREFIXES) k - i else -1
+        }
+
+        private companion object {
+            val PREFIXES = setOf("", "r", "u", "b", "br", "rb", "f", "fr", "rf")
+        }
+    }
+
+    /**
+     * What a scan learned about one physical line. Read the lines of one
+     * source through one [Scanner], in order, so a line inside a
+     * triple-quoted string is known as one ([openBefore]).
+     */
+    class LineInfo(line: String, scanner: Scanner = Scanner()) {
+        /** True when the line began inside a string or an f-string field left open above it. */
+        val openBefore: Boolean = scanner.inLiteral
+
+        /** True when the line leaves a string or an f-string field open. */
+        val openAfter: Boolean
+
+        /** Net change in top-level bracket depth (never below zero overall). */
+        val depthDelta: Int
+
+        /** True when the line ends with `\` in code (outside strings and comments). */
+        val continuation: Boolean
 
         /** True when the last significant char is `:` (outside strings/comments). */
-        var endsWithColon = false
-            private set
+        val endsWithColon: Boolean
 
         /** True when the line holds only whitespace or a comment. */
         val isTrivia: Boolean
@@ -37,49 +189,33 @@ object Input {
         /** True when the line's first token is `elif`, `else`, `except` or `finally` (attaches to a prior chunk). */
         val startsContinuationClause: Boolean
 
-        /** True when the line starts at column 0 (no leading whitespace). */
-        val isTopLevel: Boolean = line.isNotEmpty() && line[0] != ' ' && line[0] != '\t'
+        /** True when the line starts at column 0 (no leading whitespace), outside any string. */
+        val isTopLevel: Boolean = !openBefore && line.isNotEmpty() && line[0] != ' ' && line[0] != '\t'
 
         init {
             val trimmed = line.trimStart()
-            isTrivia = trimmed.isEmpty() || trimmed.startsWith("#")
+            isTrivia = !openBefore && (trimmed.isEmpty() || trimmed.startsWith("#"))
             // `def` and `class` sit here for their *inline* one-liner forms
             // (`def f(): return 1`, `class A: pass`), which don't end with a
             // colon and would otherwise be accepted immediately; with them
             // listed, the REPL prompts until a blank line, like CPython. The
             // ordinary multi-line forms never needed this — a header line
             // ending in `:` sets block mode through [endsWithColon].
-            startsCompound = startsWithWord(trimmed, "if") ||
+            startsCompound = !openBefore && (startsWithWord(trimmed, "if") ||
                     startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for") ||
                     startsWithWord(trimmed, "def") || startsWithWord(trimmed, "class") ||
-                    startsWithWord(trimmed, "try") || startsWithWord(trimmed, "with")
+                    startsWithWord(trimmed, "try") || startsWithWord(trimmed, "with"))
             // `except` and `finally` attach to a `try` as `elif`/`else` attach to an `if`.
-            startsContinuationClause =
+            startsContinuationClause = !openBefore && (
                 startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else") ||
-                        startsWithWord(trimmed, "except") || startsWithWord(trimmed, "finally")
+                        startsWithWord(trimmed, "except") || startsWithWord(trimmed, "finally"))
 
-            var quote = '\u0000'
-            var lastSig = '\u0000'
-            var i = 0
-            scan@ while (i < line.length) {
-                val c = line[i]
-                if (quote != '\u0000') {
-                    if (c == '\\') { i += 2; continue }
-                    if (c == quote) quote = '\u0000'
-                } else when (c) {
-                    '\'', '"' -> { quote = c; lastSig = c }
-                    '#' -> break@scan
-                    '(', '[', '{' -> { depthDelta++; lastSig = c }
-                    ')', ']', '}' -> { depthDelta--; lastSig = c }
-                    ' ', '\t', '\r' -> {}
-                    else -> lastSig = c
-                }
-                i++
-            }
-            if (quote == '\u0000') { // a trailing '\' inside a string is string content
-                continuation = lastSig == '\\' && line.trimEnd().endsWith("\\")
-                endsWithColon = lastSig == ':'
-            }
+            val depthBefore = scanner.depth
+            scanner.scan(line)
+            depthDelta = scanner.depth - depthBefore
+            openAfter = scanner.inLiteral
+            continuation = !openAfter && scanner.endsWithBackslash
+            endsWithColon = !openAfter && scanner.lastSignificant == ':'
         }
 
         private fun startsWithWord(s: String, word: String): Boolean =
@@ -90,12 +226,13 @@ object Input {
     /**
      * Accumulates interactive input and reports when it forms a complete chunk,
      * mirroring CPython's REPL: bracketed or backslash-continued lines keep
-     * going, and a compound statement keeps prompting (`... `) until a blank
-     * line — even in its inline form, e.g. `if x: y = 1`.
+     * going, so does a triple-quoted string or an f-string field left open,
+     * and a compound statement keeps prompting (`... `) until a blank line,
+     * even in its inline form, e.g. `if x: y = 1`.
      */
     class Buffer {
         private val lines = ArrayList<String>()
-        private var depth = 0
+        private var scanner = Scanner()
         private var blockMode = false
         private var continuation = false
 
@@ -104,21 +241,21 @@ object Input {
         /** Adds a line; returns true when the buffered chunk is complete. */
         fun push(line: String): Boolean {
             if (lines.isEmpty() && line.isBlank()) return true // nothing buffered
-            val info = LineInfo(line)
+            val startedInBrackets = scanner.depth > 0 || scanner.inLiteral
+            val info = LineInfo(line, scanner)
             lines.add(line)
-            val startedInBrackets = depth > 0
-            depth = maxOf(0, depth + info.depthDelta)
+            val open = scanner.depth > 0 || scanner.inLiteral
             if (lines.size == 1 && info.startsCompound) blockMode = true
-            if (!startedInBrackets && depth == 0 && info.endsWithColon) blockMode = true
+            if (!startedInBrackets && !open && info.endsWithColon) blockMode = true
             continuation = info.continuation
-            return depth == 0 && !continuation && (!blockMode || info.isBlank)
+            return !open && !continuation && (!blockMode || info.isBlank)
         }
 
         /** Returns the buffered chunk and resets. */
         fun take(): String {
             val src = lines.joinToString("\n")
             lines.clear()
-            depth = 0
+            scanner = Scanner()
             blockMode = false
             continuation = false
             return src
@@ -180,7 +317,7 @@ object Input {
         val cur = ArrayList<String>()
         var curStart = 0
         val pendingTrivia = ArrayList<LocatedChunk>()
-        var depth = 0
+        val scanner = Scanner()
         var continuation = false
 
         fun flushCur() {
@@ -197,8 +334,8 @@ object Input {
 
         for ((i, line) in lines.withIndex()) {
             val lineNo = i + 1
-            val info = LineInfo(line)
-            val joined = depth > 0 || continuation
+            val joined = scanner.depth > 0 || scanner.inLiteral || continuation
+            val info = LineInfo(line, scanner)
             when {
                 joined -> cur.add(line)
 
@@ -228,7 +365,6 @@ object Input {
                     cur.add(line)
                 }
             }
-            depth = maxOf(0, depth + if (joined || !info.isTrivia) info.depthDelta else 0)
             continuation = info.continuation && !info.isTrivia
         }
         flushCur()

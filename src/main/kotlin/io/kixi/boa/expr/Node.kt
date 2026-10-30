@@ -215,6 +215,21 @@ data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 /** A type bag literal, `.dna("ATG")`, kept whole for its bag to read when evaluated. */
 data class BagLiteral(val text: String, val pos: Int) : Node
 
+/**
+ * An f-string, or string literals joined with one (`"a" f"{x}"`): its
+ * [parts] are [Literal] strings and [FormatValue]s, whose text is joined.
+ * CPython's `JoinedStr`.
+ */
+data class JoinedStr(val parts: List<Node>) : Node
+
+/**
+ * One f-string field: [value] converted by [conversion] (`s`, `r`, `a`, or
+ * null for none) and formatted with [spec] (a node giving the spec's text,
+ * or null for no `:`). CPython's `FormattedValue`; it calls no name, so a
+ * script that rebinds `str` or `format` does not change its f-strings.
+ */
+data class FormatValue(val value: Node, val conversion: Char?, val spec: Node?, val pos: Int) : Node
+
 /** One `except [type [as name]]:` clause; [type] null is a bare `except:`. */
 data class ExceptHandler(val type: Node?, val name: String?, val body: List<Stmt>, val pos: Int)
 

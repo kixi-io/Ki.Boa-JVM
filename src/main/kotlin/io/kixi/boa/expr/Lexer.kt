@@ -12,7 +12,9 @@ import io.kixi.uom.Unit as KiUnit
  *  - Python 3 number literals — decimal integers, floats (with `.`, exponents
  *    and `_` digit separators), and `0x` / `0o` / `0b` based integers.
  *    Integer literals parse to [BigInteger] (arbitrary precision); floats to [Double].
- *  - String literals in single or double quotes with Python escape sequences.
+ *  - String, bytes and f-string literals as Python 3.12 reads them: every
+ *    prefix, single and triple quotes, the escapes, and f-string fields
+ *    lexed as code (PEP 701).
  *  - Identifiers and the Python keywords (`True`, `and`, `if`, `lambda`,
  *    `def`, `return`, ... — see [KEYWORDS]).
  *  - Operators `+ - * / // % ** | ^ & ~ << >> == != < <= > >= =` and the
@@ -130,6 +132,12 @@ class Lexer(private val src: String) {
 
         /** Characters a unit symbol may contain that an identifier may not (`°C`, `m²`). */
         private const val UNIT_ONLY_CHARS = "°²³"
+
+        /** Python 3.12's string prefixes, lowercased (`ur` is not one). */
+        private val STRING_PREFIXES = setOf("", "r", "u", "b", "br", "rb", "f", "fr", "rf")
+
+        /** CPython 3.12 accepts 149 nested f-strings and refuses the 150th. */
+        private const val MAX_FSTRING_NESTING = 149
     }
 
     fun tokenize(): List<Token> {
@@ -163,52 +171,14 @@ class Lexer(private val src: String) {
             }
 
             lineHadContent = true
-            if (out.lastOrNull()?.type == TokenType.AS) {
-                val unit = lexUnitSymbol()
-                if (unit != null) {
-                    out.add(unit)
-                    continue
-                }
+            val tok = lexToken(out)
+            when (tok.type) {
+                TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> bracketDepth++
+                TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE ->
+                    if (bracketDepth > 0) bracketDepth--
+                else -> {}
             }
-            when {
-                c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) ->
-                    out.add(lexNumber())
-
-                c in CURRENCY_PREFIXES &&
-                        (peek(1).isDigit() || (peek(1) == '.' && peek(2).isDigit())) ->
-                    out.add(lexCurrency())
-
-                (c == 'b' || c == 'B') && (peek(1) == '\'' || peek(1) == '"') ->
-                    out.add(lexBytes(prefix = 1, raw = false))
-
-                ((c == 'r' || c == 'R') && (peek(1) == 'b' || peek(1) == 'B') ||
-                        (c == 'b' || c == 'B') && (peek(1) == 'r' || peek(1) == 'R')) &&
-                        (peek(2) == '\'' || peek(2) == '"') ->
-                    out.add(lexBytes(prefix = 2, raw = true))
-
-                (c == 'r' || c == 'R') && (peek(1) == '\'' || peek(1) == '"') ->
-                    out.add(lexString(raw = true))
-
-                (c == 'f' || c == 'F') && (peek(1) == '\'' || peek(1) == '"') ->
-                    out.add(lexString(fstring = true))
-
-                c == '_' || c.isLetter() -> out.add(lexName())
-
-                c == '\'' || c == '"' -> out.add(lexString())
-
-                c == '.' && bagLiteralAhead(out) -> out.add(lexBagLiteral())
-
-                else -> {
-                    val tok = lexOperator()
-                    when (tok.type) {
-                        TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> bracketDepth++
-                        TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE ->
-                            if (bracketDepth > 0) bracketDepth--
-                        else -> {}
-                    }
-                    out.add(tok)
-                }
-            }
+            out.add(tok)
         }
 
         // End of source: close the last logical line and any open blocks.
@@ -219,6 +189,24 @@ class Lexer(private val src: String) {
         }
         out.add(Token(TokenType.EOF, "", i))
         return out
+    }
+
+    /**
+     * The token at [i], which is not layout or trivia. [prev] is the tokens
+     * before it on this line or in this replacement field: a unit symbol
+     * follows `as`, and a type bag literal stands where an operand can.
+     */
+    private fun lexToken(prev: List<Token>): Token {
+        if (prev.lastOrNull()?.type == TokenType.AS) lexUnitSymbol()?.let { return it }
+        val c = src[i]
+        return when {
+            c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) -> lexNumber()
+            c in CURRENCY_PREFIXES && (peek(1).isDigit() || (peek(1) == '.' && peek(2).isDigit())) -> lexCurrency()
+            stringPrefixAt(i) >= 0 -> lexStringLiteral()
+            c == '_' || c.isLetter() -> lexName()
+            c == '.' && bagLiteralAhead(prev) -> lexBagLiteral()
+            else -> lexOperator()
+        }
     }
 
     // ── identifiers & keywords ──────────────────────────────────────────────
@@ -294,95 +282,208 @@ class Lexer(private val src: String) {
     }
 
     // ── strings ─────────────────────────────────────────────────────────────
+    //
+    // Python 3.12's string literals: every prefix (`r`, `u`, `b`, `br`, `rb`,
+    // `f`, `fr`, `rf`, in either case), single and triple quotes, and the
+    // escapes of `str` and `bytes`. Triple-quoted literals span lines; a
+    // backslash at the end of a line continues any literal.
+    //
+    // An f-string's replacement fields are lexed here as code, as CPython
+    // 3.12 does (PEP 701): a field may hold any expression, the f-string's
+    // own quote, backslashes and other f-strings included, and may span
+    // lines. The parser receives text and fields ([FStringTemplate]).
 
     /**
-     * Lexes a string literal.
-     *
-     * [raw] handles Python raw strings (`r"..."` / `R'...'`), where escape
-     * sequences stay verbatim but a backslash still prevents the following
-     * quote from terminating the literal — exactly CPython's rule, so
-     * `r"\d+"` is `\d+` and `r"a\"b"` is `a\"b`.
-     *
-     * [fstring] handles f-strings (`f"..."` / `F'...'`), producing a
-     * [TokenType.FSTRING] instead of a [TokenType.STRING]. Scanning is
-     * otherwise identical: escapes are processed exactly as in a plain
-     * string, so `f"a\nb"` carries a real newline. Braces are **not**
-     * touched here. `{`, `}`, `{{` and `}}` all reach the token value
-     * unchanged, and the parser splits the template and parses the embedded
-     * expressions. That keeps the lexer free of any expression grammar.
-     *
-     * The two flags are mutually exclusive: combined `rf` / `fr` prefixes
-     * are not supported, and lex as a name followed by a string, which is a
-     * syntax error in every position.
+     * The length of the string prefix at [at] when a quote follows it (0
+     * for a bare quote), or -1 when no string literal starts at [at].
      */
-    private fun lexString(raw: Boolean = false, fstring: Boolean = false): Token {
+    private fun stringPrefixAt(at: Int): Int {
+        var k = at
+        while (k < n && k - at < 2 && src[k].isLetter()) k++
+        if (k >= n || (src[k] != '\'' && src[k] != '"')) return -1
+        return if (src.substring(at, k).lowercase() in STRING_PREFIXES) k - at else -1
+    }
+
+    /** A string, bytes or f-string literal, prefix included. */
+    private fun lexStringLiteral(): Token {
         val start = i
-        if (raw || fstring) i++ // the r/R or f/F prefix
-        val quote = src[i]
-        i++
+        val prefixLength = stringPrefixAt(i)
+        val prefix = src.substring(i, i + prefixLength).lowercase()
+        i += prefixLength
+        val q = src[i]
+        val triple = peek(1) == q && peek(2) == q
+        i += if (triple) 3 else 1
+        val raw = 'r' in prefix
+        return when {
+            'b' in prefix -> lexBytesBody(start, q, triple, raw)
+            'f' in prefix -> lexFString(start, q, triple, raw)
+            else -> {
+                val value = lexStrBody(start, q, triple, raw)
+                Token(TokenType.STRING, src.substring(start, i), start, value)
+            }
+        }
+    }
+
+    /** Whether the closing quote (three of them when [triple]) is at [i]. */
+    private fun atClose(q: Char, triple: Boolean): Boolean =
+        i < n && src[i] == q && (!triple || (peek(1) == q && peek(2) == q))
+
+    private fun unterminated(start: Int, triple: Boolean, kind: String = "string"): Nothing =
+        throw SyntaxError("unterminated ${if (triple) "triple-quoted " else ""}$kind literal", start)
+
+    /** A line break inside a literal, `\r\n` or `\r` read as `\n` (as Python reads source). */
+    private fun newline(sb: StringBuilder) {
+        if (src[i] == '\r') {
+            i++
+            if (i < n && src[i] == '\n') i++
+        } else i++
+        sb.append('\n')
+    }
+
+    /** A `str` literal's content after its opening quote; [i] ends past the closing one. */
+    private fun lexStrBody(start: Int, q: Char, triple: Boolean, raw: Boolean): String {
+        val contentStart = i
         val sb = StringBuilder()
         while (true) {
-            if (i >= n || src[i] == '\n')
-                throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
+            if (i >= n) unterminated(start, triple)
             val c = src[i]
             when {
-                c == quote -> {
-                    i++
-                    val type = if (fstring) TokenType.FSTRING else TokenType.STRING
-                    return Token(type, src.substring(start, i), start, sb.toString())
+                atClose(q, triple) -> {
+                    i += if (triple) 3 else 1
+                    return sb.toString()
                 }
-                c == '\\' && raw -> {
-                    sb.append(c)               // keep the backslash verbatim...
-                    i++
-                    if (i >= n || src[i] == '\n')
-                        throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
-                    sb.append(src[i])          // ...and the char it shields (even a quote)
-                    i++
+                c == '\n' || c == '\r' -> {
+                    if (!triple) unterminated(start, false)
+                    newline(sb)
                 }
-                c == '\\' -> {
-                    i++
-                    if (i >= n) throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
-                    sb.append(unescape(start))
-                }
-                else -> {
-                    sb.append(c)
-                    i++
-                }
+                c == '\\' && raw -> rawBackslash(sb, start, triple, fString = false)
+                c == '\\' -> escape(sb, start, triple, contentStart, fString = false)
+                else -> { sb.append(c); i++ }
             }
         }
     }
 
     /**
-     * A bytes literal, `b'...'` or raw `rb'...'` / `br'...'`, as CPython
-     * reads it: ASCII characters only, the escapes bytes have (`\xhh`,
-     * octal `\ooo`, `\n` and the other single letters), and no `\u`,
-     * `\U` or `\N`, which stay as written.
+     * A backslash in a raw literal: it stays, with the character after it,
+     * which it keeps from ending the literal (`r"a\"b"` is `a\"b`), a line
+     * break included. In an f-string a brace after it is still a brace.
      */
-    private fun lexBytes(prefix: Int, raw: Boolean): Token {
-        val start = i
-        i += prefix
-        val quote = src[i]
+    private fun rawBackslash(sb: StringBuilder, start: Int, triple: Boolean, fString: Boolean) {
+        sb.append('\\')
         i++
+        if (i >= n) unterminated(start, triple, if (fString) "f-string" else "string")
+        val c = src[i]
+        when {
+            c == '\n' || c == '\r' -> newline(sb)
+            fString && (c == '{' || c == '}') -> {}
+            else -> { sb.append(c); i++ }
+        }
+    }
+
+    /**
+     * An escape in a `str` literal or an f-string's text, [i] at the
+     * backslash: CPython's set, with its errors. An unknown escape keeps
+     * its backslash, as CPython does (it also warns). In an f-string `\{`
+     * is a backslash and then a field, as in CPython.
+     */
+    private fun escape(sb: StringBuilder, start: Int, triple: Boolean, contentStart: Int, fString: Boolean) {
+        val bs = i
+        i++
+        if (i >= n) unterminated(start, triple, if (fString) "f-string" else "string")
+        when (val c = src[i]) {
+            '\n' -> i++                                   // a backslash-newline continues the literal
+            '\r' -> { i++; if (i < n && src[i] == '\n') i++ }
+            'n' -> { sb.append('\n'); i++ }
+            't' -> { sb.append('\t'); i++ }
+            'r' -> { sb.append('\r'); i++ }
+            '\\' -> { sb.append('\\'); i++ }
+            '\'' -> { sb.append('\''); i++ }
+            '"' -> { sb.append('"'); i++ }
+            'a' -> { sb.append('\u0007'); i++ }
+            'b' -> { sb.append('\b'); i++ }
+            'f' -> { sb.append('\u000C'); i++ }
+            'v' -> { sb.append('\u000B'); i++ }
+            in '0'..'7' -> {
+                var v = 0
+                var k = 0
+                while (k < 3 && i < n && src[i] in '0'..'7') { v = v * 8 + (src[i] - '0'); i++; k++ }
+                sb.appendCodePoint(v)
+            }
+            'x' -> sb.appendCodePoint(hexEscape(2, bs, contentStart, start, "truncated \\xXX escape"))
+            'u' -> sb.append(hexEscape(4, bs, contentStart, start, "truncated \\uXXXX escape").toChar())
+            'U' -> {
+                val cp = hexEscape(8, bs, contentStart, start, "truncated \\UXXXXXXXX escape")
+                if (cp > Character.MAX_CODE_POINT) unicodeError(bs - contentStart, i - 1 - contentStart, "illegal Unicode character", start)
+                sb.appendCodePoint(cp)
+            }
+            'N' -> {
+                i++
+                val close = if (i < n && src[i] == '{') src.indexOf('}', i) else -1
+                if (close < 0 || src.substring(i, close).contains('\n'))
+                    unicodeError(bs - contentStart, i - 1 - contentStart, "malformed \\N character escape", start)
+                val cp = try {
+                    Character.codePointOf(src.substring(i + 1, close))
+                } catch (e: IllegalArgumentException) {
+                    unicodeError(bs - contentStart, close - contentStart, "unknown Unicode character name", start)
+                }
+                sb.appendCodePoint(cp)
+                i = close + 1
+            }
+            '{', '}' -> if (fString) sb.append('\\') else { sb.append('\\').append(c); i++ }
+            else -> { sb.append('\\').append(c); i++ }
+        }
+    }
+
+    /** The [count] hex digits after `\x`, `\u` or `\U` ([i] at the letter); fewer is CPython's error. */
+    private fun hexEscape(count: Int, bs: Int, contentStart: Int, start: Int, truncated: String): Int {
+        i++
+        val from = i
+        while (i < n && i - from < count && src[i].isHexDigitChar()) i++
+        if (i - from < count) unicodeError(bs - contentStart, i - 1 - contentStart, truncated, start)
+        return src.substring(from, i).toLong(16).let { if (it > Int.MAX_VALUE) Int.MAX_VALUE else it.toInt() }
+    }
+
+    private fun unicodeError(from: Int, to: Int, message: String, start: Int): Nothing =
+        throw SyntaxError("(unicode error) 'unicodeescape' codec can't decode bytes in position $from-$to: $message", start)
+
+    /**
+     * A bytes literal's content (`b'...'`, `rb"""..."""`) after its opening
+     * quote, as CPython reads it: ASCII characters only, the escapes bytes
+     * have (`\xhh`, octal `\ooo`, `\n` and the other single letters), and no
+     * `\u`, `\U` or `\N`, which stay as written.
+     */
+    private fun lexBytesBody(start: Int, q: Char, triple: Boolean, raw: Boolean): Token {
+        val contentStart = i
         val out = java.io.ByteArrayOutputStream()
-        fun unterminated(): Nothing = throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
-        while (true) {
-            if (i >= n || src[i] == '\n') unterminated()
-            val c = src[i]
+        fun ascii(c: Char) {
             if (c.code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
+        }
+        fun lineBreak() {
+            if (src[i] == '\r') { i++; if (i < n && src[i] == '\n') i++ } else i++
+            out.write(10)
+        }
+        while (true) {
+            if (i >= n) unterminated(start, triple)
+            val c = src[i]
             when {
-                c == quote -> {
-                    i++
+                atClose(q, triple) -> {
+                    i += if (triple) 3 else 1
                     return Token(TokenType.BYTES, src.substring(start, i), start, out.toByteArray())
+                }
+                c == '\n' || c == '\r' -> {
+                    if (!triple) unterminated(start, false)
+                    lineBreak()
                 }
                 c == '\\' && raw -> {
                     out.write('\\'.code); i++
-                    if (i >= n || src[i] == '\n') unterminated()
-                    if (src[i].code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
-                    out.write(src[i].code); i++
+                    if (i >= n) unterminated(start, triple)
+                    if (src[i] == '\n' || src[i] == '\r') lineBreak()
+                    else { ascii(src[i]); out.write(src[i].code); i++ }
                 }
                 c == '\\' -> {
+                    val bs = i
                     i++
-                    if (i >= n) unterminated()
+                    if (i >= n) unterminated(start, triple)
                     val e = src[i]
                     i++
                     when (e) {
@@ -390,9 +491,10 @@ class Lexer(private val src: String) {
                         '\\' -> out.write(92); '\'' -> out.write(39); '"' -> out.write(34)
                         'a' -> out.write(7); 'b' -> out.write(8); 'f' -> out.write(12); 'v' -> out.write(11)
                         '\n' -> {} // a backslash-newline continues the literal
+                        '\r' -> { if (i < n && src[i] == '\n') i++ }
                         'x' -> {
                             if (i + 2 > n || !src[i].isHexDigitChar() || !src[i + 1].isHexDigitChar())
-                                throw SyntaxError("(value error) invalid \\x escape at position ${i - start - prefix - 3}", start)
+                                throw SyntaxError("(value error) invalid \\x escape at position ${bs - contentStart}", start)
                             out.write(src.substring(i, i + 2).toInt(16)); i += 2
                         }
                         in '0'..'7' -> {
@@ -401,48 +503,180 @@ class Lexer(private val src: String) {
                             while (k < 2 && i < n && src[i] in '0'..'7') { v = v * 8 + (src[i] - '0'); i++; k++ }
                             out.write(v and 0xFF)
                         }
-                        else -> {
-                            if (e.code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
-                            out.write(92); out.write(e.code)
-                        }
+                        else -> { ascii(e); out.write(92); out.write(e.code) }
                     }
                 }
-                else -> { out.write(c.code); i++ }
+                else -> { ascii(c); out.write(c.code); i++ }
             }
         }
     }
 
-    /** Handles the character after a backslash; [i] points at it on entry. */
-    private fun unescape(strStart: Int): String {
-        val c = src[i]
+    // ── f-strings ───────────────────────────────────────────────────────────
+
+    /** How many f-strings enclose [i]; CPython refuses a 150th. */
+    private var fStringDepth = 0
+
+    /** An f-string, [i] past its opening quote(s). */
+    private fun lexFString(start: Int, q: Char, triple: Boolean, raw: Boolean): Token {
+        if (fStringDepth >= MAX_FSTRING_NESTING) throw SyntaxError("too many nested f-strings", start)
+        fStringDepth++
+        try {
+            val parts = fParts(start, q, triple, raw, specLevel = 0, inSpec = false)
+            i += if (triple) 3 else 1
+            return Token(TokenType.FSTRING, src.substring(start, i), start, FStringTemplate(parts))
+        } finally {
+            fStringDepth--
+        }
+    }
+
+    /**
+     * The text and fields of an f-string, or of a field's format spec when
+     * [inSpec]. Stops at the closing quote(s), which the caller consumes, or
+     * in a spec at the `}` that ends it. In a spec every `{` opens a nested
+     * field, as in CPython (`{{` is not an escaped brace there).
+     */
+    private fun fParts(start: Int, q: Char, triple: Boolean, raw: Boolean, specLevel: Int, inSpec: Boolean): List<FStringPart> {
+        val parts = ArrayList<FStringPart>()
+        val text = StringBuilder()
+        fun flush() {
+            if (text.isNotEmpty()) { parts.add(FStringText(text.toString())); text.setLength(0) }
+        }
+        val contentStart = i
+        while (true) {
+            if (i >= n) unterminated(start, triple, "f-string")
+            val c = src[i]
+            when {
+                atClose(q, triple) -> {
+                    if (inSpec) throw SyntaxError("f-string: expecting '}', or format specs", i)
+                    flush()
+                    return parts
+                }
+                c == '\n' || c == '\r' -> {
+                    if (!triple) {
+                        // In single quotes a line break ends a format spec; only the field's `}` may follow (CPython 3.12).
+                        if (inSpec) { flush(); return parts }
+                        unterminated(start, false, "f-string")
+                    }
+                    newline(text)
+                }
+                c == '\\' && raw -> rawBackslash(text, start, triple, fString = true)
+                c == '\\' -> escape(text, start, triple, contentStart, fString = true)
+                c == '{' ->
+                    if (!inSpec && peek(1) == '{') { text.append('{'); i += 2 }
+                    else { flush(); parts.add(field(start, q, triple, raw, specLevel)) }
+                c == '}' -> when {
+                    inSpec -> { flush(); return parts }
+                    peek(1) == '}' -> { text.append('}'); i += 2 }
+                    else -> throw SyntaxError("f-string: single '}' is not allowed", i)
+                }
+                else -> { text.append(c); i++ }
+            }
+        }
+    }
+
+    /** One `{…}` field, [i] at its `{`; [i] ends past its `}`. */
+    private fun field(start: Int, q: Char, triple: Boolean, raw: Boolean, specLevel: Int): FStringField {
+        val open = i
         i++
-        return when (c) {
-            'n' -> "\n"; 't' -> "\t"; 'r' -> "\r"
-            '\\' -> "\\"; '\'' -> "'"; '"' -> "\""
-            '0' -> "\u0000"; 'a' -> "\u0007"; 'b' -> "\b"; 'f' -> "\u000C"; 'v' -> "\u000B"
-            'x' -> {
-                val h = hexDigits(2, strStart)
-                h.toInt(16).toChar().toString()
+        val exprStart = i
+        val tokens = fieldTokens(open)
+        val stop = src[i]
+        if (tokens.isEmpty()) throw SyntaxError("f-string: valid expression required before '$stop'", i)
+        if (stop == ':' && tokens[0].type == TokenType.LAMBDA)
+            throw SyntaxError("f-string: lambda expressions are not allowed without parentheses", tokens[0].pos)
+
+        // `{x=}`: the expression's own source, the `=` and the space after it, echoed.
+        var debugText: String? = null
+        if (stop == '=') {
+            i++
+            skipFieldSpace()
+            debugText = src.substring(exprStart, i)
+            if (i < n && src[i] != '!' && src[i] != ':' && src[i] != '}')
+                throw SyntaxError("f-string: expecting '!', or ':', or '}'", i)
+        }
+
+        var conversion: Char? = null
+        if (i < n && src[i] == '!') {
+            i++
+            if (i >= n || src[i] == q) throw SyntaxError("f-string: expecting '}'", i)
+            if (src[i] == '}' || src[i] == ':') throw SyntaxError("f-string: missing conversion character", i)
+            if (!(src[i].isLetterOrDigit() || src[i] == '_'))
+                throw SyntaxError("f-string: conversion type must come right after the exclamanation mark", i)
+            val from = i
+            while (i < n && (src[i].isLetterOrDigit() || src[i] == '_')) i++
+            val name = src.substring(from, i)
+            if (name != "s" && name != "r" && name != "a")
+                throw SyntaxError("f-string: invalid conversion character '$name': expected 's', 'r', or 'a'", from)
+            conversion = name[0]
+            skipFieldSpace()
+            if (i < n && src[i] != ':' && src[i] != '}') throw SyntaxError("f-string: expecting ':' or '}'", i)
+        }
+
+        var spec: List<FStringPart>? = null
+        if (i < n && src[i] == ':') {
+            if (specLevel >= 2) throw SyntaxError("f-string: expressions nested too deeply", i)
+            i++
+            spec = fParts(start, q, triple, raw, specLevel + 1, inSpec = true)
+            if (i < n && (src[i] == '\n' || src[i] == '\r')) {
+                skipFieldSpace()
+                if (i >= n || src[i] != '}') throw SyntaxError("f-string: expecting '}', or format specs", i)
             }
-            'u' -> {
-                val h = hexDigits(4, strStart)
-                h.toInt(16).toChar().toString()
+        }
+
+        if (i >= n || src[i] != '}') throw SyntaxError("f-string: expecting '}'", open)
+        val close = i
+        i++
+        return FStringField(tokens + Token(TokenType.EOF, "", close), debugText, conversion, spec, open, close)
+    }
+
+    /**
+     * A field's expression as tokens, up to the `}`, `!`, `:` or `=` that
+     * ends it outside brackets ([i] ends there). Inside a field a line
+     * break is space and `#` starts a comment, as in CPython 3.12.
+     */
+    private fun fieldTokens(open: Int): List<Token> {
+        val tokens = ArrayList<Token>()
+        var depth = 0
+        while (true) {
+            skipFieldSpace()
+            if (i >= n) throw SyntaxError("f-string: expecting '}'", open)
+            val c = src[i]
+            if (depth == 0 && (c == '}' || c == ':' ||
+                        (c == '!' && peek(1) != '=') || (c == '=' && peek(1) != '='))
+            ) return tokens
+            val tok = try {
+                lexToken(tokens)
+            } catch (e: SyntaxError) {
+                // The f-string's own closing quote read as the start of a string.
+                if (e.detail.startsWith("unterminated")) throw SyntaxError("f-string: expecting '}'", open) else throw e
             }
-            'U' -> {
-                val h = hexDigits(8, strStart)
-                String(Character.toChars(h.toInt(16)))
+            when (tok.type) {
+                TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> depth++
+                TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE -> {
+                    if (depth == 0) throw SyntaxError("f-string: unmatched '${tok.text}'", tok.pos)
+                    depth--
+                }
+                else -> {}
             }
-            // Python keeps unknown escapes verbatim (with a warning); Boa keeps them silently.
-            else -> "\\" + c
+            tokens.add(tok)
         }
     }
 
-    private fun hexDigits(count: Int, strStart: Int): String {
-        if (i + count > n) throw SyntaxError("truncated escape sequence", strStart)
-        val h = src.substring(i, i + count)
-        if (!h.all { it.isHexDigitChar() }) throw SyntaxError("invalid escape sequence", strStart)
-        i += count
-        return h
+    /** Space inside a field: blanks, line breaks, `#` comments and backslash continuations. */
+    private fun skipFieldSpace() {
+        while (i < n) {
+            when (src[i]) {
+                ' ', '\t', '\r', '\n', '\u000C' -> i++
+                '#' -> while (i < n && src[i] != '\n') i++
+                '\\' -> {
+                    if (peekPastCr(1) != '\n') return
+                    i++
+                    if (src[i] == '\r') i++
+                    i++
+                }
+                else -> return
+            }
+        }
     }
 
     // ── operators ───────────────────────────────────────────────────────────

@@ -34,6 +34,17 @@ class Evaluator(var env: Environment) {
         is BinOp -> Ops.binary(node.op, eval(node.left), eval(node.right))
         is Convert -> Quantities.convert(eval(node.operand), node.unit)
         is BagLiteral -> Bags.literal(node.text, node.pos)
+        is JoinedStr -> buildString { for (part in node.parts) append(eval(part) as String) }
+        is FormatValue -> {
+            val v = eval(node.value)
+            val converted = when (node.conversion) {
+                's' -> Py.str(v)
+                'r' -> Py.repr(v)
+                'a' -> Py.ascii(v)
+                else -> v
+            }
+            Builtins.formatValue(converted, node.spec?.let { eval(it) as String } ?: "")
+        }
 
         is BoolOp -> {
             val left = eval(node.left)

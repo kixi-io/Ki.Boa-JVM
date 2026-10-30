@@ -1,0 +1,195 @@
+#===
+s = """line1
+line2"""
+s
+print(s)
+len(s)
+#===
+'''single ''' + """double"""
+"""a "quoted" word"""
+'''it's'''
+""""quote at the start"""
+"""ends with a quote\""""
+''''''
+""""""
+'''a''' '''b'''
+#===
+"""continued \
+here"""
+r"""raw \
+kept"""
+"""tab\tand\nnewline"""
+r'''\d+\s*'''
+'''\'''' + """\""""
+#===
+x = """
+    indented
+        more
+"""
+x
+x.splitlines()
+#===
+s = """a
+
+b"""
+s
+#===
+def f():
+    """A docstring."""
+    return 1
+
+f()
+#===
+class C:
+    """Doc for C."""
+    x = 1
+
+C.x
+#===
+def g():
+    s = """x
+y"""
+    return s
+
+g()
+#===
+if """a
+b""" == "a\nb":
+    print("yes")
+
+#===
+b"""bytes
+across"""
+rb'''\n
+raw'''
+B'''\x41'''
+#===
+"a" "b"
+"a" 'b' """c"""
+x = 5
+"x=" f"{x}" "!"
+f"{x}" f"{x+1}"
+("long "
+ "string "
+ f"with {x}")
+print("a"
+      "b")
+b"a" b"b" rb"\n"
+#===
+"a" b"b"
+b"a" "b"
+b"a" f"b"
+#===
+u"abc" U'def'
+ur"x"
+bf"x"
+#===
+'\101\102\7'
+'\0' == '\x00', len('\012'), '\777'
+'\N{DEGREE SIGN}', '\N{greek small letter alpha}'
+'é\U0001F600'
+'a\qb'
+"a\
+b"
+#===
+'\N{BOGUS NAME}'
+'\x4'
+'\u12'
+'\U00110000'
+'\N'
+b'\x4'
+#===
+d = {"k": "v", 'q': 1}
+f"{d["k"]}"
+f'{d['q']}'
+f"{'\n'.join(['a', 'b'])}"
+f"{"\N{DEGREE SIGN}"}C"
+f"{f"{f"{1}"}"}"
+f"{'it''s'}"
+f"""{
+    1 +
+    2
+}"""
+#===
+x = 3.14159
+w = 10
+p = 2
+f"{x:>{w}.{p}f}"
+f"{x:{w}.{p}f}|"
+f"{x!r:>{w}}"
+f"{x=}", f"{x = }", f"{x=:.2f}", f"{x=!s}", f"{x=:}"
+f"{'quote'=}"
+d = {"k": "v"}
+f"{d["k"]=}"
+f"{x!a}", f"{'é'!a}", f"{'é'!r}", f"{'é'!s}"
+ascii('é😀'), ascii(['é']), ascii(1.5), ascii(' '), ascii(b'\xff')
+#===
+x = 7
+rf"\d{x}", fr'\n{x}', Rf"{x}\t", FR"{x}"
+rf"\{x}", rf"\N{x}"
+f"\{x}"
+f"\N{DEGREE SIGN}{x}"
+f"{{literal}} {x}"
+f"{{{x}}}"
+f"{ {1: 2}[1] }"
+f"{[i for i in range(3)]}"
+f"{(lambda: 7)()}"
+f"{1, 2}"
+f"{x if x > 1 else 0}"
+f"{x:{'>'}10}"
+f"{x:{'*'}^9}"
+f"{x}{x}" f"{'-'}"
+f"{x:}", f"{x!s:}", f"{ x }", f"{x }={x}"
+#===
+x = 2
+f"""multi
+line {x}
+end"""
+f'''{
+    x  # a comment
+}'''
+f"""{x:>{
+    5}}"""
+#===
+str = repr
+f"{'abc'}"
+format = None
+f"{3.14159:.2f}"
+#===
+vals = [None, True, 1.5, 'é', [1, 'a'], {'k': (1,)}]
+f"{vals}"
+f"{vals!r}", f"{vals!a}", f"{vals!s}"
+f"{None}", f"{True:>6}", f"{1.5:08.3f}", f"{'é':*^5}"
+#===
+x = 4
+f"{1 +
+2}"
+f'{x:>
+}'
+f"{x:>5
+}"
+x = ("abc
+)
+y = 1
+y
+#===
+x = 1
+y = 2
+f"{}"
+f"{ }"
+f"{!r}"
+f"{:x}"
+f"{=}"
+f"{x!}"
+f"{x!z}"
+f"{x! r}"
+f"{x!r=}"
+f"{x=y}"
+f"}"
+f"{x}}"
+f"{x:{y:{y:{y}}}}"
+f"{lambda x: 1}"
+f"{x)}"
+f"{x"
+f"{x:abc"
+f"{x:abc"}"

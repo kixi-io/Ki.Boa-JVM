@@ -726,6 +726,9 @@ object Builtins {
 
     private val REPR = BoaCallable("repr", 1, 1) { args -> Py.repr(args[0]) }
 
+    /** `ascii()`: the repr with every non-ASCII character escaped, as CPython writes it. */
+    private val ASCII = BoaCallable("ascii", 1, 1) { args -> Py.ascii(args[0]) }
+
     /**
      * `ord()` / `chr()` — the code-point ↔ int bridge, exact CPython 3.12
      * behavior including the details:
@@ -1230,8 +1233,11 @@ object Builtins {
      * zero padding implies `=` alignment, where the fill goes between the sign
      * and the number.
      */
-    private fun formatValue(value: Any?, spec: String): String {
+    /** `format(value, spec)`; an f-string field's formatting too ([FormatValue]). */
+    internal fun formatValue(value: Any?, spec: String): String {
         if (spec.isEmpty()) return Py.str(value)
+        // With a spec a bool formats as the int it is (`format(True, '>3')` is `'  1'`), as in CPython.
+        if (value is Boolean) return formatValue(if (value) BigInteger.ONE else BigInteger.ZERO, spec)
 
         var idx = 0
         var fill = ' '
@@ -1398,7 +1404,7 @@ object Builtins {
         "range" to RANGE, "type" to TYPE, "object" to BoaClass.OBJECT,
         "map" to MAP, "filter" to FILTER, "zip" to ZIP,
         "enumerate" to ENUMERATE, "reversed" to REVERSED,
-        "len" to LEN, "repr" to REPR, "abs" to ABS, "round" to ROUND,
+        "len" to LEN, "repr" to REPR, "ascii" to ASCII, "abs" to ABS, "round" to ROUND,
         "ord" to ORD, "chr" to CHR,
         "min" to minMax("min", -1), "max" to minMax("max", 1), "sum" to SUM,
         "sorted" to SORTED, "any" to anyAll("any", true), "all" to anyAll("all", false),

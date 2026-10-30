@@ -37,7 +37,8 @@ package io.kixi.boa.expr
  * unary      := ('+' | '-' | '~') unary | power
  * power      := postfix ('**' unary)?                    // right-assoc; RHS is unary
  * postfix    := atom (call | subscript | '.' NAME)*
- * atom       := INT | FLOAT | STRING | BYTES | QUANTITY | BAG_LITERAL | NAME | True | False | None
+ * atom       := INT | FLOAT | strings | QUANTITY | BAG_LITERAL | NAME | True | False | None
+ * strings    := (STRING | FSTRING | BYTES)+      adjacent literals, joined
  *             | '(' [testlist] ')' | '[' [items] ']' | '{' [dict_or_set] '}'
  * ```
  *
@@ -1449,216 +1450,86 @@ class Parser(
         return SliceNode(lower, upper, step)
     }
 
-    // ── f-strings ───────────────────────────────────────────────────────────
+    // ── string literals and f-strings ───────────────────────────────────────
 
     /**
-     * Turns an f-string token into ordinary AST nodes.
-     *
-     * There is no `FString` node type on purpose. `f"Aloha {name}!"` desugars
-     * to `"Aloha " + str(name) + "!"`, a chain of [BinOp] over [Literal] and
-     * [Call], all of which the [Evaluator] already handles. String
-     * concatenation and `str()` are existing, tested behaviour, so f-strings
-     * add no new evaluation semantics and the evaluator needs no change.
-     *
-     * Supported:
-     *
-     * ```
-     * f"{expr}"        interpolation, rendered with str()
-     * f"{{" / f"}}"    literal braces
-     * f"{expr!r}"      conversion: !r is repr(), !s is str()
-     * f"{expr:.2f}"    format spec, handed to the format() builtin
-     * f"{expr=}"       self-documenting: emits "expr=" then repr(expr)
-     * ```
-     *
-     * Braces, brackets, parens and quotes nest correctly while scanning, so
-     * `f"{d['key']}"` and `f"{ {1: 2}[1] }"` both work.
-     *
-     * Not supported: nested f-strings, dynamic specs (`f"{x:{width}}"`),
-     * combined `rf` prefixes, and `!a`, which would need an `ascii()` builtin
-     * Boa does not have.
+     * Adjacent string literals, joined as Python joins them when it
+     * compiles: `"a" "b"` is `'ab'`, `"a" f"{x}"` is an f-string, and
+     * `b"a" b"b"` is bytes. Bytes join only with bytes. Literals on lines
+     * inside brackets are adjacent too, which is how Python writes a long
+     * string across lines.
      */
-    private fun fstring(tok: Token): Node {
-        next()
-        val template = tok.value as String
-
-        val parts = ArrayList<Node>()
-        val literal = StringBuilder()
-
-        fun flush() {
-            if (literal.isNotEmpty()) {
-                parts.add(Literal(literal.toString()))
-                literal.setLength(0)
+    private fun strings(): Node {
+        val nodes = ArrayList<Node>()
+        var bytes: java.io.ByteArrayOutputStream? = null
+        var sawStr = false
+        while (peek().type == TokenType.STRING || peek().type == TokenType.FSTRING || peek().type == TokenType.BYTES) {
+            val tok = next()
+            if (tok.type == TokenType.BYTES) {
+                if (sawStr) throw SyntaxError("cannot mix bytes and nonbytes literals", tok.pos)
+                val out = bytes ?: java.io.ByteArrayOutputStream().also { bytes = it }
+                out.write(tok.value as ByteArray)
+            } else {
+                if (bytes != null) throw SyntaxError("cannot mix bytes and nonbytes literals", tok.pos)
+                sawStr = true
+                if (tok.type == TokenType.STRING) nodes.add(Literal(tok.value as String))
+                else fStringNodes((tok.value as FStringTemplate).parts, nodes)
             }
         }
+        val joinedBytes = bytes
+        if (joinedBytes != null) return Literal(BoaBytes(joinedBytes.toByteArray()))
+        return joined(nodes)
+    }
 
-        var i = 0
-        while (i < template.length) {
-            val c = template[i]
-            when {
-                c == '{' && i + 1 < template.length && template[i + 1] == '{' -> {
-                    literal.append('{'); i += 2
-                }
-                c == '}' && i + 1 < template.length && template[i + 1] == '}' -> {
-                    literal.append('}'); i += 2
-                }
-                c == '}' ->
-                    throw SyntaxError(
-                        "f-string: single '}' is not allowed", tok.pos
-                    )
-                c == '{' -> {
-                    flush()
-                    val close = closingBrace(template, i + 1, tok.pos)
-                    parts.addAll(replacementField(template.substring(i + 1, close), tok.pos))
-                    i = close + 1
-                }
-                else -> { literal.append(c); i++ }
-            }
+    /** [nodes] joined into one string node: neighbouring text merged, plain text left a [Literal]. */
+    private fun joined(nodes: List<Node>): Node {
+        val merged = ArrayList<Node>()
+        for (node in nodes) {
+            val last = merged.lastOrNull()
+            if (node is Literal && last is Literal) merged[merged.size - 1] = Literal(last.value as String + node.value as String)
+            else merged.add(node)
         }
-        flush()
-
-        if (parts.isEmpty()) return Literal("")
-        var node = parts[0]
-        for (k in 1 until parts.size) node = BinOp(TokenType.PLUS, node, parts[k], tok.pos)
-        return node
+        return when {
+            merged.isEmpty() -> Literal("")
+            merged.size == 1 && merged[0] is Literal -> merged[0]
+            else -> JoinedStr(merged)
+        }
     }
 
     /**
-     * Index of the `}` closing a replacement field that opened just before
-     * [from], skipping over nested brackets and quoted text.
+     * An f-string's parts as nodes: its text as [Literal]s and each field as
+     * a [FormatValue], after the echoed source of a `{x=}`. The lexer has
+     * already read each field's expression as tokens
+     * ([FStringField.tokens]), so a field holds any expression, quotes and
+     * nested f-strings included, as in CPython 3.12.
      */
-    private fun closingBrace(t: String, from: Int, pos: Int): Int {
-        var depth = 0
-        var quote = '\u0000'
-        var i = from
-        while (i < t.length) {
-            val c = t[i]
-            if (quote != '\u0000') {
-                if (c == '\\') { i += 2; continue }
-                if (c == quote) quote = '\u0000'
-                i++
-                continue
+    private fun fStringNodes(parts: List<FStringPart>, out: MutableList<Node>) {
+        for (part in parts) when (part) {
+            is FStringText -> out.add(Literal(part.text))
+            is FStringField -> {
+                val expr = try {
+                    Parser(part.tokens, kiSyntax).parseExpr()
+                } catch (e: SyntaxError) {
+                    if (e.detail.startsWith("f-string")) throw e
+                    throw SyntaxError("f-string: ${e.detail}", e.pos)
+                }
+                part.debugText?.let { out.add(Literal(it)) }
+                // `{x=}` shows the repr unless a conversion or a spec is given, as CPython does.
+                val conversion = part.conversion ?: if (part.debugText != null && part.spec == null) 'r' else null
+                val spec = part.spec?.let { specParts -> joined(ArrayList<Node>().also { fStringNodes(specParts, it) }) }
+                out.add(FormatValue(expr, conversion, spec, part.open))
             }
-            when (c) {
-                '\'', '"' -> quote = c
-                '(', '[', '{' -> depth++
-                ')', ']' -> depth--
-                '}' -> { if (depth == 0) return i; depth-- }
-            }
-            i++
         }
-        throw SyntaxError("f-string: expecting '}'", pos)
-    }
-
-    /**
-     * Compiles one `{...}` field into the nodes it contributes.
-     *
-     * Returns a list because the self-documenting `=` form contributes two: a
-     * literal of the expression's own source text, then its value.
-     */
-    private fun replacementField(field: String, pos: Int): List<Node> {
-        if (field.isBlank()) throw SyntaxError(
-            "f-string: valid expression required before '}'", pos
-        )
-
-        // Locate the conversion and format-spec markers. Only those at bracket
-        // depth zero and outside quotes count, so a dict subscript, a slice, or
-        // a `!=` comparison inside the expression is left alone.
-        var depth = 0
-        var quote = '\u0000'
-        var convAt = -1
-        var specAt = -1
-        var i = 0
-        while (i < field.length) {
-            val c = field[i]
-            if (quote != '\u0000') {
-                if (c == '\\') { i += 2; continue }
-                if (c == quote) quote = '\u0000'
-                i++
-                continue
-            }
-            when (c) {
-                '\'', '"' -> quote = c
-                '(', '[', '{' -> depth++
-                ')', ']', '}' -> depth--
-                '!' -> if (depth == 0 && convAt < 0 && specAt < 0 &&
-                    (i + 1 >= field.length || field[i + 1] != '=')
-                ) convAt = i
-                ':' -> if (depth == 0 && specAt < 0) specAt = i
-            }
-            i++
-        }
-
-        val exprEnd = when {
-            convAt >= 0 -> convAt
-            specAt >= 0 -> specAt
-            else -> field.length
-        }
-        val spec = if (specAt >= 0) field.substring(specAt + 1) else null
-        val conversion = if (convAt >= 0) {
-            val end = if (specAt >= 0) specAt else field.length
-            field.substring(convAt + 1, end).trim()
-        } else null
-
-        // `{x=}` echoes the expression's own source before its value. The text
-        // is emitted verbatim, including the `=` and any spacing around it, so
-        // `f"{x = }"` renders `x = 5` the way CPython does.
-        val rawExpr = field.substring(0, exprEnd)
-        val trimmed = rawExpr.trimEnd()
-        val debug = trimmed.endsWith("=") &&
-                !trimmed.endsWith("==") && !trimmed.endsWith("!=") &&
-                !trimmed.endsWith("<=") && !trimmed.endsWith(">=")
-
-        val source = (if (debug) trimmed.dropLast(1) else rawExpr).trim()
-        if (source.isEmpty()) throw SyntaxError(
-            "f-string: valid expression required before '}'", pos
-        )
-
-        // Parsed with a nested Parser carrying the same capability flags. The
-        // text is trimmed first: the lexer treats leading whitespace as
-        // indentation, so `{ x }` would otherwise open a block.
-        val expr = try {
-            Parser(Lexer(source).tokenize(), kiSyntax).parseExpr()
-        } catch (e: BoaError) {
-            throw SyntaxError("f-string: ${e.detail}", pos)
-        }
-
-        // A bare `=` defaults to repr, matching CPython, but only when no
-        // explicit conversion or format spec was given.
-        val effectiveConv = conversion ?: if (debug && spec == null) "r" else null
-        val renderer = when (effectiveConv) {
-            null, "s" -> "str"
-            "r" -> "repr"
-            else -> throw SyntaxError(
-                "f-string: invalid conversion character '$effectiveConv': " +
-                        "expected 's' or 'r'", pos
-            )
-        }
-
-        var value: Node = Call(Name(renderer, pos), listOf(expr), pos, emptyList())
-        if (spec != null) {
-            // Conversion happens before formatting, as in CPython.
-            value = Call(
-                Name("format", pos),
-                listOf(if (effectiveConv == null) expr else value, Literal(spec)),
-                pos,
-                emptyList()
-            )
-        }
-
-        return if (debug) listOf(Literal(rawExpr), value) else listOf(value)
     }
 
     private fun atom(): Node {
         val tok = peek()
         return when (tok.type) {
-            TokenType.INT, TokenType.FLOAT, TokenType.STRING -> {
+            TokenType.INT, TokenType.FLOAT -> {
                 next()
                 Literal(tok.value)
             }
-            TokenType.BYTES -> {
-                next()
-                Literal(BoaBytes(tok.value as ByteArray))
-            }
+            TokenType.STRING, TokenType.FSTRING, TokenType.BYTES -> strings()
             TokenType.QUANTITY -> {
                 // `23cm`, `$8.02`: a Boa extension. CPython rejects every such
                 // literal (`invalid decimal literal` / `invalid syntax`).
@@ -1672,7 +1543,6 @@ class Parser(
                 next()
                 BagLiteral(tok.value as String, tok.pos)
             }
-            TokenType.FSTRING -> fstring(tok)
             TokenType.TRUE -> { next(); Literal(true) }
             TokenType.FALSE -> { next(); Literal(false) }
             TokenType.NONE -> { next(); Literal(null) }

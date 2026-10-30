@@ -7,7 +7,7 @@ enum class TokenType {
     FLOAT,      // float literal        -> Double value
     STRING,     // string literal       -> String value (unescaped)
     BYTES,      // bytes literal        -> ByteArray value (b'...', rb'...')
-    FSTRING,    // f-string template    -> String value (unescaped, braces intact)
+    FSTRING,    // f-string             -> FStringTemplate (text unescaped, fields lexed as code)
     QUANTITY,   // Ki quantity literal  -> io.kixi.uom.Quantity (23cm, $8.02) — KI_SYNTAX
     BAG_LITERAL, // Ki type bag literal -> String, the whole literal (.dna("ATG")) — KI_SYNTAX
     UNIT,       // unit symbol after `as` that is not an identifier (°C, m²) -> String
@@ -103,7 +103,8 @@ enum class TokenType {
  *                producer and consumer already treats it as an offset; only
  *                this documentation was wrong.
  * @param value   parsed literal value: [java.math.BigInteger] for INT,
- *                [Double] for FLOAT, [String] for STRING/NAME, otherwise null
+ *                [Double] for FLOAT, [String] for STRING/NAME, an
+ *                [FStringTemplate] for FSTRING, otherwise null
  */
 data class Token(
     val type: TokenType,
@@ -111,3 +112,38 @@ data class Token(
     val pos: Int,
     val value: Any? = null
 )
+/**
+ * An f-string as the lexer reads it, the value of a [TokenType.FSTRING]
+ * token: its text with escapes applied, and its replacement fields with
+ * their expressions already lexed as code, as CPython 3.12 does (PEP 701).
+ * So a field may hold any expression, its own quotes, backslashes and
+ * f-strings included. Every offset is in the lexed source.
+ */
+class FStringTemplate(val parts: List<FStringPart>)
+
+/** A piece of an f-string or of a field's format spec. */
+sealed interface FStringPart
+
+/** Literal text, escapes applied, `{{` and `}}` already single. */
+data class FStringText(val text: String) : FStringPart
+
+/**
+ * One `{…}` replacement field.
+ *
+ * @param tokens     the expression's tokens, ending with [TokenType.EOF]
+ * @param debugText  for `{x=}`, the source echoed before the value (`x=`,
+ *                   spacing kept); otherwise null
+ * @param conversion `s`, `r` or `a` after `!`; otherwise null
+ * @param spec       the format spec's own parts (text and nested fields)
+ *                   after `:`; null when there is no `:`
+ * @param open       offset of the field's `{`
+ * @param close      offset of the field's `}`
+ */
+class FStringField(
+    val tokens: List<Token>,
+    val debugText: String?,
+    val conversion: Char?,
+    val spec: List<FStringPart>?,
+    val open: Int,
+    val close: Int
+) : FStringPart

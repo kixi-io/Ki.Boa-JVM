@@ -1,0 +1,137 @@
+=== case 0 ===
+'line1\nline2'
+line1
+line2
+11
+=== case 1 ===
+'single double'
+'a "quoted" word'
+"it's"
+'"quote at the start'
+'ends with a quote"'
+''
+''
+'ab'
+=== case 2 ===
+'continued here'
+'raw \\\nkept'
+'tab\tand\nnewline'
+'\\d+\\s*'
+'\'"'
+=== case 3 ===
+'\n    indented\n        more\n'
+['', '    indented', '        more']
+=== case 4 ===
+'a\n\nb'
+=== case 5 ===
+1
+=== case 6 ===
+1
+=== case 7 ===
+'x\ny'
+=== case 8 ===
+yes
+=== case 9 ===
+b'bytes\nacross'
+b'\\n\nraw'
+b'A'
+=== case 10 ===
+'ab'
+'abc'
+'x=5!'
+'56'
+'long string with 5'
+ab
+b'ab\\n'
+=== case 11 ===
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+=== case 12 ===
+'abcdef'
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+=== case 13 ===
+'AB\x07'
+(True, 1, 'ǿ')
+('°', 'α')
+'é😀'
+'a\\qb'
+'ab'
+=== case 14 ===
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+=== case 15 ===
+'v'
+'1'
+'a\nb'
+'°C'
+'1'
+'its'
+'3'
+=== case 16 ===
+'      3.14'
+'      3.14|'
+'   3.14159'
+('x=3.14159', 'x = 3.14159', 'x=3.14', 'x=3.14159', 'x=3.14159')
+"'quote'='quote'"
+'d["k"]=\'v\''
+('3.14159', "'\\xe9'", "'é'", 'é')
+("'\\xe9\\U0001f600'", "['\\xe9']", '1.5', "'\\u2028'", "b'\\xff'")
+=== case 17 ===
+('\\d7', '\\n7', '7\\t', '7')
+('\\7', '\\N7')
+'\\7'
+'°7'
+'{literal} 7'
+'{7}'
+'2'
+'[0, 1, 2]'
+'7'
+'(1, 2)'
+'7'
+'         7'
+'****7****'
+'77-'
+('7', '7', '7', '7=7')
+=== case 18 ===
+'multi\nline 2\nend'
+'2'
+'    2'
+=== case 19 ===
+'abc'
+'3.14'
+=== case 20 ===
+"[None, True, 1.5, 'é', [1, 'a'], {'k': (1,)}]"
+("[None, True, 1.5, 'é', [1, 'a'], {'k': (1,)}]", "[None, True, 1.5, '\\xe9', [1, 'a'], {'k': (1,)}]", "[None, True, 1.5, 'é', [1, 'a'], {'k': (1,)}]")
+('None', '     1', '0001.500', '**é**')
+=== case 21 ===
+'3'
+'4'
+'    4'
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+1
+=== case 22 ===
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>

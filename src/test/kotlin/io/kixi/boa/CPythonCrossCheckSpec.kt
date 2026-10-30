@@ -104,6 +104,12 @@ class CPythonCrossCheckSpec : FunSpec({
         actual shouldBe load("bytes_expected.txt")
     }
 
+    test("strings suite (triple quotes, prefixes, escapes, joined literals, 3.12 f-strings) matches CPython 3.12") {
+        val actual = boaReplOutput(load("strings_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "strings.txt").writeText(actual) }
+        actual shouldBe load("strings_expected.txt")
+    }
+
     test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {
         boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
     }
