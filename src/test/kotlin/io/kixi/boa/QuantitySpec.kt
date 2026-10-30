@@ -42,6 +42,17 @@ class QuantitySpec : FunSpec({
             run1("5.5ep8km") shouldBe "550000000km"
         }
 
+        test("a liter is written 1.L, as in KS and KD (L after a number is a Long's suffix in Ki)") {
+            run1("1.L") shouldBe "1ℓ"
+            run1("2.5.L, 1_000.L, 1e3.L, 5.5e(2).L, -0.5.L") shouldBe "(2.5ℓ, 1000ℓ, 1000ℓ, 550ℓ, -0.5ℓ)"
+            run1("1.L + 500mL, 1.L == 1000mL, 1.5M * 2.L, (2.L).value") shouldBe "(1500mℓ, True, 3mol, Dec('2'))"
+            run1("1.L.unit") shouldBe "'ℓ'"
+            run1("1±0.1.L") shouldBe "1±0.1ℓ"
+            run1("L = 3\nlist(1..L)") shouldBe "[1, 2, 3]"           // .. stays a range
+            run1("Quantity('1.L')") shouldBe "1ℓ"
+            err("# boa: python\n1.L") shouldBe "SyntaxError: invalid syntax"
+        }
+
         test("symbols with ° ² ³ µ ℓ, and their ASCII aliases") {
             run1("25°C") shouldBe "25°C"
             run1("25dC") shouldBe "25°C"

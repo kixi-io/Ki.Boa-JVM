@@ -785,7 +785,7 @@ class Lexer(private val src: String) {
         // and KS's 5.5e(8)km / 5.5en7m forms). Lexed in every mode; the parser
         // rejects it outside KI_SYNTAX, where CPython rejects it too.
         kiExponentQuantity(start, clean)?.let { return it }
-        unitAt(i)?.let { (unit, end) ->
+        (unitAt(i) ?: literAt(i))?.let { (unit, end) ->
             val amount = amountOf(clean, isFloat, start)
             i = end
             return Token(TokenType.QUANTITY, src.substring(start, i), start, Quantity(amount, unit))
@@ -817,8 +817,9 @@ class Lexer(private val src: String) {
         // integer part
         while (i < n && (src[i].isDigit() || src[i] == '_')) sb.append(src[i++])
 
-        // fractional part — but `..` after digits is a range operator, not a fraction
-        if (i < n && src[i] == '.' && peek(1) != '.') {
+        // fractional part — but `..` after digits is a range operator, not a fraction,
+        // and `.L` is the liter (`1.L`)
+        if (i < n && src[i] == '.' && peek(1) != '.' && literAt(i) == null) {
             isFloat = true
             sb.append(src[i++]) // '.'
             while (i < n && (src[i].isDigit() || src[i] == '_')) sb.append(src[i++])
@@ -889,7 +890,7 @@ class Lexer(private val src: String) {
     }
 
     private fun kiExponentToken(start: Int, mantissa: String, exp: String, negative: Boolean, end: Int): Token? {
-        val (unit, unitEnd) = unitAt(end) ?: return null
+        val (unit, unitEnd) = unitAt(end) ?: literAt(end) ?: return null
         val e = exp.toIntOrNull() ?: throw SyntaxError("invalid syntax", start)
         val amount = BigDecimal(mantissa).scaleByPowerOfTen(if (negative) -e else e)
         i = unitEnd
@@ -913,6 +914,20 @@ class Lexer(private val src: String) {
         if (run in KEYWORDS || run == "j" || run == "J" || '_' in run) return null
         val unit = Quantities.unitOrNull(run) ?: return null
         return unit to j
+    }
+
+    /**
+     * The liter written in ASCII after a number, `1.L`, `2.5.L`, as in KS and KD:
+     * `L` after a number is a Long's suffix in Ki, so the liter puts a dot before
+     * the `L`. The unit `ℓ` and where it ends, or null. An identifier character
+     * after the `L` makes it something else.
+     */
+    private fun literAt(from: Int): Pair<KiUnit, Int>? {
+        if (from + 1 >= n || src[from] != '.' || src[from + 1] != 'L') return null
+        val after = if (from + 2 < n) src[from + 2] else ' '
+        if (after.isLetterOrDigit() || after == '_') return null
+        val liter = Quantities.unitOrNull("ℓ") ?: return null
+        return liter to from + 2
     }
 
     /**
