@@ -33,6 +33,7 @@ class Evaluator(var env: Environment) {
         is UnaryOp -> Ops.unary(node.op, eval(node.operand))
         is BinOp -> Ops.binary(node.op, eval(node.left), eval(node.right))
         is Convert -> Quantities.convert(eval(node.operand), node.unit)
+        is BagLiteral -> Bags.literal(node.text, node.pos)
 
         is BoolOp -> {
             val left = eval(node.left)

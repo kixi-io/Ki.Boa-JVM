@@ -212,6 +212,9 @@ data class Lambda(val def: FunctionDef) : Node
 /** `global n1, n2, ...` — scope directive; a no-op at execution time. */
 data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 
+/** A type bag literal, `.dna("ATG")`, kept whole for its bag to read when evaluated. */
+data class BagLiteral(val text: String, val pos: Int) : Node
+
 /** One `except [type [as name]]:` clause; [type] null is a bare `except:`. */
 data class ExceptHandler(val type: Node?, val name: String?, val body: List<Stmt>, val pos: Int)
 

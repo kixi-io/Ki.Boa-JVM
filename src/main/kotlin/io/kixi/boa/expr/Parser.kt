@@ -37,7 +37,7 @@ package io.kixi.boa.expr
  * unary      := ('+' | '-' | '~') unary | power
  * power      := postfix ('**' unary)?                    // right-assoc; RHS is unary
  * postfix    := atom (call | subscript | '.' NAME)*
- * atom       := INT | FLOAT | STRING | QUANTITY | NAME | True | False | None
+ * atom       := INT | FLOAT | STRING | QUANTITY | BAG_LITERAL | NAME | True | False | None
  *             | '(' [testlist] ')' | '[' [items] ']' | '{' [dict_or_set] '}'
  * ```
  *
@@ -86,7 +86,7 @@ class Parser(
 
         private val EXPR_START = setOf(
             TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
-            TokenType.FSTRING, TokenType.QUANTITY,
+            TokenType.FSTRING, TokenType.QUANTITY, TokenType.BAG_LITERAL,
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
             TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
@@ -1662,6 +1662,12 @@ class Parser(
                 next()
                 Literal(tok.value)
             }
+            TokenType.BAG_LITERAL -> {
+                // `.dna("ATG")`: a type bag literal, read by its bag when evaluated.
+                if (!kiSyntax) throw SyntaxError("invalid syntax", tok.pos)
+                next()
+                BagLiteral(tok.value as String, tok.pos)
+            }
             TokenType.FSTRING -> fstring(tok)
             TokenType.TRUE -> { next(); Literal(true) }
             TokenType.FALSE -> { next(); Literal(false) }
@@ -1889,7 +1895,7 @@ class Parser(
 
     private fun startsExpression(t: TokenType): Boolean = when (t) {
         TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.QUANTITY,
-        TokenType.NAME,
+        TokenType.BAG_LITERAL, TokenType.NAME,
         TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
         TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true

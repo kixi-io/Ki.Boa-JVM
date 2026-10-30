@@ -971,6 +971,11 @@ object Methods {
             val a = Quantities.attribute(receiver!!, name)
             if (a !== Quantities.NO_ATTRIBUTE) return a
         }
+        // A type bag value's members (`seq.gc`, `seq.slice(1, 4)`).
+        if (Bags.isValue(receiver)) {
+            val m = Bags.member(receiver!!, name)
+            if (m !== Bags.NO_MEMBER) return m
+        }
         val impl = tableFor(receiver)?.get(name)
             ?: throw AttributeError(
                 "'${Py.typeName(receiver)}' object has no attribute '$name'"
@@ -1085,7 +1090,8 @@ object Methods {
         if (receiver is BoaRange && name in RANGE_ATTRS)
             throw AttributeError("readonly attribute")
         val typeName = Py.typeName(receiver)
-        if (tableFor(receiver)?.containsKey(name) == true || Quantities.isDataAttribute(receiver, name))
+        if (tableFor(receiver)?.containsKey(name) == true || Quantities.isDataAttribute(receiver, name) ||
+            (Bags.isValue(receiver) && io.kixi.types.TypeBags.member(receiver!!, name) != null))
             throw AttributeError("'$typeName' object attribute '$name' is read-only")
         throw AttributeError("'$typeName' object has no attribute '$name'")
     }

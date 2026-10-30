@@ -337,7 +337,8 @@ object Ops {
             }
             found
         }
-        else -> throw TypeError("argument of type '${Py.typeName(container)}' is not iterable")
+        else -> (if (Bags.isValue(container)) Bags.contains(container!!, item) else null)
+            ?: throw TypeError("argument of type '${Py.typeName(container)}' is not iterable")
     }
 
     // ── subscripting & slicing ──────────────────────────────────────────────

@@ -188,6 +188,8 @@ class Lexer(private val src: String) {
 
                 c == '\'' || c == '"' -> out.add(lexString())
 
+                c == '.' && bagLiteralAhead(out) -> out.add(lexBagLiteral())
+
                 else -> {
                     val tok = lexOperator()
                     when (tok.type) {
@@ -220,6 +222,67 @@ class Lexer(private val src: String) {
         val kw = KEYWORDS[text]
         return if (kw != null) Token(kw, text, start)
         else Token(TokenType.NAME, text, start, text)
+    }
+
+    // ── type bag literals ───────────────────────────────────────────────────
+
+    /**
+     * At a `.`: whether a type bag literal starts here (`.dna("ATG")`, as KS
+     * and KD read it): a lowercase letter, letters, then `(`, in operand
+     * position. After an operand the same text is attribute access
+     * (`x.dna(...)`, `x .dna(...)`), and in operand position CPython rejects
+     * it, so Python code never means anything else by it.
+     */
+    private fun bagLiteralAhead(out: List<Token>): Boolean {
+        if (!peek(1).isLowerCase()) return false
+        var k = i + 1
+        while (k < n && src[k].isLetter()) k++
+        if (k >= n || src[k] != '(') return false
+        return when (out.lastOrNull()?.type) {
+            TokenType.NAME, TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE,
+            TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING,
+            TokenType.QUANTITY, TokenType.UNIT, TokenType.BAG_LITERAL,
+            TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
+            TokenType.FROM, TokenType.IMPORT -> false
+            else -> true
+        }
+    }
+
+    /**
+     * Scans `.name(…)` to its matching `)`, skipping strings, on one line, as
+     * KS does. The token's value is the whole literal; its bag reads it when
+     * the expression is evaluated.
+     */
+    private fun lexBagLiteral(): Token {
+        val start = i
+        i++ // '.'
+        while (src[i].isLetter()) i++
+        val name = src.substring(start + 1, i)
+        i++ // '('
+        var depth = 1
+        while (depth > 0) {
+            if (i >= n || src[i] == '\n')
+                throw SyntaxError("the .$name literal must close on its line (missing ')')", start)
+            when (val c = src[i++]) {
+                '(' -> depth++
+                ')' -> depth--
+                '"', '\'', '`' -> {
+                    while (true) {
+                        if (i >= n || src[i] == '\n')
+                            throw SyntaxError("a string in the .$name literal must close on its line", start)
+                        val q = src[i++]
+                        if (q == '\\' && c != '`') {
+                            if (i < n && src[i] != '\n') i++
+                            continue
+                        }
+                        if (q == c) break
+                    }
+                }
+                else -> {}
+            }
+        }
+        val text = src.substring(start, i)
+        return Token(TokenType.BAG_LITERAL, text, start, text)
     }
 
     // ── strings ─────────────────────────────────────────────────────────────

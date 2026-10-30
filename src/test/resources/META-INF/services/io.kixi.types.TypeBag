@@ -1,0 +1,2 @@
+# A test type bag discovered through its manifest and created only when a script refers to it (TypeBagsSpec).
+io.kixi.boa.LazyKiteBag

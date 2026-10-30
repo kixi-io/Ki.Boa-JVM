@@ -80,7 +80,7 @@ object Py {
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.typeName(v)
         is BoaModule -> "module"
         is BoaSuper -> "super"
-        else -> v.javaClass.simpleName
+        else -> Bags.typeOf(v)?.name ?: v.javaClass.simpleName
     }
 
     fun isNumber(v: Any?): Boolean =
@@ -139,7 +139,7 @@ object Py {
         is BoaDictView -> v.size > 0
         is BoaRange -> v.length.signum() != 0
         is io.kixi.uom.Quantity<*> -> Quantities.truthy(v)
-        else -> true
+        else -> if (Bags.isValue(v)) Bags.truthy(v) else true
     }
 
     // ── equality ────────────────────────────────────────────────────────────
@@ -162,6 +162,8 @@ object Py {
             a is BoaRange && b is BoaRange -> a.pyEquals(b)
             a is BoaBoundMethod && b is BoaBoundMethod -> a == b
             a is BoaMethod && b is BoaMethod -> a == b
+            // A type bag value: its Kotlin class's equality (type bags design, 2).
+            Bags.isValue(a) -> a == b
             else -> a === b
         }
     }
@@ -214,6 +216,7 @@ object Py {
         }
         a is BoaTuple && b is BoaTuple -> seqCompare(a.items, b.items)
         a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqCompare(a, b)
+        Bags.isValue(a) || Bags.isValue(b) -> Bags.compare(a, b)
         else -> Quantities.compare(a, b)
     }
 
@@ -315,7 +318,8 @@ object Py {
         is BoaCallable -> "<built-in function " + v.name + ">"
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.repr(v)
         is BoaInstance -> if (Exceptions.isException(v)) Exceptions.repr(v) else v.toString()
-        else -> v.toString()
+        is BoaModule, is BoaSuper -> v.toString()
+        else -> if (Bags.isValue(v)) Bags.repr(v) else v.toString()
     }
 
     /** Renders a value the way Python's `str` would (strings unquoted, an exception's message). */

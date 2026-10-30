@@ -48,13 +48,27 @@ object Modules {
     /** True when some registered module lives under [name] (`ki` for `ki.bio`). */
     private fun hasSubmodules(name: String): Boolean = factories.keys.any { it.startsWith("$name.") }
 
+    /**
+     * `ki.<bag>` names a Ki type bag (`docs/BoaTypeBags-design.md`); the bag
+     * name, or null for any other module name.
+     */
+    private fun bagName(name: String): String? =
+        if (name.startsWith("ki.") && name.indexOf('.', 3) < 0) name.substring(3) else null
+
     /** True when `import [name]` would find a module (or package). */
-    internal fun exists(name: String): Boolean = factories.containsKey(name) || hasSubmodules(name)
+    internal fun exists(name: String): Boolean =
+        factories.containsKey(name) || hasSubmodules(name) || name == "ki" ||
+                bagName(name)?.let { it in io.kixi.types.TypeBags.available } == true
 
     /** A new module object for [name], or null when no module of that name exists. */
     internal fun create(name: String): BoaModule? {
         val factory = factories[name]
-        val pkg = hasSubmodules(name)
+        val pkg = hasSubmodules(name) || name == "ki"
+        if (factory == null) bagName(name)?.let { b ->
+            // Importing the module activates the bag (and the bags it requires).
+            val bag = io.kixi.types.TypeBags.byName(b) ?: return null
+            return BoaModule(name, LinkedHashMap(Bags.moduleAttributes(bag)))
+        }
         if (factory == null && !pkg) return null
         val attrs = LinkedHashMap<String, Any?>()
         if (factory != null) attrs.putAll(factory())

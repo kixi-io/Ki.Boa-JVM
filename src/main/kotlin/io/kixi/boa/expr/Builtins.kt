@@ -222,7 +222,8 @@ object Builtins {
         // `<class 'type'>`, exactly right until metaclasses exist.
         is BoaInstance -> v.cls
         is BoaType -> TYPE
-        else -> BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
+        else -> Bags.typeOf(v)?.let { Bags.typeObject(it) }
+            ?: BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
     }
 
     // ── constructors ────────────────────────────────────────────────────────
@@ -712,7 +713,9 @@ object Builtins {
             is BoaSet -> BigInteger.valueOf(v.size.toLong())
             is BoaDictView -> BigInteger.valueOf(v.size.toLong())
             is BoaRange -> v.length
-            else -> throw TypeError("object of type '${Py.typeName(v)}' has no len()")
+            // A type bag value's `length` property, as a Python object's `__len__`.
+            else -> (if (Bags.isValue(v)) Bags.length(v!!) else null)
+                ?: throw TypeError("object of type '${Py.typeName(v)}' has no len()")
         }
     }
 
@@ -965,7 +968,9 @@ object Builtins {
         fun sub(t: Any?): Boolean = when (t) {
             is BoaType -> t === BoaClass.OBJECT || c === t ||
                     (c is BoaClass && t is BoaClass && c.isSubclassOf(t)) ||
-                    (c === BOOL && t === INT)
+                    (c === BOOL && t === INT) ||
+                    (c is Bags.BagType && t is Bags.BagType &&
+                            t.valueType.kotlinClass.java.isAssignableFrom(c.valueType.kotlinClass.java))
             else -> throw TypeError("issubclass() arg 2 must be a class, a tuple of classes, or a union")
         }
         when (val t = args[1]) {

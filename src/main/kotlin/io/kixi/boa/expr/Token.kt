@@ -8,6 +8,7 @@ enum class TokenType {
     STRING,     // string literal       -> String value (unescaped)
     FSTRING,    // f-string template    -> String value (unescaped, braces intact)
     QUANTITY,   // Ki quantity literal  -> io.kixi.uom.Quantity (23cm, $8.02) — KI_SYNTAX
+    BAG_LITERAL, // Ki type bag literal -> String, the whole literal (.dna("ATG")) — KI_SYNTAX
     UNIT,       // unit symbol after `as` that is not an identifier (°C, m²) -> String
     NAME,       // identifier
 
