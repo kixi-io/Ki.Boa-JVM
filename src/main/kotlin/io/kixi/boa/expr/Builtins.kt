@@ -166,6 +166,9 @@ object Builtins {
     /** Ki addition: a value with its standard uncertainty (`5±1cm`), Ki.Core's [io.kixi.Measure]. */
     val MEASURE = BoaType("Measure", { it is io.kixi.Measure }, { args -> Quantities.constructMeasure(args) })
 
+    /** `bytes`, immutable binary data ([BoaBytes]). */
+    val BYTES = BoaType("bytes", { it is BoaBytes }, constructKw = { args, kwargs, _ -> BoaBytes.construct(args, kwargs) })
+
     /** `module`: what `type(math)` is. Modules are made by `import`, not by calling this. */
     val MODULE = BoaType("module", { it is BoaModule })
 
@@ -217,6 +220,7 @@ object Builtins {
         is BoaCallable, is BoaBoundMethod -> BUILTIN_FUNCTION_OR_METHOD
         is BoaModule -> MODULE
         is BoaSuper -> SUPER
+        is PyObject -> v.pyType
         // An instance's type is its class. A BoaClass itself, being a
         // BoaType, falls through to TYPE below — `type(Person)` is
         // `<class 'type'>`, exactly right until metaclasses exist.
@@ -713,6 +717,7 @@ object Builtins {
             is BoaSet -> BigInteger.valueOf(v.size.toLong())
             is BoaDictView -> BigInteger.valueOf(v.size.toLong())
             is BoaRange -> v.length
+            is PyObject -> v.pyLen() ?: throw TypeError("object of type '${Py.typeName(v)}' has no len()")
             // A type bag value's `length` property, as a Python object's `__len__`.
             else -> (if (Bags.isValue(v)) Bags.length(v!!) else null)
                 ?: throw TypeError("object of type '${Py.typeName(v)}' has no len()")
@@ -919,7 +924,7 @@ object Builtins {
      */
     internal fun printCallable(out: (String) -> Unit): BoaCallable = BoaCallable(
         "print", 0, -1, setOf("sep", "end", "file", "flush")
-    ) { args, kwargs, _ ->
+    ) { args, kwargs, call ->
         val sep = kwargs["sep"]
         if (sep != null && sep !is String)
             throw TypeError("sep must be None or a string, not ${Py.typeName(sep)}")
@@ -927,10 +932,11 @@ object Builtins {
         if (end != null && end !is String)
             throw TypeError("end must be None or a string, not ${Py.typeName(end)}")
         val file = kwargs["file"]
-        if (file != null)  // Boa writes to stdout; only file=None is meaningful
-            throw AttributeError("'${Py.typeName(file)}' object has no attribute 'write'")
-        val text = args.joinToString(if (sep == null) " " else sep as String) { Py.str(it) }
-        out(text + (if (end == null) "\n" else end as String))
+        // `file=` writes through the target's own `write`, as CPython's print does.
+        val write = file?.let { Methods.getAttr(it, "write", -1) }
+        val text = args.joinToString(if (sep == null) " " else sep as String) { Py.str(it) } +
+                (if (end == null) "\n" else end as String)
+        if (write != null) call(write, listOf(text)) else out(text)
         null
     }
 
@@ -1042,6 +1048,8 @@ object Builtins {
             is BoaDict -> BoaIterator("dict_keyiterator", v.keys().iterator())
             is BoaDictView -> BoaIterator(v.kind.iterName, v.elements().iterator())
             is BoaRange -> BoaIterator("range_iterator", v.iterator())
+            is PyObject -> v.pyIter()?.let { it as? BoaIterator ?: BoaIterator("iterator", it) }
+                ?: throw TypeError("'${Py.typeName(v)}' object is not iterable")
             else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")
         }
     }
@@ -1049,7 +1057,13 @@ object Builtins {
     private val NEXT = BoaCallable("next", 0, -1) { args ->
         if (args.isEmpty()) throw TypeError("next expected at least 1 argument, got 0")
         if (args.size > 2) throw TypeError("next expected at most 2 arguments, got ${args.size}")
-        val it = args[0] as? BoaIterator
+        val target = args[0]
+        if (target is PyIterator) {
+            // A file is its own iterator: `next(f)` reads its next line.
+            val v = target.pyNext()
+            return@BoaCallable if (v !== PyIterator.EXHAUSTED) v else if (args.size == 2) args[1] else throw StopIteration()
+        }
+        val it = target as? BoaIterator
             ?: throw TypeError("'${Py.typeName(args[0])}' object is not an iterator")
         if (it.hasNext()) it.next()
         else if (args.size == 2) args[1]
@@ -1394,7 +1408,8 @@ object Builtins {
         "getattr" to GETATTR, "setattr" to SETATTR,
         "hasattr" to HASATTR, "delattr" to DELATTR,
         "callable" to CALLABLE, "id" to ID,
-        "issubclass" to ISSUBCLASS, "super" to SUPER
+        "issubclass" to ISSUBCLASS, "super" to SUPER,
+        "bytes" to BYTES, "open" to Open.OPEN
     ).apply { putAll(Exceptions.builtins) }
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

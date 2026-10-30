@@ -1,0 +1,305 @@
+#===
+f = open('a.txt', 'w')
+f
+type(f).__name__, f.name, f.mode, f.encoding, f.closed, f.writable(), f.readable()
+f.write('line1\nline2\r\nline3')
+f.close()
+f.closed
+f.close()
+f.write('x')
+#===
+with open('a.txt', 'w') as f:
+    f.write('line1\nline2\r\nline3\rline4')
+
+f.closed
+with open('a.txt') as f:
+    f.read()
+
+with open('a.txt', newline='') as f:
+    f.read()
+
+with open('a.txt', newline='') as f:
+    list(f)
+
+with open('a.txt') as f:
+    f.readline(), f.readline(), f.readlines()
+
+with open('a.txt') as f:
+    f.read(3), f.read(4), f.readline(2), f.read()
+
+with open('a.txt') as f:
+    [line for line in f] if False else list(f)
+
+#===
+with open('a.txt', 'w') as f:
+    print('alpha', 'beta', file=f)
+    print(42, file=f, end='!\n')
+    f.writelines(['x\n', 'y\n'])
+
+for line in open('a.txt'):
+    print(repr(line))
+
+f = open('a.txt')
+next(f), next(f)
+f.close()
+#===
+with open('h.txt', 'w', encoding='utf-8') as f:
+    f
+    f.write('héllo €\n')
+
+with open('h.txt', 'rb') as f:
+    f
+    f.read()
+
+with open('h.txt', encoding='latin-1') as f:
+    f.read()
+
+with open('l.txt', 'w', encoding='latin-1') as f:
+    f.write('é')
+
+open('l.txt', 'rb').read()
+#===
+with open('u.txt', 'wb') as f:
+    f.write(b'a\xffb\n')
+
+open('u.txt', errors='replace').read()
+open('u.txt', errors='ignore').read()
+open('u.txt').read()
+#===
+with open('c.txt', 'a') as f:
+    f.write('one\n')
+
+with open('c.txt', 'a') as f:
+    f.write('two\n')
+
+open('c.txt').read()
+#===
+with open('b.bin', 'wb') as f:
+    f
+    type(f).__name__, f.mode
+    f.write(b'\x00\x01\x02hello\nworld\n')
+    f.tell()
+
+with open('b.bin', 'rb') as f:
+    type(f).__name__, f.mode
+    f.read(3), f.tell(), f.readline(), f.seek(0), f.read(1), f.seek(-6, 2), f.read(), f.tell()
+    f.seek(1, 1)
+
+with open('b.bin', 'rb') as f:
+    list(f)
+
+with open('b.bin', 'r+b') as f:
+    type(f).__name__, f.mode
+    f.seek(3)
+    f.write(b'HE')
+    f.seek(0)
+    f.read()
+
+#===
+open('b.bin', 'wb').write('x')
+#===
+open('a.txt', 'w').write(b'x')
+#===
+open('nosuch.txt')
+#===
+open('a.txt', 'w').close()
+open('a.txt', 'x')
+#===
+import os
+os.mkdir('d')
+open('d')
+#===
+open('a.txt', 'q')
+#===
+open('a.txt', 'rw')
+#===
+open('a.txt', 'rbt')
+#===
+open('a.txt', 'rb', encoding='utf-8')
+#===
+open('a.txt', 'w', newline='x')
+#===
+open('a.txt', 'w').read()
+#===
+open('a.txt', 'w').close()
+open('a.txt').write('x')
+#===
+open('a.txt', 'w', encoding='nosuch')
+#===
+open(5.5)
+#===
+open('missing/dir/a.txt', 'w')
+#===
+f = open('a.txt', 'w')
+f.close()
+with f:
+    pass
+
+#===
+try:
+    open('nosuch.txt')
+except OSError as e:
+    print(type(e).__name__, e.errno, e.strerror, e.filename, e.args)
+    print(str(e))
+    print(repr(e))
+
+try:
+    open('nosuch.txt')
+except FileNotFoundError:
+    print('caught as FileNotFoundError')
+
+OSError(2, 'x'), str(OSError(2, 'x')), type(OSError(17, 'y')).__name__, OSError('m').errno
+str(OSError(2, 'gone', 'f.txt')), OSError(2, 'gone', 'f.txt').args, OSError(2, 'gone', 'f.txt').filename
+#===
+import io
+f = open('a.txt', 'w')
+try:
+    f.read()
+except io.UnsupportedOperation as e:
+    print('unsupported:', e, isinstance(e, OSError), isinstance(e, ValueError))
+
+try:
+    f.read()
+except ValueError as e:
+    print('also a ValueError')
+
+f.close()
+io.UnsupportedOperation
+#===
+import io
+s = io.StringIO('ab\ncd')
+s.read(1), s.tell(), s.readline(), s.read(), s.getvalue()
+s.seek(1), s.write('ZZZ'), s.getvalue()
+t = io.StringIO()
+t.write('x\ny'), t.tell(), t.read(), t.seek(0), list(t), type(t).__name__
+t.seek(10), t.write('!'), t.getvalue()
+with io.StringIO('q') as u:
+    u.read()
+
+u.closed
+u.read()
+#===
+import io
+io.StringIO(b'x')
+#===
+import io
+io.StringIO().write(5)
+#===
+import io
+b = io.BytesIO(b'abc')
+b.read(2), b.tell(), b.write(b'Z'), b.getvalue(), b.seek(0, 2), b.tell(), type(b).__name__
+b.seek(5), b.write(b'!'), b.getvalue()
+b.seek(0), b.readline(), list(io.BytesIO(b'a\nb'))
+b.close()
+b.read()
+#===
+import io
+io.BytesIO('x')
+#===
+import io
+with io.StringIO() as s:
+    print('hello', file=s)
+    s.getvalue()
+
+#===
+from pathlib import Path
+p = Path('dir', 'sub', 'file.tar.gz')
+p, str(p), p.name, p.stem, p.suffix, p.suffixes, p.parent, p.parts
+p.with_suffix('.txt'), p.with_name('x.csv'), p.with_stem('y'), p.as_posix(), p.is_absolute()
+Path('a') / 'b' / Path('c'), 'a' / Path('b'), Path(), Path('a') == Path('a/'), Path('a/./b'), Path('a//b')
+Path('/x/y').parts, Path('/x/y').is_absolute(), Path('/').parent, Path('a').parent, Path('').name, Path('.a').suffix
+Path('x/a.txt').relative_to('x'), Path('a') < Path('b'), Path('a.txt') == 'a.txt', sorted([Path('b'), Path('a')])
+type(p).__name__, isinstance(p, Path), {Path('a'): 1}[Path('a')], Path('a/b/c').parents[1], len(Path('a/b').parents)
+Path('a/b.txt').match('*.txt'), Path('a/b.txt').match('a/*.txt'), Path('a/b.txt').match('*.csv')
+#===
+from pathlib import Path
+Path('a.txt').relative_to('b')
+#===
+from pathlib import Path
+Path('a').with_suffix('txt')
+#===
+from pathlib import Path
+Path(5)
+#===
+from pathlib import Path
+Path('n.txt').write_text('hé\n'), Path('n.txt').read_text(), Path('n.txt').read_bytes(), Path('n.txt').stat().st_size
+Path('b.bin').write_bytes(b'\x00\x01'), Path('b.bin').read_bytes()
+Path('n.txt').exists(), Path('n.txt').is_file(), Path('n.txt').is_dir(), Path('nope').exists()
+Path('d').mkdir(), Path('d').is_dir(), Path('e/f').mkdir(parents=True), Path('e').is_dir()
+Path('d').mkdir(exist_ok=True)
+sorted(Path('.').iterdir()), sorted(Path('.').glob('*.txt')), sorted(Path('.').rglob('*')), sorted(Path('e').glob('*'))
+with Path('n.txt').open() as f:
+    f.read()
+
+with Path('w.txt').open('w') as f:
+    f.write('w')
+
+Path('w.txt').rename('v.txt'), Path('v.txt').exists(), Path('w.txt').exists()
+Path('t.txt').touch(), Path('t.txt').exists(), Path('t.txt').unlink(), Path('t.txt').exists(), Path('t.txt').unlink(missing_ok=True)
+open(Path('n.txt')).name
+#===
+from pathlib import Path
+Path('d').mkdir()
+Path('d').mkdir()
+#===
+from pathlib import Path
+Path('e/f').mkdir()
+#===
+from pathlib import Path
+Path('nosuch').unlink()
+#===
+from pathlib import Path
+Path('nosuch').read_text()
+#===
+from pathlib import Path
+Path('t').touch()
+Path('t').touch(exist_ok=False)
+#===
+import os
+import os.path
+os.path.join('a', 'b', 'c.txt'), os.path.splitext('a/b.tar.gz'), os.path.basename('a/b.txt'), os.path.dirname('a/b.txt')
+os.path.split('a/b'), os.path.join('a', '/b'), os.path.isabs('/a'), os.path.splitext('.bashrc'), os.path.split('/'), os.path.dirname('a//b/')
+os.path.normpath('a/./b/../c//d'), os.path.normpath(''), os.sep, os.name
+open('a.txt', 'w').close()
+os.path.exists('a.txt'), os.path.isfile('a.txt'), os.path.isdir('a.txt'), os.path.getsize('a.txt')
+os.mkdir('d'), os.path.isdir('d'), os.makedirs('e/f'), os.makedirs('e/f', exist_ok=True), sorted(os.listdir('.')), os.listdir('e')
+os.rename('a.txt', 'b.txt'), sorted(os.listdir('.')), os.remove('b.txt'), sorted(os.listdir()), os.fspath('x')
+from pathlib import Path
+os.fspath(Path('a/b')), os.path.join(Path('a'), 'b'), os.stat('d') is not None
+#===
+import os
+os.makedirs('d')
+os.makedirs('d')
+#===
+import os
+os.remove('nosuch')
+#===
+import os
+os.makedirs('e/f')
+os.rmdir('e')
+#===
+import os
+os.listdir('nosuch')
+#===
+import os
+os.mkdir('d')
+os.remove('d')
+#===
+with open('rw.bin', 'w+b') as f:
+    f.write(b'abc')
+    f.seek(0)
+    f.read(1)
+    f.write(b'Z')
+    f.seek(0, 2)
+    f.write(b'!')
+    f.seek(0)
+    f.read()
+
+with open('ap.txt', 'a') as f:
+    for i in range(3):
+        f.write(str(i))
+
+with open('ap.txt', 'a') as f:
+    f.write('x')
+
+open('ap.txt').read()

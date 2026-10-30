@@ -178,6 +178,14 @@ class Lexer(private val src: String) {
                         (peek(1).isDigit() || (peek(1) == '.' && peek(2).isDigit())) ->
                     out.add(lexCurrency())
 
+                (c == 'b' || c == 'B') && (peek(1) == '\'' || peek(1) == '"') ->
+                    out.add(lexBytes(prefix = 1, raw = false))
+
+                ((c == 'r' || c == 'R') && (peek(1) == 'b' || peek(1) == 'B') ||
+                        (c == 'b' || c == 'B') && (peek(1) == 'r' || peek(1) == 'R')) &&
+                        (peek(2) == '\'' || peek(2) == '"') ->
+                    out.add(lexBytes(prefix = 2, raw = true))
+
                 (c == 'r' || c == 'R') && (peek(1) == '\'' || peek(1) == '"') ->
                     out.add(lexString(raw = true))
 
@@ -240,7 +248,7 @@ class Lexer(private val src: String) {
         if (k >= n || src[k] != '(') return false
         return when (out.lastOrNull()?.type) {
             TokenType.NAME, TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE,
-            TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING,
+            TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.BYTES,
             TokenType.QUANTITY, TokenType.UNIT, TokenType.BAG_LITERAL,
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.FROM, TokenType.IMPORT -> false
@@ -340,6 +348,66 @@ class Lexer(private val src: String) {
                     sb.append(c)
                     i++
                 }
+            }
+        }
+    }
+
+    /**
+     * A bytes literal, `b'...'` or raw `rb'...'` / `br'...'`, as CPython
+     * reads it: ASCII characters only, the escapes bytes have (`\xhh`,
+     * octal `\ooo`, `\n` and the other single letters), and no `\u`,
+     * `\U` or `\N`, which stay as written.
+     */
+    private fun lexBytes(prefix: Int, raw: Boolean): Token {
+        val start = i
+        i += prefix
+        val quote = src[i]
+        i++
+        val out = java.io.ByteArrayOutputStream()
+        fun unterminated(): Nothing = throw SyntaxError("unterminated string literal (detected at column ${start + 1})", start)
+        while (true) {
+            if (i >= n || src[i] == '\n') unterminated()
+            val c = src[i]
+            if (c.code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
+            when {
+                c == quote -> {
+                    i++
+                    return Token(TokenType.BYTES, src.substring(start, i), start, out.toByteArray())
+                }
+                c == '\\' && raw -> {
+                    out.write('\\'.code); i++
+                    if (i >= n || src[i] == '\n') unterminated()
+                    if (src[i].code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
+                    out.write(src[i].code); i++
+                }
+                c == '\\' -> {
+                    i++
+                    if (i >= n) unterminated()
+                    val e = src[i]
+                    i++
+                    when (e) {
+                        'n' -> out.write(10); 't' -> out.write(9); 'r' -> out.write(13)
+                        '\\' -> out.write(92); '\'' -> out.write(39); '"' -> out.write(34)
+                        'a' -> out.write(7); 'b' -> out.write(8); 'f' -> out.write(12); 'v' -> out.write(11)
+                        '\n' -> {} // a backslash-newline continues the literal
+                        'x' -> {
+                            if (i + 2 > n || !src[i].isHexDigitChar() || !src[i + 1].isHexDigitChar())
+                                throw SyntaxError("(value error) invalid \\x escape at position ${i - start - prefix - 3}", start)
+                            out.write(src.substring(i, i + 2).toInt(16)); i += 2
+                        }
+                        in '0'..'7' -> {
+                            var v = e - '0'
+                            var k = 0
+                            while (k < 2 && i < n && src[i] in '0'..'7') { v = v * 8 + (src[i] - '0'); i++; k++ }
+                            out.write(v and 0xFF)
+                        }
+                        else -> {
+                            if (e.code >= 0x80) throw SyntaxError("bytes can only contain ASCII literal characters", start)
+                            out.write(92); out.write(e.code)
+                        }
+                    }
+                }
+                else -> { out.write(c.code); i++ }
             }
         }
     }

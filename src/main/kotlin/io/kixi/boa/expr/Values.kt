@@ -80,6 +80,7 @@ object Py {
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.typeName(v)
         is BoaModule -> "module"
         is BoaSuper -> "super"
+        is PyObject -> v.pyType.name
         else -> Bags.typeOf(v)?.name ?: v.javaClass.simpleName
     }
 
@@ -139,6 +140,7 @@ object Py {
         is BoaDictView -> v.size > 0
         is BoaRange -> v.length.signum() != 0
         is io.kixi.uom.Quantity<*> -> Quantities.truthy(v)
+        is PyObject -> v.pyBool()
         else -> if (Bags.isValue(v)) Bags.truthy(v) else true
     }
 
@@ -162,6 +164,8 @@ object Py {
             a is BoaRange && b is BoaRange -> a.pyEquals(b)
             a is BoaBoundMethod && b is BoaBoundMethod -> a == b
             a is BoaMethod && b is BoaMethod -> a == b
+            a is PyObject -> a.pyEq(b)
+            b is PyObject -> b.pyEq(a)
             // A type bag value: its Kotlin class's equality (type bags design, 2).
             Bags.isValue(a) -> a == b
             else -> a === b
@@ -216,6 +220,7 @@ object Py {
         }
         a is BoaTuple && b is BoaTuple -> seqCompare(a.items, b.items)
         a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqCompare(a, b)
+        a is PyObject -> a.pyCompare(b)
         Bags.isValue(a) || Bags.isValue(b) -> Bags.compare(a, b)
         else -> Quantities.compare(a, b)
     }
@@ -259,6 +264,7 @@ object Py {
         is BoaDictView -> throw TypeError("unhashable type: '${v.kind.typeName}'")
         is BoaRange -> v.pyHash()
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.hash(v)
+        is PyObject -> v.pyHash()
         else -> v.hashCode()
     }
 
@@ -280,6 +286,7 @@ object Py {
         is BoaDict -> v.keys().iterator()
         is BoaDictView -> v.elements().iterator()
         is BoaRange -> v.iterator()
+        is PyObject -> v.pyIter() ?: throw TypeError("'${typeName(v)}' object is not iterable")
         else -> throw TypeError("'${typeName(v)}' object is not iterable")
     }
 
@@ -312,6 +319,7 @@ object Py {
             )
         is BoaIterator ->
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
+        is BoaClass -> v.toString()
         is BoaType -> "<class '" + v.name + "'>"
         is BoaFunction ->
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
@@ -319,6 +327,7 @@ object Py {
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.repr(v)
         is BoaInstance -> if (Exceptions.isException(v)) Exceptions.repr(v) else v.toString()
         is BoaModule, is BoaSuper -> v.toString()
+        is PyObject -> v.pyRepr()
         else -> if (Bags.isValue(v)) Bags.repr(v) else v.toString()
     }
 
@@ -326,6 +335,7 @@ object Py {
     fun str(v: Any?): String = when {
         v is String -> v
         Exceptions.isException(v) -> Exceptions.str(v as BoaInstance)
+        v is PyObject -> v.pyStr()
         else -> repr(v)
     }
 
@@ -345,10 +355,12 @@ object Py {
                 c == '\t' -> sb.append("\\t")
                 c.code < 0x20 || c.code == 0x7f ->
                     sb.append("\\x").append(String.format("%02x", c.code))
-                // A valid pair is one printable astral character — emit raw.
+                // A valid pair is one astral character: raw when printable.
                 Character.isHighSurrogate(c) && i + 1 < s.length &&
                         Character.isLowSurrogate(s[i + 1]) -> {
-                    sb.append(c).append(s[i + 1])
+                    val cp = Character.toCodePoint(c, s[i + 1])
+                    if (printable(cp)) sb.append(c).append(s[i + 1])
+                    else sb.append("\\U").append(String.format("%08x", cp))
                     i++
                 }
                 // A *lone* surrogate (mintable via chr()) is escaped, as
@@ -356,12 +368,32 @@ object Py {
                 // the raw char would hand consumers malformed UTF-16.
                 Character.isSurrogate(c) ->
                     sb.append("\\u").append(String.format("%04x", c.code))
+                // CPython escapes every character str.isprintable() rejects:
+                // C1 controls ('\x82'), no-break space ('\xa0'), format characters.
+                !printable(c.code) ->
+                    if (c.code < 0x100) sb.append("\\x").append(String.format("%02x", c.code))
+                    else sb.append("\\u").append(String.format("%04x", c.code))
                 else -> sb.append(c)
             }
             i++
         }
         sb.append(quote)
         return sb.toString()
+    }
+
+    /**
+     * CPython's `Py_UNICODE_ISPRINTABLE`: not a control, format, surrogate,
+     * private-use or unassigned character, nor a separator other than the
+     * ASCII space. Java 21 and CPython 3.12 both use Unicode 15.0.
+     */
+    internal fun printable(cp: Int): Boolean {
+        if (cp == ' '.code) return true
+        return when (Character.getType(cp).toByte()) {
+            Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.PRIVATE_USE,
+            Character.UNASSIGNED, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,
+            Character.SPACE_SEPARATOR -> false
+            else -> true
+        }
     }
 }
 

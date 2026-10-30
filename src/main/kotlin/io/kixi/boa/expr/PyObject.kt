@@ -1,0 +1,126 @@
+package io.kixi.boa.expr
+
+import java.math.BigInteger
+
+/**
+ * A Boa value implemented in Kotlin that carries its own Python behavior:
+ * `bytes`, file objects, `io.StringIO` / `BytesIO`, `pathlib.Path`
+ * (`docs/BoaIO-design.md`). The value protocol in `Py`, `Methods` and
+ * `Builtins` asks the object instead of growing a branch per type, so each
+ * type's behavior stays in one class. The defaults are an `object`'s:
+ * identity equality and hash, unordered, true, not iterable, no length.
+ */
+internal interface PyObject {
+
+    /** The type object: what `type(x)` returns and `isinstance` checks. */
+    val pyType: BoaType
+
+    /** `x.name`: a data attribute's value or a bound method, or [NO_ATTR]. */
+    fun attr(name: String): Any? = NO_ATTR
+
+    fun pyRepr(): String
+
+    fun pyStr(): String = pyRepr()
+
+    fun pyEq(other: Any?): Boolean = this === other
+
+    fun pyHash(): Int = System.identityHashCode(this)
+
+    /** `<`-style order against [other], or null when the two don't order. */
+    fun pyCompare(other: Any?): Int? = null
+
+    fun pyBool(): Boolean = pyLen()?.let { it.signum() != 0 } ?: true
+
+    fun pyLen(): BigInteger? = null
+
+    /** `iter(x)`, or null when the type is not iterable. */
+    fun pyIter(): Iterator<Any?>? = null
+
+    /** `item in x`, or null to fall back to iteration. */
+    fun pyContains(item: Any?): Boolean? = null
+
+    /** A method of this object: [name] bound to it, with keyword arguments. */
+    fun method(name: String, body: (List<Any?>, Map<String, Any?>) -> Any?): BoaBoundMethod =
+        BoaBoundMethod(name, pyType.name, this) { _, args, kwargs, _ -> body(args, kwargs) }
+
+    companion object {
+        val NO_ATTR = Any()
+    }
+}
+
+/** A native object that is its own iterator (a file): `next(x)` and `for` call [pyNext]. */
+internal interface PyIterator : PyObject {
+    /** The next item, or [EXHAUSTED]. */
+    fun pyNext(): Any?
+
+    override fun pyIter(): Iterator<Any?> = object : Iterator<Any?> {
+        private var pending: Any? = EXHAUSTED
+        override fun hasNext(): Boolean {
+            if (pending === EXHAUSTED) pending = pyNext()
+            return pending !== EXHAUSTED
+        }
+        override fun next(): Any? {
+            if (!hasNext()) throw NoSuchElementException()
+            return pending.also { pending = EXHAUSTED }
+        }
+    }
+
+    companion object {
+        val EXHAUSTED = Any()
+    }
+}
+
+/**
+ * Binds a builtin's arguments the way CPython's argument clinic does, with
+ * its messages: [params] in order, the first [required] of them required;
+ * the rest default to null (None) unless [defaults] gives a value.
+ */
+internal class Args(
+    private val fname: String,
+    private val params: List<String>,
+    private val required: Int,
+    args: List<Any?>,
+    kwargs: Map<String, Any?>,
+    defaults: Map<String, Any?> = emptyMap()
+) {
+    private val values = arrayOfNulls<Any?>(params.size)
+    private val given = BooleanArray(params.size)
+
+    init {
+        if (args.size > params.size) {
+            val n = args.size + kwargs.size
+            throw TypeError(
+                if (params.size == 1) "$fname() takes exactly one argument ($n given)"
+                else "$fname() takes at most ${params.size} arguments ($n given)"
+            )
+        }
+        for (i in args.indices) { values[i] = args[i]; given[i] = true }
+        for ((k, v) in kwargs) {
+            val i = params.indexOf(k)
+            if (i < 0) throw TypeError("'$k' is an invalid keyword argument for $fname()")
+            if (given[i]) throw TypeError("argument for $fname() given by name ('$k') and position (${i + 1})")
+            values[i] = v; given[i] = true
+        }
+        for (i in 0 until required) if (!given[i])
+            throw TypeError("$fname() missing required argument '${params[i]}' (pos ${i + 1})")
+        for (i in params.indices) if (!given[i] && defaults.containsKey(params[i])) values[i] = defaults[params[i]]
+    }
+
+    operator fun get(name: String): Any? = values[params.indexOf(name)]
+
+    fun has(name: String): Boolean = given[params.indexOf(name)]
+
+    /** [name] as a str, or null when it is None; CPython's TypeError otherwise. */
+    fun str(name: String): String? = when (val v = get(name)) {
+        null -> null
+        is String -> v
+        else -> throw TypeError("$fname() argument '$name' must be str or None, not ${Py.typeName(v)}")
+    }
+
+    fun int(name: String): BigInteger? = when (val v = get(name)) {
+        null -> null
+        else -> Py.asBigInt(v) ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
+    }
+
+    fun bool(name: String): Boolean = Py.truthy(get(name))
+}

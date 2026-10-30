@@ -39,7 +39,9 @@ package io.kixi.boa.expr
 class BoaClass(
     name: String,
     val bases: List<BoaClass>,
-    val dict: LinkedHashMap<String, Any?>
+    val dict: LinkedHashMap<String, Any?>,
+    /** The module a built-in class lives in when it is not a builtin name (`io` for `io.UnsupportedOperation`). */
+    val module: String? = null
 ) : BoaType(name) {
 
     /**
@@ -88,7 +90,7 @@ class BoaClass(
         return null
     }
 
-    override fun toString(): String = "<class '$name'>"
+    override fun toString(): String = "<class '${module?.let { "$it." } ?: ""}$name'>"
 
     companion object {
 

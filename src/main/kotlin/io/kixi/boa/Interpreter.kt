@@ -281,6 +281,28 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         System.out.flush()
     }
 
+    /**
+     * This interpreter's file system view (`docs/BoaIO-design.md`): where
+     * relative paths resolve and whether file access is allowed. Every
+     * execution entry point installs it for the code it runs.
+     */
+    val io = IOContext()
+
+    /** Where relative paths resolve: `os.getcwd()`, `Path.cwd()`. Defaults to the JVM's working directory. */
+    var workingDirectory: java.nio.file.Path
+        get() = io.cwd
+        set(value) { io.cwd = value.toAbsolutePath() }
+
+    /**
+     * Whether scripts may touch files (`open`, `pathlib`, `os`, `ki.io`).
+     * A host turns it off for code that runs without the user asking, as
+     * RevGrid does for formulas; in-memory `io.StringIO` and `BytesIO`
+     * still work. A refused operation raises PermissionError.
+     */
+    var fileAccess: Boolean
+        get() = io.fileAccess
+        set(value) { io.fileAccess = value }
+
     val globals = Environment(this)
     private val evaluator = Evaluator(globals).also { ev ->
         ev.bodyExecutor = { stmts, echo -> execStmts(stmts, echo) }
@@ -323,12 +345,12 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * of CPython's interactive (`single`) compilation mode, where expression
      * statements echo even inside loop and branch bodies.
      */
-    fun exec(src: String, echo: (String) -> Unit) {
+    fun exec(src: String, echo: (String) -> Unit): Unit = BoaIO.using(io) {
         if (src.lines().all { it.isBlank() || it.trimStart().startsWith("#") }) {
             for (line in src.lines()) {
                 Capabilities.parsePragma(line)?.let { capabilities = it }
             }
-            return
+            return@using
         }
         execStmts(Parser.parseModule(src, capabilities.has(BoaFeature.KI_SYNTAX)), echo)
     }
@@ -359,7 +381,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * [capabilities] to the program's own first (see [BoaProgram]), then
      * replays its pragmas as they come.
      */
-    fun exec(program: BoaProgram, echo: (String) -> Unit) {
+    fun exec(program: BoaProgram, echo: (String) -> Unit): Unit = BoaIO.using(io) {
         capabilities = program.capabilities
         for (step in program.steps) {
             when (step) {
@@ -370,7 +392,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     /** Evaluates a single expression and returns its Boa value. */
-    fun evalExpr(src: String): Any? = evaluator.eval(Parser.parse(src))
+    fun evalExpr(src: String): Any? = BoaIO.using(io) { evaluator.eval(Parser.parse(src)) }
 
     private object BreakSignal : RuntimeException() {
         private fun readResolve(): Any = BreakSignal

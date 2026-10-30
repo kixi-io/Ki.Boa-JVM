@@ -33,6 +33,11 @@ object Modules {
 
     init {
         register("math") { MathModule.attributes() }
+        register("io") { IoModule.attributes() }
+        register("pathlib") { BoaPath.module() }
+        register("os") { OsModule.os() + ("path" to BoaModule("os.path", LinkedHashMap(OsModule.path()))) }
+        register("os.path") { OsModule.path() }
+        register("ki.io") { KiIO.attributes() }
     }
 
     /**

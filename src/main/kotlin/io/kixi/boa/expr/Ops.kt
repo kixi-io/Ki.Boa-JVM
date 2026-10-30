@@ -30,6 +30,9 @@ object Ops {
         // pairing ("a" + 5cm) falls through to CPython's own message below.
         op == TokenType.PLUSMINUS || op == TokenType.COMBINE -> Quantities.binary(op, l, r)
         op in UNIT_ARITHMETIC && Quantities.applies(l, r) -> Quantities.binary(op, l, r)
+        // `Path('data') / 'run1.csv'`, and `'data' / Path('run1.csv')`.
+        op == TokenType.SLASH && (l is BoaPath && (r is BoaPath || r is String) || r is BoaPath && l is String) ->
+            BoaPath.of(l).join(BoaPath.of(r))
         else -> pythonBinary(op, l, r)
     }
 
@@ -84,6 +87,9 @@ object Ops {
         l is List<*> ->
             if (r is List<*> && r !is BoaTuple) ArrayList<Any?>(l).apply { addAll(r) }
             else throw TypeError("can only concatenate list (not \"${Py.typeName(r)}\") to list")
+        l is BoaBytes ->
+            if (r is BoaBytes) BoaBytes(l.data + r.data)
+            else throw TypeError("can't concat ${Py.typeName(r)} to bytes")
         else -> unsupported("+", l, r)
     }
 
@@ -101,6 +107,8 @@ object Ops {
         r is BoaTuple -> BoaTuple(repeatList(r.items, repeatCount(l)))
         l is List<*> -> repeatList(l, repeatCount(r))
         r is List<*> -> repeatList(r, repeatCount(l))
+        l is BoaBytes -> repeatBytes(l, repeatCount(r))
+        r is BoaBytes -> repeatBytes(r, repeatCount(l))
         else -> unsupported("*", l, r)
     }
 
@@ -110,6 +118,13 @@ object Ops {
         if (n.signum() <= 0) return 0
         if (n > INT_MAX) throw OverflowError("repeated sequence is too long")
         return n.toInt()
+    }
+
+    private fun repeatBytes(b: BoaBytes, count: Int): BoaBytes {
+        if (count.toLong() * b.size > Int.MAX_VALUE) throw OverflowError("repeated bytes are too long")
+        val out = ByteArray(b.size * count)
+        for (k in 0 until count) b.data.copyInto(out, k * b.size)
+        return BoaBytes(out)
     }
 
     private fun repeatList(items: List<Any?>, count: Int): MutableList<Any?> {
@@ -337,6 +352,15 @@ object Ops {
             }
             found
         }
+        is PyObject -> container.pyContains(item) ?: run {
+            val it = Py.iterator(container)
+            var found = false
+            while (it.hasNext()) {
+                val elem = it.next()
+                if ((item != null && item === elem) || Py.eq(item, elem)) { found = true; break }
+            }
+            found
+        }
         else -> (if (Bags.isValue(container)) Bags.contains(container!!, item) else null)
             ?: throw TypeError("argument of type '${Py.typeName(container)}' is not iterable")
     }
@@ -345,6 +369,15 @@ object Ops {
 
     fun getItem(target: Any?, index: Any?): Any? {
         return when (target) {
+            is BoaBytes -> {
+                if (index is BoaSlice) {
+                    val idx = sliceIndices(target.size, index)
+                    return BoaBytes(ByteArray(idx.size) { target.data[idx[it]] })
+                }
+                val i = intIndex(index, "byte")
+                val j = normIndex(i, target.size) ?: throw IndexError("index out of range")
+                BigInteger.valueOf(target[j].toLong())
+            }
             is String -> {
                 if (index is BoaSlice) return sliceString(target, index)
                 val i = Py.asBigInt(index)
@@ -436,7 +469,7 @@ object Ops {
     }
 
     /** CPython `slice.indices(len)` logic. */
-    private fun sliceIndices(len: Int, s: BoaSlice): List<Int> {
+    internal fun sliceIndices(len: Int, s: BoaSlice): List<Int> {
         val step = s.step?.let {
             if (it.signum() == 0) throw ValueError("slice step cannot be zero")
             if (it.abs() > INT_MAX) if (it.signum() > 0) Int.MAX_VALUE else -Int.MAX_VALUE

@@ -208,7 +208,9 @@ class Evaluator(var env: Environment) {
         is BoaBoundMethod -> f(args, kwargs, callHook)
         is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
         is BoaClass -> {
-            val instance = BoaInstance(f)
+            // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
+            val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f
+            val instance = BoaInstance(cls)
             // An exception gets its `args` before any `__init__` runs, as
             // CPython's `BaseException.__new__` gives them, so a subclass
             // `__init__` that never calls up still has `e.args`.

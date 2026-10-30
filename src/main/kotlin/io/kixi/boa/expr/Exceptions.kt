@@ -28,7 +28,7 @@ object Exceptions {
      * up still has them.)
      */
     private val INIT = BoaCallable("__init__", 1, -1) { args ->
-        (args[0] as BoaInstance).dict["args"] = BoaTuple(args.drop(1))
+        setArgs(args[0] as BoaInstance, args.drop(1))
         null
     }
 
@@ -89,7 +89,13 @@ object Exceptions {
     val builtins: Map<String, BoaClass> =
         LinkedHashMap(table).apply { put("IOError", OS_ERROR); put("EnvironmentError", OS_ERROR) }
 
-    private val builtinClasses: Set<BoaClass> = table.values.toSet()
+    /** `io.UnsupportedOperation`: an OSError and a ValueError, reached through `io`, not a builtin name. */
+    val UNSUPPORTED_OPERATION = BoaClass("UnsupportedOperation", listOf(OS_ERROR, VALUE_ERROR), LinkedHashMap(), module = "io")
+
+    /** Exception classes the interpreter raises by kind that are not builtin names. */
+    private val modular: Map<String, BoaClass> = mapOf("UnsupportedOperation" to UNSUPPORTED_OPERATION)
+
+    private val builtinClasses: Set<BoaClass> = table.values.toSet() + modular.values
 
     /** True for one of the shared built-in exception classes (immutable from scripts). */
     fun isBuiltin(v: Any?): Boolean = v is BoaClass && v in builtinClasses
@@ -106,10 +112,41 @@ object Exceptions {
      * `__suppress_context__`.
      */
     fun prepare(instance: BoaInstance, args: List<Any?>) {
-        instance.dict["args"] = BoaTuple(args)
         instance.dict["__cause__"] = null
         instance.dict["__context__"] = null
         instance.dict["__suppress_context__"] = false
+        setArgs(instance, args)
+    }
+
+    /** `args`, and for an OSError its `errno`, `strerror` and `filename`. */
+    private fun setArgs(instance: BoaInstance, args: List<Any?>) {
+        instance.dict["args"] = BoaTuple(args)
+        if (instance.cls.isSubclassOf(OS_ERROR)) {
+            // CPython's OSError: (errno, strerror[, filename]) fill the
+            // attributes, and args keep only the first two.
+            val full = args.size in 2..5
+            instance.dict["errno"] = if (full) args[0] else null
+            instance.dict["strerror"] = if (full) args[1] else null
+            instance.dict["filename"] = if (full) args.getOrNull(2) else null
+            if (full && args.size > 2) instance.dict["args"] = BoaTuple(args.subList(0, 2))
+        }
+    }
+
+    /** CPython's errno to OSError subclass mapping (`OSError(2, 'x')` is a FileNotFoundError). */
+    fun osErrorClassFor(errno: Any?): BoaClass = when (Py.asBigInt(errno)?.toInt()) {
+        1, 13 -> PERMISSION_ERROR
+        2 -> FILE_NOT_FOUND_ERROR
+        17 -> FILE_EXISTS_ERROR
+        20 -> NOT_A_DIRECTORY_ERROR
+        21 -> IS_A_DIRECTORY_ERROR
+        60, 110 -> TIMEOUT_ERROR
+        else -> OS_ERROR
+    }
+
+    /** An OSError of the class [errno] names: `[Errno 2] No such file or directory: 'x.txt'`. */
+    fun osError(errno: Int, strerror: String, filename: String?): BoaRaise {
+        val code = java.math.BigInteger.valueOf(errno.toLong())
+        return BoaRaise(create(osErrorClassFor(code), listOfNotNull(code, strerror, filename)))
     }
 
     /** A fresh instance of [cls] with [args], without running any `__init__`. */
@@ -132,12 +169,16 @@ object Exceptions {
 
     /** The class an interpreter error's kind names; an unknown kind becomes an `Exception` subclass. */
     private fun classFor(kind: String): BoaClass =
-        table[kind] ?: synchronized(table) { table.getOrPut(kind) { BoaClass(kind, listOf(EXCEPTION), LinkedHashMap()) } }
+        table[kind] ?: modular[kind] ?: synchronized(table) { table.getOrPut(kind) { BoaClass(kind, listOf(EXCEPTION), LinkedHashMap()) } }
 
     private fun args(e: BoaInstance): List<Any?> = (e.dict["args"] as? BoaTuple)?.items ?: emptyList()
 
     /** `str(e)`: empty, the one argument's `str` (a `KeyError`'s repr), or the tuple's repr. */
     fun str(e: BoaInstance): String {
+        if (e.cls.isSubclassOf(OS_ERROR) && e.dict["errno"] != null && e.dict["strerror"] != null) {
+            val head = "[Errno ${Py.str(e.dict["errno"])}] ${Py.str(e.dict["strerror"])}"
+            return e.dict["filename"]?.let { "$head: ${Py.repr(it)}" } ?: head
+        }
         val a = args(e)
         return when (a.size) {
             0 -> ""

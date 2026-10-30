@@ -6,6 +6,7 @@ enum class TokenType {
     INT,        // integer literal      -> BigInteger value
     FLOAT,      // float literal        -> Double value
     STRING,     // string literal       -> String value (unescaped)
+    BYTES,      // bytes literal        -> ByteArray value (b'...', rb'...')
     FSTRING,    // f-string template    -> String value (unescaped, braces intact)
     QUANTITY,   // Ki quantity literal  -> io.kixi.uom.Quantity (23cm, $8.02) — KI_SYNTAX
     BAG_LITERAL, // Ki type bag literal -> String, the whole literal (.dna("ATG")) — KI_SYNTAX

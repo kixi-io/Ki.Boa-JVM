@@ -69,13 +69,18 @@ def run_case(idx, lines):
             else:
                 print(f"{kind}: {e}")
 
-def main(path):
+def main(path, fresh_dirs=False):
     with open(path) as f:
         content = f.read()
     if "\n#===" in content or content.startswith("#==="):
         # REPL format: '#===' separators; blank lines are significant.
         cases = [c.strip("\n") for c in content.split("#===") if c.strip()]
         for i, case in enumerate(cases):
+            if fresh_dirs:
+                # Each case runs in its own empty directory (file I/O suites);
+                # the Boa side gives each interpreter one too.
+                import os, tempfile
+                os.chdir(tempfile.mkdtemp(prefix="oracle-case-"))
             run_repl_case(i, case.split("\n"))
     else:
         # Legacy format: blank-line separators; one statement per line.
@@ -85,4 +90,4 @@ def main(path):
             run_case(i, lines)
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], fresh_dirs="--fresh-dirs" in sys.argv[2:])

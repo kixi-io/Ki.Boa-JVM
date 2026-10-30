@@ -52,12 +52,14 @@ class CPythonCrossCheckSpec : FunSpec({
      * oracle's codeop-driven loop, so blank lines are significant *within* a
      * case. Exercises the same [Input.Buffer] the interactive REPL uses.
      */
-    fun boaReplOutput(casesText: String): String {
+    fun boaReplOutput(casesText: String, freshDirs: Boolean = false): String {
         val sb = StringBuilder()
         val cases = casesText.split("#===").map { it.trim('\n') }.filter { it.isNotBlank() }
         for ((i, case) in cases.withIndex()) {
             sb.append("=== case $i ===\n")
             val interp = Interpreter()
+            // File I/O suites: each case in its own empty directory, as the oracle runs them.
+            if (freshDirs) interp.workingDirectory = java.nio.file.Files.createTempDirectory("boa-case-")
             val buffer = Input.Buffer()
             for (line in case.split("\n") + listOf("")) { // trailing blank flushes a block
                 if (buffer.isEmpty && line.isBlank()) continue
@@ -88,6 +90,18 @@ class CPythonCrossCheckSpec : FunSpec({
 
     test("randomized flow-control suite matches CPython 3.12") {
         boaReplOutput(load("flow_random_cases.txt")) shouldBe load("flow_random_expected.txt")
+    }
+
+    test("file I/O suite (open, files, io, pathlib, os) matches CPython 3.12") {
+        val actual = boaReplOutput(load("io_cases.txt"), freshDirs = true)
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "io.txt").writeText(actual) }
+        actual shouldBe load("io_expected.txt")
+    }
+
+    test("bytes and codecs suite matches CPython 3.12") {
+        val actual = boaReplOutput(load("bytes_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "bytes.txt").writeText(actual) }
+        actual shouldBe load("bytes_expected.txt")
     }
 
     test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {

@@ -1,0 +1,113 @@
+#===
+b'abc'
+b''
+B"x"
+b'abc\x00\n\t\\\''
+b'"'
+b"\x27\""
+b'\x7f\x80\xff'
+b'\101\0'
+rb'\n'
+Rb'a\\'
+br'\d'
+type(b'')
+#===
+bytes(), bytes(3), bytes([65, 66]), bytes('hé', 'utf-8'), bytes(b'ab'), bytes(range(3))
+bytes([256])
+#===
+bytes('x')
+#===
+bytes(-1)
+#===
+bytes(5, 'utf-8')
+#===
+bytes(['a'])
+#===
+b'ab' + b'c', b'ab' * 2, 3 * b'-', b'abc'[1], b'abc'[-1], b'abc'[1:], b'abcdef'[::2], b'abc'[::-1]
+list(b'ab'), len(b'abc'), bool(b''), bool(b'\x00')
+98 in b'abc', b'bc' in b'abc', b'' in b'abc', 300 in b'a'
+#===
+'a' in b'abc'
+#===
+b'abc'[5]
+#===
+b'a' + 'a'
+#===
+b'a' < b'b', b'ab' < b'a', b'\xff' > b'\x01', b'a' == 'a', b'a' == b'a', b'a' != b'b'
+sorted([b'b', b'a', b'ab'])
+{b'k': 1}[b'k'], len({b'x', b'x'})
+#===
+b'a' < 'a'
+#===
+str(b'ab'), repr(b"it's")
+f'{b"x"}'
+#===
+b'ab'.hex(), bytes.fromhex('61 62'), bytes.fromhex(''), b'\x00\xff'.hex()
+bytes.fromhex('6g')
+#===
+b'a,b,,c'.split(b','), b' a  b '.split(), b'a b c'.split(None, 1), b'a,b'.split(b',', 1)
+b' a '.strip(), b'xxaxx'.strip(b'x'), b' a '.lstrip(), b' a '.rstrip()
+b'abc'.startswith(b'a'), b'abc'.endswith((b'x', b'c')), b'abc'.startswith(b'b', 1)
+b'abcabc'.find(b'c'), b'abc'.find(b'z'), b'abc'.find(99), b'abcabc'.find(b'c', 3), b'aab'.count(b'a'), b'abc'.count(b'')
+b'-'.join([b'a', b'b']), b''.join([]), b'abc'.replace(b'b', b'x'), b'aaa'.replace(b'a', b'b', 2)
+b'ABC'.lower(), b'abc'.upper(), b'abc'.index(b'c')
+#===
+b'abc'.index(b'z')
+#===
+b''.join([b'a', 'b'])
+#===
+b'a,b'.split(b'')
+#===
+'é'.encode(), 'abc'.encode('ascii'), 'aé'.encode('latin-1'), 'x'.encode(errors='strict'), 'é€'.encode('utf-8')
+'aé'.encode('ascii', 'replace'), 'aé'.encode('ascii', 'ignore')
+'abc'.encode('utf-16'), 'a'.encode('utf-16-le'), 'ab'.encode('UTF8')
+#===
+'é'.encode('ascii')
+#===
+'aé€'.encode('latin-1')
+#===
+'\ud800'.encode()
+#===
+'x'.encode('nosuch')
+#===
+b'\xc3\xa9'.decode(), b'abc'.decode('ascii'), b'\xe9'.decode('latin-1'), b'a'.decode(encoding='utf-8')
+b'a\xffb\xe2\x82'.decode('utf-8', 'replace'), b'a\xffb'.decode('utf-8', 'ignore'), b'\xf0\x9f\x98\x80'.decode()
+b'\xff\xfea\x00'.decode('utf-16'), b'\x80'.decode('ascii', 'replace')
+#===
+b'\xe2\x28\xa1'.decode()
+#===
+b'\xe2\x82'.decode()
+#===
+b'\xe2\x82\x28'.decode()
+#===
+b'\xff'.decode()
+#===
+b'\xc0\x80'.decode()
+#===
+b'\xed\xa0\x80'.decode()
+#===
+b'\xf0\x9f\x98'.decode()
+#===
+b'\xf0\x9f\x98\x28'.decode()
+#===
+b'\xf4\x90\x80\x80'.decode()
+#===
+b'ok\x80'.decode('ascii')
+#===
+b'x'.decode('nosuch')
+#===
+b'x'.decode('utf-8', 'nosuch')
+#===
+try:
+    b'\xff'.decode()
+except UnicodeDecodeError as e:
+    print(e.start, e.end, e.reason, e.encoding)
+
+try:
+    b'\xff'.decode()
+except ValueError as e:
+    print(type(e).__name__)
+
+#===
+[chr(c) for c in [0x82, 0xa0, 0xad, 0x200b, 0x2028, 0xe000, 0x378, 0xe9, 0x4e2d, 0x1f600, 0xe0001, 0x3000, 0x7f, 0x20]]
+repr('a\xa0b'), ascii('x') if False else 'é😀', str('\x82') == '\x82'

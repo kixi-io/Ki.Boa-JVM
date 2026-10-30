@@ -564,6 +564,13 @@ object Methods {
      */
     private val strMethods: Map<String, Impl> = linkedMapOf(
 
+        // ── encoding ────────────────────────────────────────────────────
+        "encode" to { recv, args, kwargs, _ ->
+            val p = Args("encode", listOf("encoding", "errors"), 0, args, kwargs,
+                mapOf("encoding" to "utf-8", "errors" to "strict"))
+            BoaBytes(Codecs.encode(asStr(recv), p.str("encoding") ?: "utf-8", p.str("errors") ?: "strict"))
+        },
+
         // ── case ────────────────────────────────────────────────────────
         "upper" to { recv, args, kwargs, _ ->
             noArgs("str.upper", args, kwargs)
@@ -933,6 +940,16 @@ object Methods {
             )
         }
         if (receiver is BoaType && name == "__name__") return receiver.name
+        if (receiver === Builtins.BYTES && name == "fromhex") return BoaBytes.FROMHEX
+        if (receiver === BoaPath.PATH_TYPE || receiver === BoaPath.POSIX_TYPE || receiver === BoaPath.WINDOWS_TYPE) {
+            val a = BoaPath.classAttribute(name)
+            if (a !== PyObject.NO_ATTR) return a
+        }
+        if (receiver is PyObject) {
+            val a = receiver.attr(name)
+            if (a !== PyObject.NO_ATTR) return a
+            throw AttributeError("'${receiver.pyType.name}' object has no attribute '$name'")
+        }
         if (receiver is BoaModule) {
             if (receiver.attrs.containsKey(name)) return receiver.attrs[name]
             if (name == "__name__") return receiver.name

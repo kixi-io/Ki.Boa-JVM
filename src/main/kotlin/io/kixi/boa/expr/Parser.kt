@@ -37,7 +37,7 @@ package io.kixi.boa.expr
  * unary      := ('+' | '-' | '~') unary | power
  * power      := postfix ('**' unary)?                    // right-assoc; RHS is unary
  * postfix    := atom (call | subscript | '.' NAME)*
- * atom       := INT | FLOAT | STRING | QUANTITY | BAG_LITERAL | NAME | True | False | None
+ * atom       := INT | FLOAT | STRING | BYTES | QUANTITY | BAG_LITERAL | NAME | True | False | None
  *             | '(' [testlist] ')' | '[' [items] ']' | '{' [dict_or_set] '}'
  * ```
  *
@@ -86,7 +86,7 @@ class Parser(
 
         private val EXPR_START = setOf(
             TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
-            TokenType.FSTRING, TokenType.QUANTITY, TokenType.BAG_LITERAL,
+            TokenType.FSTRING, TokenType.QUANTITY, TokenType.BAG_LITERAL, TokenType.BYTES,
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
             TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
@@ -1655,6 +1655,10 @@ class Parser(
                 next()
                 Literal(tok.value)
             }
+            TokenType.BYTES -> {
+                next()
+                Literal(BoaBytes(tok.value as ByteArray))
+            }
             TokenType.QUANTITY -> {
                 // `23cm`, `$8.02`: a Boa extension. CPython rejects every such
                 // literal (`invalid decimal literal` / `invalid syntax`).
@@ -1895,7 +1899,7 @@ class Parser(
 
     private fun startsExpression(t: TokenType): Boolean = when (t) {
         TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.QUANTITY,
-        TokenType.BAG_LITERAL, TokenType.NAME,
+        TokenType.BAG_LITERAL, TokenType.BYTES, TokenType.NAME,
         TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
         TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true
