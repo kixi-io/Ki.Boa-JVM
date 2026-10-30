@@ -1,3 +1,33 @@
+# Strings and f-strings as in Python 3.12 (Oct 2026)
+
+Python 3.12 is the specification; `strings_cases.txt` checks it against CPython 3.12.3.
+
+- Triple-quoted strings, for every kind of literal; a backslash at the end of a line
+  continues any literal. The REPL and the file runner keep a string, or an f-string
+  field, open across lines (`Input.Scanner`, which `Input.LineInfo`, `Buffer` and
+  `locatedChunks` now read through), and stop at once on text that runs off its line,
+  as CPython's REPL does.
+- Every prefix: `u`, `rf` and `fr` join `r`, `b`, `rb`, `br` and `f`, in either case.
+- Adjacent literals are joined (`"a" "b"`, `"a" f"{x}"`, `b"a" b"b"`); bytes with str is
+  CPython's `cannot mix bytes and nonbytes literals`.
+- Escapes: `\N{name}` and octal `\ooo` (before, `\012` was a NUL followed by `12`);
+  CPython's `(unicode error)` messages for a bad `\x`, `\u`, `\U` or `\N`. An
+  unterminated literal's message is CPython's without its `(detected at line N)`,
+  which Boa's error display gives (it said `detected at column`, with an offset).
+- f-strings as in Python 3.12 (PEP 701): the lexer reads each field as code, so a field
+  holds the f-string's own quotes, backslashes, `#` comments, line breaks and other
+  f-strings (149 deep, as in CPython); format specs with fields (`{x:>{w}.{p}f}`, two
+  levels); `!a`; CPython's message for every malformed field. New nodes `JoinedStr`
+  and `FormatValue`: an f-string calls no name, so rebinding `str` or `format` no
+  longer changes one.
+- `ascii()`. `format(True, '>3')` formats a bool as the int it is (`'  1'`).
+- A type bag literal in single quotes: the hint offers the bare form when the bag reads
+  it (`.dna(ATG) or .dna("ATG")`), as KS writes a sequence.
+- Changed for hosts: a `FSTRING` token's value is an `FStringTemplate` (text, and each
+  field with its tokens), no longer the template's text; LabNexus's highlighter reads it.
+- Tests: cross-check corpus `strings_cases.txt` (23 cases), `StringsSpec` (messages,
+  chunking, REPL completeness, a fuzz of the lexer and the scanner).
+
 # Type bag examples and printing (Oct 2026)
 
 - `str` of a bag value (and so `print` and f-strings) is its own text, as KS shows

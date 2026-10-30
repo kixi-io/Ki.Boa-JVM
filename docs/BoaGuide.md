@@ -925,6 +925,26 @@ Without the `r`, that string would contain a newline and a tab. Raw
 strings appear throughout chapter 7's `matches` patterns: `r"\d+"`
 means backslash-d-plus, verbatim.
 
+Python's other prefixes work as they do there: `u'...'` is an ordinary
+string (the prefix survives for old code), `b'...'` is `bytes`, and
+they combine where Python allows (`rb`, `br`, `rf`, `fr`), in either
+case. Escapes include a character by its Unicode name and octal codes:
+
+```
+>>> '\N{DEGREE SIGN}C', '\101'
+('°C', 'A')
+```
+
+String literals written next to each other are one string, joined when
+the code is read. That is the usual way to write a long string over
+several lines, inside brackets:
+
+```
+>>> ('long '
+...  'string')
+'long string'
+```
+
 ### 5.3 Indexing, slicing, and the operators
 
 Indexing is zero-based; negative indices count from the end; slices
@@ -1074,11 +1094,26 @@ ones work:
 ```
 
 Conversion flags and the debug form work as well: `f"{'x'!r}"` is
-`"'x'"` (repr instead of str), `f"{12:>6}"` right-aligns to width 6
-(`'    12'`), and `f"{conc=}"` renders `'conc=12.5'` — the
-self-labeling form made for quick inspection. Any form beyond these
-that raises `SyntaxError: invalid syntax` marks the implementation's
-current boundary — the flagged f-string deepening (Appendix B).
+`"'x'"` (repr instead of str; `!a` is `ascii()`), `f"{12:>6}"`
+right-aligns to width 6 (`'    12'`), and `f"{conc=}"` renders
+`'conc=12.5'`, the self-labeling form made for quick inspection.
+
+A hole holds any expression, as in Python 3.12: the f-string's own
+quotes, backslashes, other f-strings, and holes inside a format spec:
+
+```
+>>> d = {"k": "v"}
+>>> f"{d["k"]}"
+'v'
+>>> w = 10
+>>> f"{3.14159:>{w}.2f}"
+'      3.14'
+>>> f"{'\n'.join(['a', 'b'])}"
+'a\nb'
+```
+
+In a triple-quoted f-string a hole may span lines and carry `#`
+comments.
 
 ### 5.7 Where the full Unicode story lives
 

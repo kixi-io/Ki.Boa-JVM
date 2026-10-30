@@ -113,9 +113,14 @@ pasted.
   repr fix (non-printable characters escaped, `'\xa0'`, as CPython does)
   changes no transcript in chapters 1-6 (checked 2026-10-30). §6.8's `sum` could add one line: float totals
   are compensated as in CPython 3.12 (`sum([0.1] * 10)` is `1.0`).
-- Carried unchanged: CLASS_SCOPE pins (shelved by choice); f-string
-  boundary mapping; `%`-formatting; phase-2 string caching; `__class__`;
-  complex (pending test ready).
+- Strings as Python 3.12 reads them (2026-10-30): triple quotes, every
+  prefix, adjacent literals joined, `\N{...}` and octal escapes, and
+  f-strings per PEP 701 (any expression in a hole, nested specs, `!a`,
+  `ascii()`). §5.2 and §5.6 updated with transcripts the
+  `strings_cases.txt` corpus pins; the f-string boundary thread is closed.
+- Carried unchanged: CLASS_SCOPE pins (shelved by choice);
+  `%`-formatting; phase-2 string caching; `__class__`; complex (pending
+  test ready); a class's own `__str__` / `__repr__` (not consulted yet).
 
 ## Conventions locked
 

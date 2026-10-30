@@ -31,7 +31,9 @@ syntax (`import`, attribute access, calls).
   says Boa doesn't read it; text the bag refuses is a ValueError with the
   bag's message. The inside is KD, whose strings take double quotes, so
   Python's habit `.smiles('CCO')` is a ValueError that shows the literal
-  with double quotes rather than whatever the bag makes of `'CCO'`.
+  with double quotes rather than whatever the bag makes of `'CCO'`, and
+  with the bare form first when the bag reads that too (`.dna(ATG) or
+  .dna("ATG")`, as KS writes a sequence).
 
 ## 2. Values
 
