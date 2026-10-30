@@ -24,7 +24,21 @@ object Ops {
 
     // ── binary operators ─────────────────────────────────────────────────────
 
-    fun binary(op: TokenType, l: Any?, r: Any?): Any? = when (op) {
+    fun binary(op: TokenType, l: Any?, r: Any?): Any? = when {
+        // Ki units: `±` and `⚭` always, the arithmetic operators whenever a
+        // quantity or measure meets a number, quantity or measure. Any other
+        // pairing ("a" + 5cm) falls through to CPython's own message below.
+        op == TokenType.PLUSMINUS || op == TokenType.COMBINE -> Quantities.binary(op, l, r)
+        op in UNIT_ARITHMETIC && Quantities.applies(l, r) -> Quantities.binary(op, l, r)
+        else -> pythonBinary(op, l, r)
+    }
+
+    private val UNIT_ARITHMETIC = setOf(
+        TokenType.PLUS, TokenType.MINUS, TokenType.STAR, TokenType.SLASH,
+        TokenType.DSLASH, TokenType.PERCENT, TokenType.DSTAR
+    )
+
+    private fun pythonBinary(op: TokenType, l: Any?, r: Any?): Any? = when (op) {
         TokenType.PLUS -> plus(l, r)
         TokenType.MINUS -> minus(l, r)
         TokenType.STAR -> times(l, r)
@@ -233,7 +247,12 @@ object Ops {
 
     // ── unary operators ──────────────────────────────────────────────────────
 
-    fun unary(op: TokenType, v: Any?): Any? = when (op) {
+    fun unary(op: TokenType, v: Any?): Any? {
+        if (Quantities.isUnitValue(v)) Quantities.unary(op, v)?.let { return it }
+        return pythonUnary(op, v)
+    }
+
+    private fun pythonUnary(op: TokenType, v: Any?): Any? = when (op) {
         TokenType.MINUS -> when (v) {
             is Boolean -> Py.asBigInt(v)!!.negate()
             is BigInteger -> v.negate()

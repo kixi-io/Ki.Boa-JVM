@@ -1,6 +1,9 @@
 package io.kixi.boa.expr
 
+import io.kixi.uom.Quantity
+import java.math.BigDecimal
 import java.math.BigInteger
+import io.kixi.uom.Unit as KiUnit
 
 /**
  * Tokenizer for Boa's statement & expression grammar.
@@ -110,8 +113,20 @@ class Lexer(private val src: String) {
             "def" to TokenType.DEF, "class" to TokenType.CLASS,
             "return" to TokenType.RETURN,
             "global" to TokenType.GLOBAL, "nonlocal" to TokenType.NONLOCAL,
-            "lambda" to TokenType.LAMBDA
+            "lambda" to TokenType.LAMBDA,
+            // A hard keyword in Python 3 (`as = 5` is a SyntaxError there too);
+            // Boa's unit conversion (`q as cm`) under KI_SYNTAX.
+            "as" to TokenType.AS
         )
+
+        /** Every hard keyword, for [io.kixi.boa.Boa.KEYWORDS]. */
+        internal val KEYWORD_NAMES: Set<String> get() = KEYWORDS.keys
+
+        /** Currency prefixes Boa reads (`$8.02`); see [Quantities.READABLE_PREFIXES]. */
+        private const val CURRENCY_PREFIXES = Quantities.READABLE_PREFIXES
+
+        /** Characters a unit symbol may contain that an identifier may not (`°C`, `m²`). */
+        private const val UNIT_ONLY_CHARS = "°²³"
     }
 
     fun tokenize(): List<Token> {
@@ -145,9 +160,20 @@ class Lexer(private val src: String) {
             }
 
             lineHadContent = true
+            if (out.lastOrNull()?.type == TokenType.AS) {
+                val unit = lexUnitSymbol()
+                if (unit != null) {
+                    out.add(unit)
+                    continue
+                }
+            }
             when {
                 c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit()) ->
                     out.add(lexNumber())
+
+                c in CURRENCY_PREFIXES &&
+                        (peek(1).isDigit() || (peek(1) == '.' && peek(2).isDigit())) ->
+                    out.add(lexCurrency())
 
                 (c == 'r' || c == 'R') && (peek(1) == '\'' || peek(1) == '"') ->
                     out.add(lexString(raw = true))
@@ -301,6 +327,8 @@ class Lexer(private val src: String) {
             ',' -> single(TokenType.COMMA)
             ';' -> single(TokenType.SEMI)
             '~' -> single(TokenType.TILDE)
+            '±' -> single(TokenType.PLUSMINUS)
+            '⚭' -> single(TokenType.COMBINE)   // ⚭
 
             '.' -> when {
                 peek(1) == '.' && peek(2) == '<' -> triple(TokenType.DOTDOTLT)
@@ -374,7 +402,7 @@ class Lexer(private val src: String) {
     private fun lexNumber(): Token {
         val start = i
 
-        // Based integers: 0x / 0o / 0b
+        // Based integers: 0x / 0o / 0b (never carry a unit)
         if (src[i] == '0' && i + 1 < n) {
             when (src[i + 1]) {
                 'x', 'X' -> return basedInt(start, 16) { it.isHexDigitChar() }
@@ -383,6 +411,38 @@ class Lexer(private val src: String) {
             }
         }
 
+        val (clean, isFloat) = scanDecimal(start)
+
+        // A unit right after the digits makes a quantity literal (23cm, 5.5e-7m,
+        // and KS's 5.5e(8)km / 5.5en7m forms). Lexed in every mode; the parser
+        // rejects it outside KI_SYNTAX, where CPython rejects it too.
+        kiExponentQuantity(start, clean)?.let { return it }
+        unitAt(i)?.let { (unit, end) ->
+            val amount = amountOf(clean, isFloat, start)
+            i = end
+            return Token(TokenType.QUANTITY, src.substring(start, i), start, Quantity(amount, unit))
+        }
+
+        val text = src.substring(start, i)
+        return if (isFloat) {
+            val v = clean.toDoubleOrNull() ?: throw SyntaxError("invalid syntax", start)
+            Token(TokenType.FLOAT, text, start, v)
+        } else {
+            val v = try {
+                BigInteger(clean)
+            } catch (e: NumberFormatException) {
+                throw SyntaxError("invalid syntax", start)
+            }
+            Token(TokenType.INT, text, start, v)
+        }
+    }
+
+    /**
+     * Scans a decimal number from [i] (integer part, fraction, Python
+     * exponent) and returns its text without `_` separators, and whether it is
+     * a float. Leaves [i] after the number.
+     */
+    private fun scanDecimal(start: Int): Pair<String, Boolean> {
         val sb = StringBuilder()
         var isFloat = false
 
@@ -410,19 +470,110 @@ class Lexer(private val src: String) {
             }
         }
 
-        val text = src.substring(start, i)
-        val clean = sb.toString().replace("_", "")
-        return if (isFloat) {
-            val v = clean.toDoubleOrNull() ?: throw SyntaxError("invalid syntax", start)
-            Token(TokenType.FLOAT, text, start, v)
-        } else {
-            val v = try {
-                BigInteger(clean)
-            } catch (e: NumberFormatException) {
-                throw SyntaxError("invalid syntax", start)
+        if (sb.isEmpty()) throw SyntaxError("invalid syntax", start)
+        return sb.toString().replace("_", "") to isFloat
+    }
+
+    /**
+     * A quantity's amount from its number text: a decimal or exponent literal
+     * is an exact Dec (as in KS); an integer is an Int, Long or Dec by size.
+     */
+    private fun amountOf(clean: String, isFloat: Boolean, start: Int): Number = try {
+        if (isFloat) BigDecimal(clean) else Quantities.toKi(BigInteger(clean))!!
+    } catch (e: NumberFormatException) {
+        throw SyntaxError("invalid syntax", start)
+    }
+
+    /**
+     * KS's exponent forms, which exist only on quantities: `5.5e(8)km`,
+     * `5.5e(-7)m`, `5.5en7m` (negative) and `5.5ep8km` (positive). [i] is
+     * just past the mantissa; when no such form followed by a unit is here,
+     * nothing is consumed and the result is null.
+     */
+    private fun kiExponentQuantity(start: Int, mantissa: String): Token? {
+        if (i >= n || (src[i] != 'e' && src[i] != 'E')) return null
+        var j = i + 1
+        var negative = false
+        val digitsStart: Int
+        when {
+            j < n && src[j] == '(' -> {
+                j++
+                if (j < n && (src[j] == '+' || src[j] == '-')) { negative = src[j] == '-'; j++ }
+                digitsStart = j
+                while (j < n && src[j].isDigit()) j++
+                if (j == digitsStart || j >= n || src[j] != ')') return null
+                val exp = src.substring(digitsStart, j)
+                j++ // ')'
+                return kiExponentToken(start, mantissa, exp, negative, j)
             }
-            Token(TokenType.INT, text, start, v)
+            j < n && (src[j] == 'n' || src[j] == 'p') -> {
+                negative = src[j] == 'n'
+                j++
+                digitsStart = j
+                while (j < n && src[j].isDigit()) j++
+                if (j == digitsStart) return null
+                return kiExponentToken(start, mantissa, src.substring(digitsStart, j), negative, j)
+            }
+            else -> return null
         }
+    }
+
+    private fun kiExponentToken(start: Int, mantissa: String, exp: String, negative: Boolean, end: Int): Token? {
+        val (unit, unitEnd) = unitAt(end) ?: return null
+        val e = exp.toIntOrNull() ?: throw SyntaxError("invalid syntax", start)
+        val amount = BigDecimal(mantissa).scaleByPowerOfTen(if (negative) -e else e)
+        i = unitEnd
+        return Token(TokenType.QUANTITY, src.substring(start, i), start, Quantity(amount, unit))
+    }
+
+    /**
+     * The unit symbol starting at [from] and where it ends, or null. The
+     * symbol is the whole run of letters, digits, `°`, `²` and `³` (`kgpm³`,
+     * `m2`), and must name a Ki unit. A Python keyword is never a unit, so
+     * `1if x else 2` and `1in xs` lex as CPython lexes them; neither is `j`
+     * or `J`, Python's complex suffix.
+     */
+    private fun unitAt(from: Int): Pair<KiUnit, Int>? {
+        if (from >= n) return null
+        val c = src[from]
+        if (!(c.isLetter() || c == '°')) return null
+        var j = from + 1
+        while (j < n && (src[j].isLetterOrDigit() || src[j] == '_' || src[j] in UNIT_ONLY_CHARS)) j++
+        val run = src.substring(from, j)
+        if (run in KEYWORDS || run == "j" || run == "J" || '_' in run) return null
+        val unit = Quantities.unitOrNull(run) ?: return null
+        return unit to j
+    }
+
+    /**
+     * A currency literal with a prefix symbol: `$8.02`, `€50.25`, `¥10000`.
+     * [i] is at the symbol, which is followed by a digit (or `.digit`).
+     */
+    private fun lexCurrency(): Token {
+        val start = i
+        val currency = Quantities.currencyForPrefix(src[i]) ?: throw SyntaxError("invalid syntax", start)
+        i++
+        val (clean, isFloat) = scanDecimal(start)
+        val amount = amountOf(clean, isFloat, start)
+        return Token(TokenType.QUANTITY, src.substring(start, i), start, Quantity(amount, currency))
+    }
+
+    /**
+     * After `as`, a unit symbol that is not an identifier (`°C`, `m²`,
+     * `kgpm³`) as one [TokenType.UNIT] token. An identifier-shaped symbol
+     * (`cm`, `m2`) is left to lex as a NAME, so `as` keeps Python's meaning
+     * in `import x as y` and `with f() as y`.
+     */
+    private fun lexUnitSymbol(): Token? {
+        val start = i
+        val c = src[i]
+        if (!(c.isLetter() || c == '°')) return null
+        var j = i + 1
+        while (j < n && (src[j].isLetterOrDigit() || src[j] in UNIT_ONLY_CHARS)) j++
+        val run = src.substring(start, j)
+        if (run.none { it in UNIT_ONLY_CHARS }) return null
+        i = j
+        return Token(TokenType.UNIT, run, start, run)
     }
 
     private fun basedInt(start: Int, radix: Int, isDigit: (Char) -> Boolean): Token {

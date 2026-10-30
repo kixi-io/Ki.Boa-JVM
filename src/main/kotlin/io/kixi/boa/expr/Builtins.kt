@@ -160,12 +160,20 @@ object Builtins {
     /** Ki addition: arbitrary-precision decimal, backed by [BigDecimal]. */
     val DEC = BoaType("Dec", { it is BigDecimal }, ::ctorDec)
 
+    /** Ki addition: an amount with a unit (`23cm`, `$8.02`), Ki.Core's [io.kixi.uom.Quantity]. */
+    val QUANTITY = BoaType("Quantity", { it is io.kixi.uom.Quantity<*> }, { args -> Quantities.construct(args) })
+
+    /** Ki addition: a value with its standard uncertainty (`5±1cm`), Ki.Core's [io.kixi.Measure]. */
+    val MEASURE = BoaType("Measure", { it is io.kixi.Measure }, { args -> Quantities.constructMeasure(args) })
+
     fun typeOf(v: Any?): BoaType = when (v) {
         null -> NONE_TYPE
         is Boolean -> BOOL
         is BigInteger -> INT
         is Double -> FLOAT
         is BigDecimal -> DEC
+        is io.kixi.uom.Quantity<*> -> QUANTITY
+        is io.kixi.Measure -> MEASURE
         is String -> STR
         is BoaTuple -> TUPLE
         is List<*> -> LIST
@@ -718,7 +726,8 @@ object Builtins {
             is BigInteger -> v.abs()
             is Double -> Math.abs(v)
             is BigDecimal -> v.abs()
-            else -> throw TypeError("bad operand type for abs(): '${Py.typeName(v)}'")
+            else -> Quantities.abs(v)
+                ?: throw TypeError("bad operand type for abs(): '${Py.typeName(v)}'")
         }
     }
 
@@ -1282,6 +1291,8 @@ object Builtins {
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */
     val ki: Map<String, Any> = linkedMapOf(
-        "Dec" to DEC
+        "Dec" to DEC,
+        "Quantity" to QUANTITY,
+        "Measure" to MEASURE
     )
 }

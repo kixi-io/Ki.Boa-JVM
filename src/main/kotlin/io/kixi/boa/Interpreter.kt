@@ -312,6 +312,35 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         return out
     }
 
+    /**
+     * Parses [src] once, under this interpreter's current [capabilities], into
+     * a [BoaProgram] that [execProgram] / [exec] can run repeatedly, here or
+     * in other interpreters.
+     */
+    fun compile(src: String): BoaProgram = BoaProgram.compile(src, capabilities)
+
+    /** Runs a compiled [program]. Returns all REPL echoes, as [execProgram] with a source does. */
+    fun execProgram(program: BoaProgram): List<String> {
+        val out = ArrayList<String>()
+        exec(program) { out.add(it) }
+        return out
+    }
+
+    /**
+     * Runs a compiled [program], streaming each echo to [echo]. Sets
+     * [capabilities] to the program's own first (see [BoaProgram]), then
+     * replays its pragmas as they come.
+     */
+    fun exec(program: BoaProgram, echo: (String) -> Unit) {
+        capabilities = program.capabilities
+        for (step in program.steps) {
+            when (step) {
+                is BoaProgram.Pragma -> capabilities = step.capabilities
+                is BoaProgram.Code -> execStmts(step.statements, echo)
+            }
+        }
+    }
+
     /** Evaluates a single expression and returns its Boa value. */
     fun evalExpr(src: String): Any? = evaluator.eval(Parser.parse(src))
 

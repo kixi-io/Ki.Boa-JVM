@@ -7,6 +7,8 @@ enum class TokenType {
     FLOAT,      // float literal        -> Double value
     STRING,     // string literal       -> String value (unescaped)
     FSTRING,    // f-string template    -> String value (unescaped, braces intact)
+    QUANTITY,   // Ki quantity literal  -> io.kixi.uom.Quantity (23cm, $8.02) — KI_SYNTAX
+    UNIT,       // unit symbol after `as` that is not an identifier (°C, m²) -> String
     NAME,       // identifier
 
     // Keyword literals
@@ -14,6 +16,7 @@ enum class TokenType {
 
     // Keywords (expression level)
     AND, OR, NOT, IN, IS, IF, ELSE, LAMBDA,
+    AS,         // Python's hard keyword; Boa's unit conversion `q as cm` (KI_SYNTAX)
 
     // Keywords (statement level)
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
@@ -39,6 +42,10 @@ enum class TokenType {
     // Range literals (Boa extension — KI_SYNTAX)
     DOTDOT,     // ..  (inclusive range, e.g. 1..10)
     DOTDOTLT,   // ..< (exclusive-end range, e.g. 0..<10)
+
+    // Units of measure (Boa extensions — KI_SYNTAX)
+    PLUSMINUS,  // ±  (a Measure: 5±1cm)
+    COMBINE,    // ⚭  (quantity product, as in KS: 4cm ⚭ 3cm)
 
     // Bitwise / set operators
     PIPE,       // |

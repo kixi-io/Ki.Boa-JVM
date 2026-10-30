@@ -851,8 +851,26 @@ object Methods {
         is BoaSet -> setMethods
         is String -> strMethods
         is BoaRange -> rangeMethods
+        is io.kixi.uom.Quantity<*> -> quantityMethods
+        is io.kixi.Measure -> measureMethods
         else -> null
     }
+
+    /**
+     * `q.to("mm")` / `m.to("°F")`: conversion with the target in a value, for
+     * when it is held in a variable (`q as mm` takes a symbol). The data
+     * attributes (`value`, `unit`, ...) are answered in [getAttr].
+     */
+    private fun unitTo(qual: String): Impl = { recv, args, kwargs, _ ->
+        exactlyOne(qual, args, kwargs)
+        val target = args[0] as? String
+            ?: throw TypeError("$qual() argument must be str, not '${Py.typeName(args[0])}'")
+        Quantities.convert(recv, target)
+    }
+
+    private val quantityMethods: Map<String, Impl> = linkedMapOf("to" to unitTo("Quantity.to"))
+
+    private val measureMethods: Map<String, Impl> = linkedMapOf("to" to unitTo("Measure.to"))
 
     /**
      * Resolves `target.name`: instance and class receivers resolve through
@@ -929,6 +947,10 @@ object Methods {
                 "stop" -> return receiver.stop
                 "step" -> return receiver.step
             }
+        }
+        if (Quantities.isUnitValue(receiver)) {
+            val a = Quantities.attribute(receiver!!, name)
+            if (a !== Quantities.NO_ATTRIBUTE) return a
         }
         val impl = tableFor(receiver)?.get(name)
             ?: throw AttributeError(
@@ -1019,7 +1041,7 @@ object Methods {
         if (receiver is BoaRange && name in RANGE_ATTRS)
             throw AttributeError("readonly attribute")
         val typeName = Py.typeName(receiver)
-        if (tableFor(receiver)?.containsKey(name) == true)
+        if (tableFor(receiver)?.containsKey(name) == true || Quantities.isDataAttribute(receiver, name))
             throw AttributeError("'$typeName' object attribute '$name' is read-only")
         throw AttributeError("'$typeName' object has no attribute '$name'")
     }

@@ -23,21 +23,26 @@ package io.kixi.boa.expr
  * or         := and ('or' and)*
  * and        := not ('and' not)*
  * not        := 'not' not | comparison
- * comparison := range (compop range)*                    // chained
+ * comparison := as (compop as)*                          // chained
  * compop     := '==' '!=' '<' '<=' '>' '>=' | 'in' | 'not' 'in' | 'is' ['not']
+ * as         := range ('as' UNIT_SYMBOL)*               // Boa ext (units)
  * range      := bitor (('..' | '..<') bitor)?           // Boa ext; non-assoc
  * bitor      := bitxor ('|' bitxor)*
  * bitxor     := bitand ('^' bitand)*
  * bitand     := shift ('&' shift)*
  * shift      := add (('<<' | '>>') add)*
  * add        := mul (('+' | '-') mul)*
- * mul        := unary (('*' | '/' | '//' | '%') unary)*
+ * mul        := pm (('*' | '/' | '//' | '%' | '⚭') pm)*  // '⚭': Boa ext
+ * pm         := unary ('±' unary)?                       // Boa ext; non-assoc
  * unary      := ('+' | '-' | '~') unary | power
  * power      := postfix ('**' unary)?                    // right-assoc; RHS is unary
  * postfix    := atom (call | subscript | '.' NAME)*
- * atom       := INT | FLOAT | STRING | NAME | True | False | None
+ * atom       := INT | FLOAT | STRING | QUANTITY | NAME | True | False | None
  *             | '(' [testlist] ')' | '[' [items] ']' | '{' [dict_or_set] '}'
  * ```
+ *
+ * Every Boa extension above is a SyntaxError in CPython, and each is
+ * rejected here without KI_SYNTAX (see `docs/BoaUnits-design.md`).
  *
  * The `power`/`unary` split reproduces Python's subtle rule that `**` binds
  * tighter than a unary minus on its **left** but looser than one on its
@@ -81,7 +86,7 @@ class Parser(
 
         private val EXPR_START = setOf(
             TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
-            TokenType.FSTRING,
+            TokenType.FSTRING, TokenType.QUANTITY,
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
             TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
@@ -938,15 +943,40 @@ class Parser(
     }
 
     private fun comparison(): Node {
-        val first = rangeExpr()
+        val first = asExpr()
         val ops = ArrayList<CmpOp>()
         val comparators = ArrayList<Node>()
         while (true) {
             val op = cmpOpOrNull() ?: break
             ops.add(op)
-            comparators.add(rangeExpr())
+            comparators.add(asExpr())
         }
         return if (ops.isEmpty()) first else Compare(first, ops, comparators)
+    }
+
+    /**
+     * Unit conversion `x as cm` — a Boa extension gated by KI_SYNTAX, as in
+     * KS: below arithmetic and ranges, above comparisons, so
+     * `10cm + 4mm as mm` converts the sum and `a as cm < b` compares the
+     * converted value. Left-associative (`t as °C as K`). The target is a
+     * unit symbol, never an expression: `q as m` is metres even when a
+     * variable named `m` exists (use `q.to(name)` for a target held in a
+     * variable). Without KI_SYNTAX, `as` here is rejected exactly like
+     * CPython (`x as y` → `SyntaxError: invalid syntax`).
+     */
+    private fun asExpr(): Node {
+        var node = rangeExpr()
+        while (peek().type == TokenType.AS) {
+            val t = next()
+            if (!kiSyntax) throw SyntaxError("invalid syntax", t.pos)
+            val target = next()
+            val symbol = when (target.type) {
+                TokenType.NAME, TokenType.UNIT -> target.value as String
+                else -> throw SyntaxError("invalid syntax", target.pos)
+            }
+            node = Convert(node, symbol, t.pos)
+        }
+        return node
     }
 
     /**
@@ -1041,11 +1071,32 @@ class Parser(
     }
 
     private fun mul(): Node {
-        var node = unary()
-        while (peek().type in MUL_OPS) {
+        var node = plusMinus()
+        while (peek().type in MUL_OPS || peek().type == TokenType.COMBINE) {
             val op = next()
-            node = BinOp(op.type, node, unary(), op.pos)
+            // ⚭ (KS's quantity product) is a Boa extension; CPython has no such character.
+            if (op.type == TokenType.COMBINE && !kiSyntax) throw SyntaxError("invalid syntax", op.pos)
+            node = BinOp(op.type, node, plusMinus(), op.pos)
         }
+        return node
+    }
+
+    /**
+     * A measure `value ± uncertainty` — a Boa extension gated by KI_SYNTAX,
+     * placed as KS places it: tighter than `*` and `/` (`2 * 5±1` is
+     * `2 * (5±1)`, so a measure written as a literal reads as one value) and
+     * looser than unary minus (`-5±1` is `(-5)±1`). Non-associative: a
+     * measure has one uncertainty.
+     */
+    private fun plusMinus(): Node {
+        val left = unary()
+        if (peek().type != TokenType.PLUSMINUS) return left
+        val t = next()
+        if (!kiSyntax) throw SyntaxError("invalid syntax", t.pos)
+        val node = BinOp(TokenType.PLUSMINUS, left, unary(), t.pos)
+        if (peek().type == TokenType.PLUSMINUS) throw SyntaxError(
+            "a measure has one uncertainty: write (a ± b) ± c to combine two", peek().pos
+        )
         return node
     }
 
@@ -1380,6 +1431,13 @@ class Parser(
                 next()
                 Literal(tok.value)
             }
+            TokenType.QUANTITY -> {
+                // `23cm`, `$8.02`: a Boa extension. CPython rejects every such
+                // literal (`invalid decimal literal` / `invalid syntax`).
+                if (!kiSyntax) throw SyntaxError("invalid syntax", tok.pos)
+                next()
+                Literal(tok.value)
+            }
             TokenType.FSTRING -> fstring(tok)
             TokenType.TRUE -> { next(); Literal(true) }
             TokenType.FALSE -> { next(); Literal(false) }
@@ -1606,7 +1664,7 @@ class Parser(
     }
 
     private fun startsExpression(t: TokenType): Boolean = when (t) {
-        TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING,
+        TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.QUANTITY,
         TokenType.NAME,
         TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
         TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,

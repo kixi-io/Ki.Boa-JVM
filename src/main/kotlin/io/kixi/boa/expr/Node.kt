@@ -5,7 +5,8 @@ sealed interface Node
 
 /**
  * A literal value: [java.math.BigInteger] (int), [Double] (float),
- * [String] (str), [Boolean] (bool), or null (None).
+ * [String] (str), [Boolean] (bool), null (None), or an immutable
+ * [io.kixi.uom.Quantity] (a KI_SYNTAX quantity literal such as `23cm`).
  */
 data class Literal(val value: Any?) : Node
 
@@ -17,6 +18,12 @@ data class BinOp(val op: TokenType, val left: Node, val right: Node, val pos: In
 
 /** A unary operation: `+x`, `-x` or `~x`. */
 data class UnaryOp(val op: TokenType, val operand: Node) : Node
+
+/**
+ * Unit conversion `operand as unit` (Boa extension, KI_SYNTAX): [unit] is the
+ * symbol as written (`cm`, `°F`, `m2`), resolved when the node evaluates.
+ */
+data class Convert(val operand: Node, val unit: String, val pos: Int) : Node
 
 /** Short-circuit boolean operation: `a and b` / `a or b`. Returns an operand, not a bool. */
 data class BoolOp(val op: TokenType, val left: Node, val right: Node) : Node

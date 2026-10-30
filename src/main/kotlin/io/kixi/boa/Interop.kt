@@ -20,6 +20,12 @@ import java.math.BigInteger
  * | Pair / Triple             | tuple                        |
  * | Map                       | dict                         |
  * | Set                       | set                          |
+ * | Quantity, Measure (Ki)    | the same object, unchanged   |
+ *
+ * Ki.Core values (`io.kixi.uom.Quantity`, `io.kixi.Measure`, type bag values)
+ * are Boa's own runtime values, so they cross in both directions as the
+ * objects themselves: a host's `150mM` is Boa's `150mM`, and a Boa result is
+ * the object KS, KD and RevDB already read.
  */
 object Interop {
 

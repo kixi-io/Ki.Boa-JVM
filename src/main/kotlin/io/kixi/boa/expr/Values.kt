@@ -77,6 +77,7 @@ object Py {
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
         is BoaBoundMethod -> "builtin_function_or_method"
+        is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.typeName(v)
         else -> v.javaClass.simpleName
     }
 
@@ -135,6 +136,7 @@ object Py {
         is BoaSet -> v.size > 0
         is BoaDictView -> v.size > 0
         is BoaRange -> v.length.signum() != 0
+        is io.kixi.uom.Quantity<*> -> Quantities.truthy(v)
         else -> true
     }
 
@@ -146,6 +148,7 @@ object Py {
         if (a is Double && a.isNaN()) return false
         if (b is Double && b.isNaN()) return false
         if (isNumber(a) && isNumber(b)) return numCompare(a, b) == 0
+        if (Quantities.isUnitValue(a) || Quantities.isUnitValue(b)) return Quantities.eq(a, b)
         return when {
             a is String && b is String -> a == b
             a is BoaTuple && b is BoaTuple -> seqEq(a.items, b.items)
@@ -209,7 +212,7 @@ object Py {
         }
         a is BoaTuple && b is BoaTuple -> seqCompare(a.items, b.items)
         a is List<*> && b is List<*> && a !is BoaTuple && b !is BoaTuple -> seqCompare(a, b)
-        else -> null
+        else -> Quantities.compare(a, b)
     }
 
     private fun seqCompare(a: List<Any?>, b: List<Any?>): Int? {
@@ -250,6 +253,7 @@ object Py {
         is BoaSet -> throw TypeError("unhashable type: 'set'")
         is BoaDictView -> throw TypeError("unhashable type: '${v.kind.typeName}'")
         is BoaRange -> v.pyHash()
+        is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.hash(v)
         else -> v.hashCode()
     }
 
@@ -307,6 +311,7 @@ object Py {
         is BoaFunction ->
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
+        is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.repr(v)
         else -> v.toString()
     }
 
