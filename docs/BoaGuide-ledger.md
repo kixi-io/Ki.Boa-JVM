@@ -108,7 +108,10 @@ pasted.
   exceptions as classes, `try`/`raise`/`with`/`assert`, `import` and
   `math`, `super()`, `issubclass` (phase C, `BoaFoundations-design.md`;
   chapters 7, 9, 12, 13); Ki type bags, `.dna("ATG")` literals, members
-  and `import ki.bio` (phase D, `BoaTypeBags-design.md`). §6.8's `sum` could add one line: float totals
+  and `import ki.bio` (phase D, `BoaTypeBags-design.md`); `bytes`, files,
+  `io`, `pathlib`, `os`, `ki.io` (phase E, `BoaIO-design.md`). Phase E's
+  repr fix (non-printable characters escaped, `'\xa0'`, as CPython does)
+  changes no transcript in chapters 1-6 (checked 2026-10-30). §6.8's `sum` could add one line: float totals
   are compensated as in CPython 3.12 (`sum([0.1] * 10)` is `1.0`).
 - Carried unchanged: CLASS_SCOPE pins (shelved by choice); f-string
   boundary mapping; `%`-formatting; phase-2 string caching; `__class__`;

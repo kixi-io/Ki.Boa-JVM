@@ -1,3 +1,25 @@
+# I/O (phase E, Oct 2026)
+
+Design: `docs/BoaIO-design.md`. Python 3.12 is the specification for all but `ki.io`.
+
+- `bytes`: literals (`b''`, `rb''`), CPython's repr, indexing, slicing, `+`, `*`, `in`,
+  ordering, hashing; `decode`, `hex`, `fromhex`, `find`, `split`, `strip`, `join`,
+  `replace` and friends; `str.encode`. UTF-8, ASCII and Latin-1 with CPython's exact
+  errors and `replace` / `ignore`; other encodings through Java charsets.
+- `open()` and file objects: text (incremental decoding, universal newlines) and
+  binary (`seek`, `tell`, `+`), iteration, `with`, CPython's errors and OSError
+  semantics (`errno`, `[Errno 2] ...`, `OSError(2, 'x')` is a FileNotFoundError);
+  `print(file=f)`; files left open are flushed when collected.
+- `io.StringIO`, `io.BytesIO`, `io.UnsupportedOperation`; `pathlib.Path`; `os` and
+  `os.path` (the common subset).
+- `ki.io`: KS's `IO` in Python's spelling (`read`, `write`, `append`, `read_bytes`,
+  `write_bytes`) and `lines()`, which closes its file when done.
+- Hosts: `Interpreter.workingDirectory` and `Interpreter.fileAccess` (off: every file
+  operation raises PermissionError).
+- Fix: `repr` of a str escapes every non-printable character, as CPython does.
+- Tests: cross-check corpora `bytes_cases.txt` (38) and `io_cases.txt` (48, each case
+  in its own directory), `IOSpec` (10); suite 599 passing.
+
 # Type bags (phase D, Oct 2026)
 
 Design: `docs/BoaTypeBags-design.md` (Ki type bags TB6). Bag literals are a
