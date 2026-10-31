@@ -4,6 +4,9 @@
   `Quantity.parse` reads the form). `L` after a number is a Long's suffix in Ki, so the
   liter puts a dot before the `L`; it prints as `ℓ`. `1.L.unit` is `'ℓ'`, and `1..L`
   stays a range. CPython rejects `1.L`, so Python code is unchanged.
+- `2500mL as L`, `.to('L')`, `Quantity(5, 'L')`: a unit named on its own, with no number
+  before it, may be a plain `L` (Ki.Core's `Unit.getStandaloneUnit`), as in KS, KQ and KDS
+  schemas. After a number `L` is still no unit, so `1L` stays an error.
 
 # A class's own __str__, __repr__ and __format__ (Oct 2026)
 

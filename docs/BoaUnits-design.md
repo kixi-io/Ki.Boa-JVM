@@ -60,7 +60,10 @@ ic50 = 0.0042±0.0006µM # Measure; the unit written once applies to both
   in Ki `1L` is a Long, so the liter puts a dot between the number and the
   `L` (`2.5.L`, `1e3.L`). `ℓ` and `LT` are the other spellings; a liter
   prints as `ℓ`. CPython rejects `1.L` (`invalid decimal literal`), so
-  nothing Python means changes, and `1..L` stays a range.
+  nothing Python means changes, and `1..L` stays a range. A unit named
+  on its own, with no number before it (`2500mL as L`, `.to('L')`,
+  `Quantity(5, 'L')`), may be a plain `L` (2026-10-31): nothing there can
+  make it a Long. The lexer still reads units after a number without it.
 * Every literal's amount is an exact `Dec`, integers included, as in KS
   (Ki.Core's `Quantity.parse` default), so `0.1cm + 0.2cm == 0.3cm` and a
   literal means the same in Boa, KS, KD and RevDB. Boa's own `float` never
