@@ -362,9 +362,102 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      */
     val importPath: MutableList<java.nio.file.Path> = ArrayList()
 
-    /** The folders searched for user modules now: [importPath], or the working directory. */
-    internal fun importRoots(): List<java.nio.file.Path> =
-        importPath.ifEmpty { listOf(workingDirectory) }.map { it.toAbsolutePath().normalize() }
+    /**
+     * The file of the script being run, when it has one: the Scripts app
+     * passes a saved script's path; it is null for an unsaved script, the
+     * REPL and code run from Kotlin. Two things follow from it
+     * (`docs/BoaCrates-design.md`, section 5):
+     *
+     * - a relative `use` in the script starts from its folder
+     *   (`use ./plates/PlateMap`, `use ../shared/Plate`);
+     * - the script's plain imports look in its folder first, as Python puts
+     *   the script's folder first on `sys.path`, so `import helpers` finds
+     *   the `helpers.boa` beside it.
+     *
+     * Null means the script counts from the first import folder.
+     */
+    var scriptPath: java.nio.file.Path? = null
+
+    /** The running script's folder, absolute and normalized, or null without a [scriptPath]. */
+    private fun scriptFolder(): java.nio.file.Path? = scriptPath?.toAbsolutePath()?.normalize()?.parent
+
+    /**
+     * The folders searched for user modules now: [importPath], or the
+     * working directory. The running script's folder comes first of all
+     * when no dotted name reaches it: when it lies outside those folders (a
+     * script opened from anywhere), or when a folder on the way is not a
+     * valid name (`projects/2026-10/`). Such a script finds the files beside
+     * it by their short names, as in Python, and its relative paths start
+     * there.
+     */
+    internal fun importRoots(): List<java.nio.file.Path> {
+        val roots = importPath.ifEmpty { listOf(workingDirectory) }.map { it.toAbsolutePath().normalize() }
+        val folder = scriptFolder() ?: return roots
+        val root = roots.firstOrNull { folder.startsWith(it) }
+        val named = root != null && root.relativize(folder).all { it.toString().isEmpty() || IDENTIFIER.matches(it.toString()) }
+        return if (named) roots else listOf(folder) + roots
+    }
+
+    /**
+     * The running script's folder as a dotted package path, relative to the
+     * import folder that holds it: `[projects, elisa]` for
+     * `projects/elisa/run.boa`, empty for a script in the import folder
+     * itself (or outside every import folder, whose own folder is then a
+     * root). Folder names that are not valid names (`2026-10`) are kept as
+     * they are; [currentFolder] refuses them when a relative path needs them.
+     */
+    private fun scriptPackage(): List<String> {
+        val folder = scriptFolder() ?: return emptyList()
+        val root = importRoots().firstOrNull { folder.startsWith(it) } ?: return emptyList()
+        return root.relativize(folder).map { it.toString() }.filter { it.isNotEmpty() }
+    }
+
+    /** True while the code running is the main script's own (its `__name__` is `__main__`). */
+    private fun inMainScript(): Boolean = env.moduleVar("__name__") == "__main__"
+
+    /** True while the code running belongs to a crate file (directly or in a function it defined). */
+    private fun inCrateFile(): Boolean =
+        (env.moduleVar("__name__") as? String)?.let { modules[it]?.isCrate } == true
+
+    /**
+     * The folder the running code's file is in, as a dotted package path:
+     * where a relative `use` starts. The main script's folder
+     * ([scriptPackage]); a crate's folder (its name); a package's folder (its
+     * name, for its `__init__.boa`); a module's folder (`lab.tools` for
+     * `lab/tools/stats.boa`). [what] names the statement in the message
+     * for a folder whose name can't be part of a module's name.
+     */
+    private fun currentFolder(what: String): List<String> {
+        val parts = if (inMainScript()) scriptPackage()
+        else (env.moduleVar("__package__") as? String)?.takeIf { it.isNotEmpty() }?.split('.') ?: emptyList()
+        parts.firstOrNull { !IDENTIFIER.matches(it) }?.let { bad ->
+            throw ImportError(
+                "ImportError", "$what: the folder '$bad' is not a valid name, so a path can't go through it; rename it"
+            )
+        }
+        return parts
+    }
+
+    /**
+     * The full name an absolute import of [name] means here, Python's rule
+     * that the running script's folder is searched first:
+     * `import helpers` in `projects/elisa/run.boa` (or in a module that
+     * script imports) is `projects.elisa.helpers` when a `helpers.boa` or
+     * `helpers/` is beside the script, so a file is one module whichever
+     * way it is reached (`import helpers`, `use ./helpers`). Built-in
+     * modules still come first, and a crate's files never look beside the
+     * script: a crate means the same thing whoever uses it.
+     */
+    private fun scriptRelative(name: String): String {
+        val pkg = scriptPackage()
+        if (pkg.isEmpty() || inCrateFile() || !fileAccess) return name
+        val first = name.substringBefore('.')
+        if (Modules.exists(first) || !pkg.all { IDENTIFIER.matches(it) }) return name
+        val folder = scriptFolder() ?: return name
+        val beside = java.nio.file.Files.isDirectory(folder.resolve(first)) ||
+                java.nio.file.Files.isRegularFile(folder.resolve("$first.boa"))
+        return if (beside) pkg.joinToString(".") + "." + name else name
+    }
 
     /**
      * The capabilities a user module or crate file starts with (its own
@@ -815,15 +908,20 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         if (parent != null && parent.attrs[key] === module) parent.attrs.remove(key)
     }
 
-    /** `import a.b` binds `a`; `import a.b as c` binds the module `a.b` itself to `c`. */
+    /**
+     * `import a.b` binds `a`; `import a.b as c` binds the module `a.b` itself
+     * to `c`. A name beside the running script is found there first
+     * ([scriptRelative]); `a` is then bound to that module, as Python does.
+     */
     private fun execImport(stmt: Import) {
         for (alias in stmt.names) {
-            val module = load(alias.name)
+            val full = scriptRelative(alias.name)
+            val module = load(full)
             loader.checkNotLoading(module)
             if (alias.asName != null) env.bindFileLocal(alias.asName, module)
             else {
                 val top = alias.name.substringBefore('.')
-                env.bindFileLocal(top, modules[top])
+                env.bindFileLocal(top, modules[full.removeSuffix(alias.name) + top])
             }
         }
     }
@@ -837,7 +935,16 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * in CPython. A crate's internal names (`_helper`) are refused.
      */
     private fun execImportFrom(stmt: ImportFrom) {
-        val moduleName = if (stmt.level == 0) stmt.module else relativeTarget(stmt)
+        val moduleName = if (stmt.level == 0) scriptRelative(stmt.module) else relativeTarget(stmt)
+        if (moduleName.isEmpty()) {
+            // `from . import helpers` in a script in the import folder itself:
+            // the names are the modules beside it.
+            for (alias in stmt.names) {
+                if (alias.name == "*") throw ImportError("ImportError", "from . import * names no package; name the module")
+                env.bindFileLocal(alias.asName ?: alias.name, load(alias.name).also { loader.checkNotLoading(it) })
+            }
+            return
+        }
         val module = load(moduleName)
         loader.checkNotLoading(module)
         for (alias in stmt.names) {
@@ -853,18 +960,34 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * The module a relative import names: [ImportFrom.level] dots up from
      * the importing module's package (`__package__`: a module's package, a
      * package's or crate's own name), then [ImportFrom.module] below it.
+     *
+     * The script being run counts from its own folder too, a Boa extension
+     * with Ki syntax on: `from ..shared import Plate` in
+     * `projects/elisa/run.boa`. In Python mode it keeps CPython's rule, that
+     * a script being run has no package. The result is empty for
+     * `from . import x` in a script in the import folder itself.
      */
     private fun relativeTarget(stmt: ImportFrom): String {
-        val pkg = env.moduleVar("__package__") as? String
-        if (pkg.isNullOrEmpty()) throw ImportError(
-            "ImportError", "attempted relative import with no known parent package"
-        )
-        val parts = pkg.split('.')
-        if (stmt.level - 1 >= parts.size) throw ImportError(
+        val main = inMainScript()
+        val parts: List<String> = when {
+            main && capabilities.has(BoaFeature.KI_SYNTAX) -> currentFolder("from ${".".repeat(stmt.level)}${stmt.module} import")
+            main -> throw ImportError("ImportError", "attempted relative import with no known parent package")
+            else -> {
+                val pkg = env.moduleVar("__package__") as? String
+                if (pkg.isNullOrEmpty()) throw ImportError(
+                    "ImportError", "attempted relative import with no known parent package"
+                )
+                pkg.split('.')
+            }
+        }
+        val up = stmt.level - 1
+        // A module's package may not be climbed out of (CPython); the main
+        // script may reach the import folder itself, never above it.
+        if (up > parts.size || (up == parts.size && !main)) throw ImportError(
             "ImportError", "attempted relative import beyond top-level package"
         )
-        val base = parts.dropLast(stmt.level - 1).joinToString(".")
-        return if (stmt.module.isEmpty()) base else "$base.${stmt.module}"
+        val base = parts.dropLast(up).joinToString(".")
+        return listOf(base, stmt.module).filter { it.isNotEmpty() }.joinToString(".")
     }
 
     /**
@@ -894,21 +1017,78 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * `use lab.assays.Plate.from_csv` imports a class's member.
      */
     private fun execUse(stmt: UseStmt) {
-        when (stmt.wildcard) {
-            UseWildcard.STAR -> {
-                val module = load(stmt.base).also { loader.checkNotLoading(it) }
-                for (k in module.starNames()) env.bindFileLocal(k, module.attrs[k])
+        // The folders before the names, as a full dotted path: a relative
+        // path from this file's folder, or a full name (looked up beside the
+        // running script first, as an import is).
+        val base: List<String> = if (stmt.isRelative) relativeBase(stmt)
+        else stmt.base.takeIf { it.isNotEmpty() }?.let { scriptRelative(it).split('.') } ?: emptyList()
+        try {
+            when (stmt.wildcard) {
+                UseWildcard.STAR, UseWildcard.TREE -> {
+                    if (base.isEmpty()) throw ImportError(
+                        "ImportError", "use ${stmt.shown()} names no folder; name one, as in use ./plates/*"
+                    )
+                    val module = load(base.joinToString(".")).also { loader.checkNotLoading(it) }
+                    val names = if (stmt.wildcard == UseWildcard.STAR) module.starNames().associateWith { module.attrs[it] }
+                    else loader.treeNames(module)
+                    for ((k, v) in names) env.bindFileLocal(k, v)
+                }
+                UseWildcard.NONE -> for (alias in stmt.names) {
+                    val value = when {
+                        base.isEmpty() -> {
+                            val full = if (stmt.isRelative) alias.name else scriptRelative(alias.name)
+                            load(full).also { loader.checkNotLoading(it) }
+                        }
+                        // A path's parts are all folders or module files, the name a member of the last.
+                        stmt.isRelative -> {
+                            val module = relativeModule(stmt, base)
+                            try {
+                                member(module, alias.name)
+                            } catch (e: ImportError) {
+                                if (module.isInternal(alias.name)) throw e    // its own message says why
+                                val at = (if (stmt.up == 0) "./" else "../".repeat(stmt.up)) + stmt.base.replace('.', '/')
+                                throw ImportError("ImportError", "use ${stmt.shown()}: $at has no module, crate or name '${alias.name}'")
+                            }
+                        }
+                        else -> useTarget(base, alias.name)
+                    }
+                    env.bindFileLocal(alias.asName ?: alias.name, value)
+                }
             }
-            UseWildcard.TREE -> {
-                val module = load(stmt.base).also { loader.checkNotLoading(it) }
-                for ((k, v) in loader.treeNames(module)) env.bindFileLocal(k, v)
-            }
-            UseWildcard.NONE -> for (alias in stmt.names) {
-                val value = if (stmt.base.isEmpty()) load(alias.name).also { loader.checkNotLoading(it) }
-                else useTarget(stmt.base.split('.'), alias.name)
-                env.bindFileLocal(alias.asName ?: alias.name, value)
-            }
+        } catch (e: ImportError) {
+            // A relative path that leads nowhere says so in its own terms,
+            // not by the full name it was turned into.
+            if (!stmt.isRelative || e.kind != "ModuleNotFoundError" || e.detail.startsWith("use ")) throw e
+            throw ImportError("ModuleNotFoundError", "use ${stmt.shown()}: there is no such module or crate (${e.detail})")
         }
+    }
+
+    /**
+     * A relative use's folders as a full dotted path: the running code's
+     * own folder ([currentFolder]), [UseStmt.up] folders higher, then the
+     * folders the path names. `../` may not climb above the import folder.
+     */
+    private fun relativeBase(stmt: UseStmt): List<String> {
+        val folder = currentFolder("use ${stmt.shown()}")
+        if (stmt.up > folder.size) throw ImportError(
+            "ImportError", "use ${stmt.shown()}: ../ goes above the scripts folder"
+        )
+        return folder.dropLast(stmt.up) + stmt.base.split('.').filter { it.isNotEmpty() }
+    }
+
+    /**
+     * The module a relative use's folders lead to ([base], already made a
+     * full dotted path), or ModuleNotFoundError naming the path as written:
+     * `use ./nothing/X: there is no module or crate at ./nothing`.
+     */
+    private fun relativeModule(stmt: UseStmt, base: List<String>): BoaModule {
+        val module = loadIfExists(base.joinToString(".")) ?: throw ImportError(
+            "ModuleNotFoundError",
+            "use ${stmt.shown()}: there is no module or crate at " +
+                    (if (stmt.up == 0) "./" else "../".repeat(stmt.up)) + stmt.base.replace('.', '/')
+        )
+        loader.checkNotLoading(module)
+        return module
     }
 
     /** What `use base.name` names: the longest prefix of [base] that is a module, then members down to [name]. */
@@ -1465,3 +1645,6 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     /** Gets a variable converted to idiomatic Kotlin ([Interop.toKotlin]). */
     fun getKotlin(name: String): Any? = Interop.toKotlin(globals.getRaw(name))
 }
+
+/** A Python name, as a folder must be to take part in a module's dotted name. */
+private val IDENTIFIER = Regex("""[\p{L}_][\p{L}\p{N}_]*""")

@@ -72,7 +72,8 @@ class CratesSpec : FunSpec({
             run(d, "import tools\ntools.VERSION, tools.to_ml(2)") shouldBe "(2, 2000)"
             run(d, "from tools.stats.mean import mean_ml\nmean_ml([1, 2])") shouldBe "1500.0"
             run(d, "import tools.stats.mean\ntools.stats.mean.mean([2, 4])") shouldBe "3.0"
-            err(d, "from . import x") shouldBe "ImportError: attempted relative import with no known parent package"
+            // CPython's rule in Python mode; with Ki syntax a script counts from its folder (see below).
+            err(d, "# boa: python\nfrom . import x") shouldBe "ImportError: attempted relative import with no known parent package"
         }
 
         test("a missing module, a built-in that a file cannot shadow, a failed module that is retried") {
@@ -256,6 +257,115 @@ class CratesSpec : FunSpec({
         test("crate and use are soft keywords, and Ki syntax only") {
             run(folder(), "use = 5\ncrate = 3\nuse + crate") shouldBe "8"
             err(folder(*assays), "# boa: python\nuse lab.assays.BLANK") shouldBe "SyntaxError: invalid syntax"
+        }
+    }
+    context("relative use, and the script's own folder") {
+        /** A lab's scripts: crates, a plain module, and scripts in project folders. */
+        val project = arrayOf(
+            "lab/units/units.boa" to "crate lab.units\nML = 0.001",
+            "helpers.boa" to "WHERE = 'the scripts folder'",
+            "projects/shared/plates.boa" to """
+                crate projects.shared
+                class Plate:
+                    wells = 96
+                def read_plate(name):
+                    return name.upper()
+            """,
+            "projects/elisa/curve.boa" to "crate projects.elisa\ndef standard_curve():\n    return 'curve'",
+            "projects/elisa/helpers.boa" to """
+                WHERE = 'beside the ELISA scripts'
+                def dilute(c, factor):
+                    return c / factor
+                if __name__ == "__main__":
+                    print("self-check")
+            """,
+            "projects/elisa/plates/maps.boa" to """
+                crate projects.elisa.plates
+                use ../../shared/Plate
+                class PlateMap(Plate):
+                    pass
+            """
+        )
+
+        /** Runs [src] as the script at [script] (relative to [dir]), which is also the import folder. */
+        fun runAt(dir: Path, script: String?, src: String) =
+            run(dir, src) { scriptPath = script?.let { dir.resolve(it) } }
+
+        fun errAt(dir: Path, script: String?, src: String) =
+            err(dir, src) { scriptPath = script?.let { dir.resolve(it) } }
+
+        test("./ is the script's folder, ../ its parent; folders go down by /") {
+            val d = folder(*project)
+            runAt(d, "projects/elisa/run.boa", """
+                use ./standard_curve
+                use ./helpers/dilute
+                use ./plates/PlateMap
+                use ../shared/Plate, read_plate
+                from lab.units import ML
+                print(standard_curve(), dilute(10, 4), PlateMap.__name__, Plate.wells, read_plate('p1'), ML)
+            """) shouldBe "curve 2.5 PlateMap 96 P1 0.001"
+            runAt(d, "projects/elisa/runs/day1.boa", """
+                use ../standard_curve
+                use ../../shared/Plate as P
+                from ..helpers import dilute
+                print(standard_curve(), P.wells, dilute(9, 3))
+            """) shouldBe "curve 96 3.0"
+        }
+
+        test("a crate file counts from its crate's folder") {
+            val d = folder(*project)
+            runAt(d, "projects/elisa/run.boa", "use ./plates/PlateMap\nuse ../shared/Plate\nissubclass(PlateMap, Plate)") shouldBe "True"
+        }
+
+        test("the script's folder is searched first, as in Python; one file is one module") {
+            val d = folder(*project)
+            runAt(d, "projects/elisa/run.boa", """
+                import helpers
+                use ./helpers as h
+                print(helpers.WHERE, helpers.__name__, h is helpers)
+            """) shouldBe "beside the ELISA scripts projects.elisa.helpers True"
+            runAt(d, "run.boa", "import helpers\nhelpers.WHERE") shouldBe "'the scripts folder'"
+            runAt(d, null, "use ./helpers\nhelpers.WHERE") shouldBe "'the scripts folder'"     // unsaved: the scripts folder
+        }
+
+        test("a crate never looks beside the script that uses it") {
+            val d = folder(*project, "lab/where/w.boa" to "crate lab.where\nfrom helpers import WHERE\ndef where():\n    return WHERE")
+            runAt(d, "projects/elisa/run.boa", "from lab.where import where\nwhere()") shouldBe "'the scripts folder'"
+        }
+
+        test("a script outside the import folder, or in a folder that is not a valid name, starts from its own folder") {
+            val d = folder(*project, "projects/2026-10/near.boa" to "X = 'near'")
+            runAt(d, "projects/2026-10/run.boa", "import near\nuse ./near as n\nnear.X, n is near") shouldBe "('near', True)"
+            errAt(d, "projects/2026-10/run.boa", "use ../shared/Plate") shouldBe
+                "ImportError: use ../shared/Plate: ../ goes above the scripts folder"
+            val elsewhere = folder("near.boa" to "X = 'elsewhere'")
+            run(d, "import near\nnear.X") { scriptPath = elsewhere.resolve("run.boa") } shouldBe "'elsewhere'"
+        }
+
+        test("errors say what went wrong in the path's own terms") {
+            val d = folder(*project)
+            errAt(d, "projects/elisa/run.boa", "use ../../../x") shouldBe
+                "ImportError: use ../../../x: ../ goes above the scripts folder"
+            errAt(d, "projects/elisa/run.boa", "use ./nothing/X") shouldBe
+                "ModuleNotFoundError: use ./nothing/X: there is no module or crate at ./nothing"
+            errAt(d, "projects/elisa/run.boa", "use ./nothing") shouldBe
+                "ImportError: use ./nothing: ./ has no module, crate or name 'nothing'"
+            errAt(d, "projects/elisa/run.boa", "use ../shared.Plate") shouldBe
+                "SyntaxError: a relative use separates folders with /, never dots: use ../shared/Plate"
+            errAt(d, "run.boa", "use ./*") shouldBe            // in the scripts folder itself there is no crate to name
+                "ImportError: use ./* names no folder; name one, as in use ./plates/*"
+            errAt(d, "projects/elisa/run.boa", "# boa: python\nfrom ..shared import Plate") shouldBe
+                "ImportError: attempted relative import with no known parent package"
+        }
+
+        test("wildcards after a path") {
+            val d = folder(*project)
+            runAt(d, "projects/elisa/run.boa", "use ../shared/*\nPlate.wells, read_plate('x')") shouldBe "(96, 'X')"
+            runAt(d, "projects/elisa/run.boa", "use ./*\nstandard_curve()") shouldBe "'curve'"    // the crate in this folder
+        }
+
+        test("additive: use ..x, without the slash, is still a range") {
+            run(folder(), "use = 1\nx = 3\nlist(use ..x)") shouldBe "[1, 2, 3]"
         }
     }
 })

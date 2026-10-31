@@ -114,8 +114,9 @@ class FoundationsSpec : FunSpec({
             syntax("try:\n    pass") shouldBe "expected 'except' or 'finally' block"
         }
 
-        test("a relative import has no package to be relative to") {
-            shouldThrow<BoaError> { runBoa("from . import x") }.render() shouldBe
+        test("a relative import in a script has no package to be relative to, in Python mode") {
+            // With Ki syntax a script counts from its own folder instead (CratesSpec).
+            shouldThrow<BoaError> { runBoa("# boa: python\nfrom . import x") }.render() shouldBe
                 "ImportError: attempted relative import with no known parent package"
         }
     }

@@ -280,8 +280,36 @@ enum class UseWildcard { NONE, STAR, TREE }
  * module below it. `use a.b.C` is `from a.b import C`; `use a.b.*` is
  * `from a.b import *`; `use a.b.**` adds the public names of every crate
  * below `a.b`, which Python's grammar has no form for.
+ *
+ * A relative `use` writes a path from the file's own folder with slashes:
+ * `use ./plates/PlateMap` (this folder), `use ../shared/Plate` (the parent
+ * folder), `use ../../shared/Plate` (two up). [up] is how many folders it
+ * goes up: 0 for `./`, 1 for `../`, and -1 for a full dotted name. Its
+ * [base] holds the folder names after the `./` or `../`s, dotted
+ * (`shared`), so a relative use resolves as the full name it stands for.
  */
-data class UseStmt(val base: String, val names: List<Alias>, val wildcard: UseWildcard, val pos: Int) : Stmt
+data class UseStmt(
+    val base: String,
+    val names: List<Alias>,
+    val wildcard: UseWildcard,
+    val pos: Int,
+    val up: Int = -1
+) : Stmt {
+    /** True for a slash path from the file's own folder (`./x`, `../x`). */
+    val isRelative: Boolean get() = up >= 0
+
+    /** The path as written, for messages: `../shared/Plate`, `lab.assays.x`. */
+    fun shown(): String {
+        val last = when (wildcard) {
+            UseWildcard.STAR -> "*"
+            UseWildcard.TREE -> "**"
+            UseWildcard.NONE -> names.joinToString(", ") { it.name }
+        }
+        if (!isRelative) return listOf(base, last).filter { it.isNotEmpty() }.joinToString(".")
+        val start = if (up == 0) "./" else "../".repeat(up)
+        return start + (if (base.isEmpty()) "" else base.replace('.', '/') + "/") + last
+    }
+}
 
 /** `assert test[, msg]`. */
 data class Assert(val test: Node, val msg: Node?, val pos: Int) : Stmt

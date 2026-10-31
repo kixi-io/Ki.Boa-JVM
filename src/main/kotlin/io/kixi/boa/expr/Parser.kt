@@ -282,6 +282,74 @@ class Parser(
         return t.type == TokenType.NAME && t.value == word && tokens[pos + 1].type == TokenType.NAME
     }
 
+    /**
+     * True at a relative `use` (KI_SYNTAX): `use` followed by `./` or `../`.
+     * Neither is valid code today (`use . /x`, `use .. /x`), so this takes
+     * nothing away; note that `use ..x`, without the slash, stays what it
+     * always was, a range from a variable `use` to `x`.
+     */
+    private fun atUsePath(): Boolean {
+        if (!kiSyntax) return false
+        val t = peek()
+        if (t.type != TokenType.NAME || t.value != "use") return false
+        val dots = tokens[pos + 1].type
+        return (dots == TokenType.DOT || dots == TokenType.DOTDOT) && tokens[pos + 2].type == TokenType.SLASH
+    }
+
+    /**
+     * A relative `use`, a path from this file's own folder: `./` once, or one
+     * `../` per folder up, then folder names separated by `/`, then the name
+     * (or `*`, `**`), with `as` and sibling names as in a dotted `use`:
+     * `use ../shared/Plate as P, read_plate`. Dots after the path are an
+     * error, since the two notations never mix in one `use`.
+     */
+    private fun usePathStmt(): Stmt {
+        val t = next() // 'use'
+        var up = 0
+        if (peek().type == TokenType.DOT) {
+            next(); expect(TokenType.SLASH)                    // ./
+        } else {
+            while (peek().type == TokenType.DOTDOT && tokens[pos + 1].type == TokenType.SLASH) {
+                next(); next()                                 // ../
+                up++
+            }
+        }
+        val parts = ArrayList<String>()
+        var wildcard = UseWildcard.NONE
+        while (true) {
+            when (peek().type) {
+                TokenType.STAR -> { next(); wildcard = UseWildcard.STAR }
+                TokenType.DSTAR -> { next(); wildcard = UseWildcard.TREE }
+                TokenType.NAME -> parts.add(next().value as String)
+                else -> throw SyntaxError(
+                    "a relative use names a folder or a name after ./ or ../ (use ../shared/Plate)", peek().pos
+                )
+            }
+            if (wildcard != UseWildcard.NONE || peek().type != TokenType.SLASH) break
+            next() // '/'
+        }
+        if (peek().type == TokenType.DOT || peek().type == TokenType.DOTDOT) throw SyntaxError(
+            "a relative use separates folders with /, never dots: use ../shared/Plate", peek().pos
+        )
+        if (wildcard != UseWildcard.NONE) {
+            if (funcDepth > 0) throw SyntaxError("use with * is only allowed at module level", t.pos)
+            return UseStmt(parts.joinToString("."), emptyList(), wildcard, t.pos, up)
+        }
+        val names = ArrayList<Alias>()
+        var name = parts.removeAt(parts.size - 1)
+        while (true) {
+            val asName = if (peek().type == TokenType.AS) {
+                next()
+                expect(TokenType.NAME).value as String
+            } else null
+            names.add(Alias(name, asName))
+            if (peek().type != TokenType.COMMA) break
+            next()
+            name = expect(TokenType.NAME).value as String
+        }
+        return UseStmt(parts.joinToString("."), names, UseWildcard.NONE, t.pos, up)
+    }
+
     /** `crate a.b.c` */
     private fun crateStmt(): Stmt {
         val t = next() // 'crate'
@@ -395,6 +463,7 @@ class Parser(
                     atSayKeyword() -> sayStmt()
                     atDottedKeyword("crate") -> crateStmt()
                     atDottedKeyword("use") -> useStmt()
+                    atUsePath() -> usePathStmt()
                     else -> statement()
                 }
             )
