@@ -53,6 +53,16 @@ class QuantitySpec : FunSpec({
             err("# boa: python\n1.L") shouldBe "SyntaxError: invalid syntax"
         }
 
+        test("a unit named on its own may be a plain L: as L, .to('L'), Quantity(5, 'L')") {
+            run1("2500mL as L") shouldBe "2.5ℓ"
+            run1("(1.L + 500mL) as L, 2.L as mL") shouldBe "(1.5ℓ, 2000mℓ)"
+            run1("(750mL).to('L'), Quantity(5, 'L')") shouldBe "(0.75ℓ, 5ℓ)"
+            run1("(500±5mL).to('L')") shouldBe "0.5±0.005ℓ"
+            run1("L = 'L'\n(250mL).to(L)") shouldBe "0.25ℓ"       // a unit held in a variable
+            err("1L") shouldBe err("1Lx")                         // after a number, L is still no unit
+            err("2h as L") shouldBe "TypeError: can't convert h (Time) to ℓ (Volume)"
+        }
+
         test("symbols with ° ² ³ µ ℓ, and their ASCII aliases") {
             run1("25°C") shouldBe "25°C"
             run1("25dC") shouldBe "25°C"

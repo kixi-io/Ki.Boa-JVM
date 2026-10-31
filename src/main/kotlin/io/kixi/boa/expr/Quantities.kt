@@ -90,7 +90,12 @@ internal object Quantities {
 
     // ── units ───────────────────────────────────────────────────────────────
 
-    /** The unit called [symbol] (ASCII aliases included), or null. */
+    /**
+     * The unit called [symbol] (ASCII aliases included) as it follows a
+     * number in a literal, or null. The lexer reads quantity literals with
+     * this, so a plain `L` is not a unit here: `1L` is a Long in KS and KD,
+     * and a liter literal is `1.L` or `1ℓ`.
+     */
     fun unitOrNull(symbol: String): KiUnit? =
         try {
             KiUnit.getUnit(symbol)
@@ -98,8 +103,18 @@ internal object Quantities {
             null
         }
 
+    /**
+     * The unit named on its own, with no number before it: the target of
+     * `as` and `.to()`, and `Quantity(5, "mL")`'s unit. A plain `L` is the
+     * liter here (`2500mL as L`), since nothing makes it a Long
+     * (`Unit.getStandaloneUnit`).
+     */
     private fun unit(symbol: String): KiUnit =
-        unitOrNull(symbol) ?: throw ValueError("unknown unit '$symbol'")
+        try {
+            KiUnit.getStandaloneUnit(symbol)
+        } catch (e: RuntimeException) {
+            null
+        } ?: throw ValueError("unknown unit '$symbol'")
 
     /** A unit as messages show it: `cm (Length)`, or a currency's code. */
     private fun describe(u: KiUnit): String =
