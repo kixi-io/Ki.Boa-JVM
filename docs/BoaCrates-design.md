@@ -119,9 +119,57 @@ crates is an error naming both), and a path that runs past a module into a
 class imports the class's member (`use lab.assays.Plate.from_csv`). The path
 is read as the longest prefix that is a module, then members.
 
-## 5. Not done
+## 5. Paths from a file's own folder
 
-Relative imports came with Python packages and also work in crate files,
-though the crate notes put them off as of little use there. A crate
+Decided 2026-10-31 (Dan proposed the slashes). A `use` may name what it
+wants by where it is from the file's own folder:
+
+```python
+# projects/elisa/run.boa
+use ./plates/PlateMap           # ./ is this folder; plates is below it
+use ../shared/Plate, read_plate # ../ is the parent folder; shared is in it
+use ../../assays/protein_conc   # two folders up, then into assays
+```
+
+* **The path.** `./` once, or one `../` per folder up, then folder names
+  separated by `/`, then the name (or `*`, `**`), with `as` and sibling
+  names as in a dotted `use`. Full names keep dots (`use lab.units.ML`); one
+  `use` never mixes the two (`use ../shared.Plate` is a SyntaxError that
+  says so).
+* **What the parts are.** The folders are crates, packages or plain
+  folders, and a part may be a module file (`use ./helpers/dilute`); the
+  last part is a name in the last one (a crate's declaration, from whichever
+  file holds it) or a module (`use ./helpers`). A relative path is turned
+  into the full name it stands for, so a file is one module however it is
+  reached.
+* **Every file counts from its own folder**: a crate file from its crate's
+  folder, a module from its folder, a package's `__init__.boa` from the
+  package, and the script being run from its folder. The host says where
+  the script is (`Interpreter.scriptPath`; the Scripts app passes the saved
+  file, and an unsaved script counts from the import folder). `../` may not
+  climb above the import folder (`use ../../../x: ../ goes above the
+  scripts folder`). A script in a folder whose name cannot be part of a
+  module name (`projects/2026-10/`), or outside every import folder, counts
+  from its own folder as if it were one.
+* **The script's folder is searched first** for its plain imports and those
+  of the modules it imports, Python's `sys.path[0]` rule: `import helpers`
+  in `projects/elisa/run.boa` finds `projects/elisa/helpers.boa`, which is
+  `projects.elisa.helpers` by its full name. Built-in modules still come
+  first, and a crate's files never look beside the script: a crate means the
+  same thing whoever uses it. This changed what a plain import finds when a
+  name is both beside the script and in the import folder (the nearer file
+  now wins), which only behavior shipped the same day could notice.
+* **Python's dots** (`from ..shared import Plate`) mean the same, and a
+  script being run counts from its folder there too with Ki syntax on. In
+  Python mode (`# boa: python`) a script keeps CPython's rule: no relative
+  imports, since a script being run has no package.
+* **Additive.** `use ./x` and `use ../x` are syntax errors in Python and in
+  Boa before; `use ..x` without the slash stays what it was, a range from a
+  variable `use`.
+
+## 6. Not done
+
+Relative imports came with Python packages and work in crate files and,
+with paths, everywhere (section 5). A crate
 manifest for sharing (name, version, dependencies, in KD like a plugin's
 `meta.kd`) and finding crates beyond the import folders are for later.

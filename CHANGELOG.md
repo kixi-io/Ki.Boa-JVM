@@ -1,3 +1,15 @@
+# Paths from a file's own folder (Oct 2026)
+
+- `use ./plates/PlateMap`, `use ../shared/Plate`, `use ../../assays/protein_conc` (Ki
+  syntax): a path from the file's own folder, with `/` between folders, `as`, sibling
+  names, `*` and `**`. Crate files, modules and the script being run each count from their
+  own folder; the host passes the script's file (`Interpreter.scriptPath`). `../` may not
+  leave the import folder.
+- A script's own folder is searched first for plain imports, as in Python (`import helpers`
+  finds the `helpers.boa` beside it); crates never look there. Python's dots
+  (`from ..shared import Plate`) count from a script's folder too, except in Python mode.
+- Design: `docs/BoaCrates-design.md`, section 5.
+
 # Your own modules, and crates (Oct 2026)
 
 - `import helpers` imports `helpers.boa` as CPython imports a module: run once, with
