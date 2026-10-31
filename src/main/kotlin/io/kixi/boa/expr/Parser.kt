@@ -269,6 +269,63 @@ class Parser(
         return sb.toString()
     }
 
+    /**
+     * True at the soft keyword [word] (`crate`, `use`) in KI_SYNTAX: the
+     * word followed by a name, as in `crate lab.assays` or `use lab.assays.x`.
+     * Two names in a row are never valid Python, so the word stays an
+     * ordinary identifier everywhere else (`use = 5`, `crate(x)`, `use.x`),
+     * and with KI_SYNTAX off it is always one.
+     */
+    private fun atDottedKeyword(word: String): Boolean {
+        if (!kiSyntax) return false
+        val t = peek()
+        return t.type == TokenType.NAME && t.value == word && tokens[pos + 1].type == TokenType.NAME
+    }
+
+    /** `crate a.b.c` */
+    private fun crateStmt(): Stmt {
+        val t = next() // 'crate'
+        return CrateDecl(dottedName(), t.pos)
+    }
+
+    /**
+     * `use a.b.c [as x] (, d [as y])*`, `use a.b.*`, `use a.b.**`. The last
+     * component of the path is the first name; the names after commas are
+     * siblings of it (`use lab.assays.a, b` imports `a` and `b` from
+     * `lab.assays`), as in KS.
+     */
+    private fun useStmt(): Stmt {
+        val t = next() // 'use'
+        val parts = arrayListOf(expect(TokenType.NAME).value as String)
+        var wildcard = UseWildcard.NONE
+        while (peek().type == TokenType.DOT) {
+            next()
+            when (peek().type) {
+                TokenType.STAR -> { next(); wildcard = UseWildcard.STAR }
+                TokenType.DSTAR -> { next(); wildcard = UseWildcard.TREE }
+                else -> parts.add(expect(TokenType.NAME).value as String)
+            }
+            if (wildcard != UseWildcard.NONE) break
+        }
+        if (wildcard != UseWildcard.NONE) {
+            if (funcDepth > 0) throw SyntaxError("use with * is only allowed at module level", t.pos)
+            return UseStmt(parts.joinToString("."), emptyList(), wildcard, t.pos)
+        }
+        val names = ArrayList<Alias>()
+        var name = parts.removeAt(parts.size - 1)
+        while (true) {
+            val asName = if (peek().type == TokenType.AS) {
+                next()
+                expect(TokenType.NAME).value as String
+            } else null
+            names.add(Alias(name, asName))
+            if (peek().type != TokenType.COMMA) break
+            next()
+            name = expect(TokenType.NAME).value as String
+        }
+        return UseStmt(parts.joinToString("."), names, UseWildcard.NONE, t.pos)
+    }
+
     /** `import a.b [as c], …` */
     private fun importStmt(): Stmt {
         val t = next() // 'import'
@@ -333,7 +390,14 @@ class Parser(
     private fun simpleLine(): List<Stmt> {
         val out = ArrayList<Stmt>()
         while (true) {
-            out.add(if (atSayKeyword()) sayStmt() else statement())
+            out.add(
+                when {
+                    atSayKeyword() -> sayStmt()
+                    atDottedKeyword("crate") -> crateStmt()
+                    atDottedKeyword("use") -> useStmt()
+                    else -> statement()
+                }
+            )
             if (peek().type == TokenType.SEMI) {
                 next()
                 if (peek().type == TokenType.NEWLINE || peek().type == TokenType.EOF) break
@@ -712,6 +776,7 @@ class Parser(
             }
             is Import -> for (a in s.names) bound.add(a.asName ?: a.name.substringBefore('.'))
             is ImportFrom -> for (a in s.names) if (a.name != "*") bound.add(a.asName ?: a.name)
+            is UseStmt -> for (a in s.names) bound.add(a.asName ?: a.name)
             is FunctionDef -> bound.add(s.name) // its body is a separate scope
             is ClassDef -> bound.add(s.name)    // its body is a separate namespace
             is GlobalDecl -> globals.addAll(s.names)

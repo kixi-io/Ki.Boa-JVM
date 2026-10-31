@@ -71,5 +71,37 @@ class BoaProgram private constructor(
             }
             return BoaProgram(capabilities, steps)
         }
+
+        /**
+         * [compile] for a file a script imports (a module or a crate file):
+         * a syntax error names [where] (`lab/assays/fit.boa`) and the line,
+         * since the importing script's own position would point at its
+         * `import` line, not at the mistake.
+         */
+        internal fun compileFile(src: String, capabilities: Capabilities, where: String): BoaProgram {
+            val steps = ArrayList<Step>()
+            var caps = capabilities
+            for (chunk in Input.locatedChunks(src.split("\n"))) {
+                val lines = chunk.src.lines()
+                if (lines.all { it.isBlank() || it.trimStart().startsWith("#") }) {
+                    for (line in lines) Capabilities.parsePragma(line)?.let {
+                        caps = it
+                        steps.add(Pragma(it))
+                    }
+                    continue
+                }
+                val statements = try {
+                    Parser.parseModule(chunk.src, caps.has(BoaFeature.KI_SYNTAX))
+                } catch (e: io.kixi.boa.expr.SyntaxError) {
+                    val line = chunk.startLine +
+                            if (e.pos in chunk.src.indices) chunk.src.substring(0, e.pos).count { it == '\n' } else 0
+                    val detail = "$where, line $line: ${e.detail}"
+                    throw if (e is io.kixi.boa.expr.IndentationError) io.kixi.boa.expr.IndentationError(detail, e.pos)
+                    else io.kixi.boa.expr.SyntaxError(detail, e.pos)
+                }
+                steps.add(Code(statements, chunk.startLine))
+            }
+            return BoaProgram(capabilities, steps)
+        }
     }
 }

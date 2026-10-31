@@ -15,9 +15,50 @@ import java.util.concurrent.ConcurrentHashMap
 class BoaModule(
     val name: String,
     val attrs: LinkedHashMap<String, Any?> = LinkedHashMap(),
-    val isPackage: Boolean = false
+    val isPackage: Boolean = false,
+    /**
+     * Where a user module lives: a module's `.boa` file, or the folder of a
+     * package or crate. Null for a built-in module.
+     */
+    val location: java.nio.file.Path? = null,
+    /** True for a crate: the `crate a.b` files of one folder, one namespace (`docs/BoaCrates-design.md`). */
+    val isCrate: Boolean = false
 ) {
-    override fun toString(): String = "<module '$name' (built-in)>"
+    /**
+     * True when [attr] is one of this crate's internal names: a name with a
+     * leading underscore, which every file of the crate sees and nothing
+     * outside it may import or read (`_fit_line`). Dunder names
+     * (`__doc__`, `__all__`) are not internal. Always false for a module,
+     * where Python's underscore is only advice.
+     */
+    fun isInternal(attr: String): Boolean =
+        isCrate && attr.startsWith("_") && !(attr.startsWith("__") && attr.endsWith("__"))
+
+    /**
+     * The names `from m import *` and `use m.*` bind: the module's
+     * `__all__` when it has one (each must exist, as in CPython), else every
+     * name without a leading underscore.
+     */
+    fun starNames(): List<String> {
+        val all = attrs["__all__"] ?: return attrs.keys.filter { !it.startsWith("_") }
+        return Py.iterator(all).asSequence().map { n ->
+            val s = n as? String ?: throw TypeError(
+                "Item in $name.__all__ must be str, not ${Py.typeName(n)}"
+            )
+            if (!attrs.containsKey(s)) throw AttributeError("module '$name' has no attribute '$s'")
+            if (isInternal(s)) throw ImportError("ImportError", "'$s' in $name.__all__ is internal to crate $name")
+            s
+        }.toList()
+    }
+
+    /** CPython's reprs (`<module 'math' (built-in)>`, `<module 'helpers' from '...'>`), and `(crate)` for a crate. */
+    override fun toString(): String = when {
+        location == null -> "<module '$name' (built-in)>"
+        isCrate -> "<module '$name' (crate) from '$location'>"
+        isPackage && attrs["__file__"] is String -> "<module '$name' from '${attrs["__file__"]}'>"
+        isPackage -> "<module '$name' (namespace) from ['$location']>"
+        else -> "<module '$name' from '$location'>"
+    }
 }
 
 /**
@@ -25,7 +66,9 @@ class BoaModule(
  * section 3), by dotted name. A host extends the table with [register];
  * each interpreter builds its own module objects from the factories (and
  * caches them, as `sys.modules` does), so module state never leaks between
- * interpreters. Importing user `.boa` files is not supported yet.
+ * interpreters. The user's own `.boa` modules and crates are found on disk
+ * by the interpreter's module loader (`docs/BoaCrates-design.md`), after
+ * these, so a file cannot shadow a built-in module.
  */
 object Modules {
 

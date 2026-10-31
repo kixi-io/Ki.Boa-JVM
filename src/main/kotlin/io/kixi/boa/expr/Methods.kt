@@ -951,6 +951,10 @@ object Methods {
             throw AttributeError("'${receiver.pyType.name}' object has no attribute '$name'")
         }
         if (receiver is BoaModule) {
+            // A crate's internal names (`_helper`) are its files' alone.
+            if (receiver.isInternal(name)) throw AttributeError(
+                "module '${receiver.name}' has no attribute '$name' visible outside it: it is internal to the crate"
+            )
             if (receiver.attrs.containsKey(name)) return receiver.attrs[name]
             if (name == "__name__") return receiver.name
             throw AttributeError("module '${receiver.name}' has no attribute '$name'")

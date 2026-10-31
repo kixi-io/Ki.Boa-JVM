@@ -49,10 +49,49 @@ class Environment(
      * functions nested in *functions* keep plain names, where CPython
      * reports `outer.<locals>.inner`.
      */
-    internal val qualnamePrefix: String? = null
+    internal val qualnamePrefix: String? = null,
+    /**
+     * Set for the frame of one crate file (`docs/BoaCrates-design.md`): the
+     * crate's shared namespace, where this file's declarations (`def`,
+     * `class`, constants) go, so every file of the crate sees them. The
+     * file's imports, `__file__` and `crate_path` stay in this frame
+     * ([bindFileLocal]), visible to this file only, as Kotlin's imports are.
+     * Lookups read this frame, then the crate, then the builtins.
+     */
+    internal val declarationsTo: Environment? = null
 ) {
 
     private val vars = LinkedHashMap<String, Any?>()
+
+    /** The names a crate file's frame keeps to itself: its imports, `__file__`, `crate_path`. */
+    private val fileLocals = HashSet<String>()
+
+    /**
+     * Binds [name] where an import statement binds it: in a crate file's
+     * frame, to the file alone (never the crate's namespace); anywhere else,
+     * as an assignment does.
+     */
+    internal fun bindFileLocal(name: String, value: Any?) {
+        if (declarationsTo == null) return assign(name, value)
+        if (name in declaredHere) throw SyntaxError("'$name' is both declared in this crate file and imported into it; rename one")
+        fileLocals.add(name)
+        vars[name] = value
+    }
+
+    /** Names this crate file has declared into its crate, to catch one that is also imported. */
+    private val declaredHere = HashSet<String>()
+
+    /**
+     * Where a module-level assignment of [name] lands: the crate namespace
+     * for a crate file's declarations, else this frame. A name the file
+     * imported cannot also be declared by it.
+     */
+    private fun declarationTarget(name: String): Environment? {
+        val crate = declarationsTo ?: return null
+        if (name in fileLocals) throw SyntaxError("'$name' is both imported into this crate file and declared in it; rename one")
+        declaredHere.add(name)
+        return crate
+    }
 
     /**
      * The function whose call this frame is; null for module and class-body
@@ -97,7 +136,11 @@ class Environment(
      */
     internal fun varsMap(): LinkedHashMap<String, Any?> = vars
 
-    val isModule: Boolean get() = parent == null
+    /** True for a module's globals, and for a crate file's frame, which is module level too. */
+    val isModule: Boolean get() = parent == null || declarationsTo != null
+
+    /** A variable of this frame's module (the chain's root; a crate's namespace for a crate file), or null. */
+    internal fun moduleVar(name: String): Any? = module.vars[name]
 
     private val module: Environment
         get() {
@@ -144,6 +187,9 @@ class Environment(
             if (e.vars.containsKey(name)) return e.vars[name]
             e = e.parent
         }
+        // This interpreter's own print, for module and crate namespaces
+        // (the main globals bind it directly; see Interpreter's init).
+        if (name == "print") return owner.printBuiltin
         Builtins.python[name]?.let { return it }
         if (owner.capabilities.has(BoaFeature.KI_TYPES))
             Builtins.ki[name]?.let { return it }
@@ -162,6 +208,7 @@ class Environment(
 
     /** Plain assignment — honors global/nonlocal and enforced annotations. */
     fun assign(name: String, value: Any?) {
+        declarationTarget(name)?.let { return it.assign(name, value) }
         if (!isModule) {
             if (name in globalDecls) {
                 module.assign(name, value)
@@ -183,6 +230,7 @@ class Environment(
 
     /** Annotated assignment `name: type [= value]`. */
     fun assignAnnotated(name: String, annotation: Any?, value: Any?, hasValue: Boolean) {
+        declarationTarget(name)?.let { return it.assignAnnotated(name, annotation, value, hasValue) }
         if (!owner.capabilities.has(BoaFeature.TYPE_ENFORCEMENT)) {
             // Python semantics: annotation evaluated, not enforced, not recorded.
             if (hasValue) vars[name] = value
@@ -303,6 +351,36 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         get() = io.fileAccess
         set(value) { io.fileAccess = value }
 
+    /**
+     * The folders `import` searches for user modules and crates, in order:
+     * Python's `sys.path` (`docs/BoaCrates-design.md`). Empty means the
+     * [workingDirectory] at the time of the import, which is how a host
+     * that runs scripts in one folder (RevNexus runs Boa scripts in the Boa
+     * scripts folder) gets its modules found with nothing to set. Built-in
+     * modules (`math`, `pathlib`, `ki.sci`, ...) are found first and cannot be
+     * shadowed by a file. With [fileAccess] off, no files are searched.
+     */
+    val importPath: MutableList<java.nio.file.Path> = ArrayList()
+
+    /** The folders searched for user modules now: [importPath], or the working directory. */
+    internal fun importRoots(): List<java.nio.file.Path> =
+        importPath.ifEmpty { listOf(workingDirectory) }.map { it.toAbsolutePath().normalize() }
+
+    /**
+     * The capabilities a user module or crate file starts with (its own
+     * pragmas may change them): this interpreter's at construction, not
+     * whatever pragma the importing script has switched to.
+     */
+    internal val startCapabilities: Capabilities = capabilities
+
+    /**
+     * This interpreter's `print`, writing to [printOut]. Bound into the main
+     * globals and found by every module's lookups (see [Environment.lookup]),
+     * so concurrent interpreters (an editor's Run on a worker thread beside a
+     * REPL) never fight over one process-wide sink.
+     */
+    internal val printBuiltin: BoaCallable = Builtins.printCallable { printOut(it) }
+
     val globals = Environment(this)
     private val evaluator = Evaluator(globals).also { ev ->
         ev.bodyExecutor = { stmts, echo -> execStmts(stmts, echo) }
@@ -310,13 +388,47 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     init {
-        // Bind a per-interpreter `print` into module globals, shadowing the
+        // Bind the per-interpreter `print` into module globals, shadowing the
         // shared stdout builtin in Builtins.python. Name resolution reaches
         // globals before builtins, so this wins for every lookup in this
-        // interpreter and in no other, which keeps concurrent interpreters
-        // (an editor's Run on a worker thread alongside a REPL) from
-        // fighting over one process-wide sink.
-        globals.setRaw("print", Builtins.printCallable { printOut(it) })
+        // interpreter and in no other.
+        globals.setRaw("print", printBuiltin)
+        // The program being run is the main module, as in Python, so
+        // `if __name__ == "__main__":` holds here and not in an imported module.
+        globals.setRaw("__name__", "__main__")
+    }
+
+    /** Finds and loads user modules and crates (`docs/BoaCrates-design.md`). */
+    private val loader = ModuleLoader(this)
+
+    /**
+     * Runs a user module's [program] with [moduleEnv] as its globals,
+     * discarding echoes (only a REPL echoes), then restores the caller's
+     * frame and capabilities, whatever happens.
+     */
+    internal fun runModule(program: BoaProgram, moduleEnv: Environment) =
+        inFrame(moduleEnv, program.capabilities) {
+            for (step in program.steps) when (step) {
+                is BoaProgram.Pragma -> capabilities = step.capabilities
+                is BoaProgram.Code -> execStmts(step.statements) {}
+            }
+        }
+
+    /** Executes one statement [stmt] in [frame] under [caps], restoring the caller's frame and capabilities after. */
+    internal fun execIn(frame: Environment, caps: Capabilities, stmt: Stmt) =
+        inFrame(frame, caps) { execStmt(stmt) {} }
+
+    private inline fun inFrame(frame: Environment, caps: Capabilities, body: () -> Unit) {
+        val savedEnv = env
+        val savedCaps = capabilities
+        env = frame
+        capabilities = caps
+        try {
+            body()
+        } finally {
+            env = savedEnv
+            capabilities = savedCaps
+        }
     }
 
     /** The current frame — module globals at top level, a call frame inside one. */
@@ -487,6 +599,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 }
             is Import -> execImport(stmt)
             is ImportFrom -> execImportFrom(stmt)
+            is UseStmt -> execUse(stmt)
+            is CrateDecl -> throw SyntaxError(
+                "this is a crate file (crate ${stmt.name}): it holds declarations for scripts to " +
+                        "import (from ${stmt.name} import ...), so there is nothing to run", stmt.pos
+            )
 
             else -> execSimple(stmt)
         }
@@ -644,8 +761,10 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
     /**
      * Loads [name] and its parents (`ki.bio` loads `ki`, then `ki.bio`, and
-     * sets `bio` on `ki`), returning the module named. CPython's messages
-     * when a module is missing or its parent is not a package.
+     * sets `bio` on `ki`), returning the module named: a built-in module
+     * first, else a user module, package or crate on the [importPath]
+     * (`docs/BoaCrates-design.md`). CPython's messages when a module is
+     * missing or its parent is not a package.
      */
     private fun load(name: String): BoaModule {
         modules[name]?.let { return it }
@@ -654,21 +773,57 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         if (parent != null && !parent.isPackage) throw ImportError(
             "ModuleNotFoundError", "No module named '$name'; '${parent.name}' is not a package"
         )
-        val module = Modules.create(name)
-            ?: throw ImportError("ModuleNotFoundError", "No module named '$name'")
+        if (parent?.location == null) Modules.create(name)?.let { module ->
+            register(name, module, parent)
+            return module
+        }
+        if (fileAccess) loader.load(name, parent)?.let { return it }
+        throw ImportError("ModuleNotFoundError", "No module named '$name'")
+    }
+
+    /** [load] for a name that may not exist: null when nothing of that name is there, built in or on disk. */
+    internal fun loadIfExists(name: String): BoaModule? {
+        modules[name]?.let { return it }
+        val dot = name.lastIndexOf('.')
+        val parent = if (dot < 0) null else (loadIfExists(name.substring(0, dot)) ?: return null)
+        if (parent != null && !parent.isPackage) return null
+        if (parent?.location == null && Modules.exists(name)) return load(name)
+        return if (fileAccess) loader.load(name, parent, strict = false) else null
+    }
+
+    /**
+     * Records [module] as loaded and sets it on its [parent] package
+     * (`ki.bio` becomes `ki.bio`'s attribute `bio`). A crate's name and a
+     * module below it may not clash: `lab` declaring `assays` and a crate
+     * `lab.assays` is an error, rather than one silently hiding the other.
+     */
+    internal fun register(name: String, module: BoaModule, parent: BoaModule?) {
         modules[name] = module
-        parent?.attrs?.set(name.substring(dot + 1), module)
-        return module
+        if (parent == null) return
+        val key = name.substringAfterLast('.')
+        val existing = parent.attrs[key]
+        if (parent.isCrate && parent.attrs.containsKey(key) && existing !== module) throw ImportError(
+            "ImportError", "'$key' is both a name in crate ${parent.name} and the module $name; rename one"
+        )
+        parent.attrs[key] = module
+    }
+
+    /** Forgets a user module whose loading failed, as CPython drops it from `sys.modules`. */
+    internal fun unregister(name: String, module: BoaModule, parent: BoaModule?) {
+        if (modules[name] === module) modules.remove(name)
+        val key = name.substringAfterLast('.')
+        if (parent != null && parent.attrs[key] === module) parent.attrs.remove(key)
     }
 
     /** `import a.b` binds `a`; `import a.b as c` binds the module `a.b` itself to `c`. */
     private fun execImport(stmt: Import) {
         for (alias in stmt.names) {
             val module = load(alias.name)
-            if (alias.asName != null) env.assign(alias.asName, module)
+            loader.checkNotLoading(module)
+            if (alias.asName != null) env.bindFileLocal(alias.asName, module)
             else {
                 val top = alias.name.substringBefore('.')
-                env.assign(top, modules[top])
+                env.bindFileLocal(top, modules[top])
             }
         }
     }
@@ -676,29 +831,99 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     /**
      * `from m import a, b as c` and `from m import *`. A name the module
      * lacks may be a submodule (`from ki import bio`); otherwise CPython's
-     * ImportError. `*` binds every name not starting with `_`.
+     * ImportError. `*` binds the module's `__all__`, else every name not
+     * starting with `_`. A relative import (`from . import x`,
+     * `from ..units import y`) resolves against the module's own package, as
+     * in CPython. A crate's internal names (`_helper`) are refused.
      */
     private fun execImportFrom(stmt: ImportFrom) {
-        if (stmt.level > 0) throw ImportError(
-            "ImportError", "attempted relative import with no known parent package"
-        )
-        val module = load(stmt.module)
+        val moduleName = if (stmt.level == 0) stmt.module else relativeTarget(stmt)
+        val module = load(moduleName)
+        loader.checkNotLoading(module)
         for (alias in stmt.names) {
             if (alias.name == "*") {
-                for ((k, v) in module.attrs) if (!k.startsWith("_")) env.assign(k, v)
+                for (k in module.starNames()) env.bindFileLocal(k, module.attrs[k])
                 continue
             }
-            val value = when {
-                module.attrs.containsKey(alias.name) -> module.attrs[alias.name]
-                module.isPackage && Modules.exists("${stmt.module}.${alias.name}") ->
-                    load("${stmt.module}.${alias.name}")
-                else -> throw ImportError(
-                    "ImportError",
-                    "cannot import name '${alias.name}' from '${stmt.module}' (unknown location)"
-                )
-            }
-            env.assign(alias.asName ?: alias.name, value)
+            env.bindFileLocal(alias.asName ?: alias.name, member(module, alias.name))
         }
+    }
+
+    /**
+     * The module a relative import names: [ImportFrom.level] dots up from
+     * the importing module's package (`__package__`: a module's package, a
+     * package's or crate's own name), then [ImportFrom.module] below it.
+     */
+    private fun relativeTarget(stmt: ImportFrom): String {
+        val pkg = env.moduleVar("__package__") as? String
+        if (pkg.isNullOrEmpty()) throw ImportError(
+            "ImportError", "attempted relative import with no known parent package"
+        )
+        val parts = pkg.split('.')
+        if (stmt.level - 1 >= parts.size) throw ImportError(
+            "ImportError", "attempted relative import beyond top-level package"
+        )
+        val base = parts.dropLast(stmt.level - 1).joinToString(".")
+        return if (stmt.module.isEmpty()) base else "$base.${stmt.module}"
+    }
+
+    /**
+     * `module.name` for an import: an attribute, else a submodule of a
+     * package (`from ki import bio`), else CPython's ImportError. A crate's
+     * internal name is refused with a message that says so.
+     */
+    private fun member(module: BoaModule, name: String): Any? {
+        if (module.isInternal(name)) throw ImportError(
+            "ImportError", "cannot import name '$name' from '${module.name}': it is internal to the crate"
+        )
+        if (module.attrs.containsKey(name)) return module.attrs[name]
+        if (module.isPackage) loadIfExists("${module.name}.$name")?.let { return it }
+        throw ImportError(
+            "ImportError",
+            "cannot import name '$name' from '${module.name}' (${module.location ?: "unknown location"})"
+        )
+    }
+
+    /**
+     * `use` (KI_SYNTAX), KS's spelling of an import with Python's meaning:
+     * `use a.b.c` is `from a.b import c` (a member or a module below
+     * `a.b`), `use lab` binds the module `lab`, `use a.b.*` is
+     * `from a.b import *`, and `use a.b.**` adds the public names of every
+     * crate below `a.b` (two crates offering one name is an error). The
+     * path is read as the longest module prefix and then attributes, so
+     * `use lab.assays.Plate.from_csv` imports a class's member.
+     */
+    private fun execUse(stmt: UseStmt) {
+        when (stmt.wildcard) {
+            UseWildcard.STAR -> {
+                val module = load(stmt.base).also { loader.checkNotLoading(it) }
+                for (k in module.starNames()) env.bindFileLocal(k, module.attrs[k])
+            }
+            UseWildcard.TREE -> {
+                val module = load(stmt.base).also { loader.checkNotLoading(it) }
+                for ((k, v) in loader.treeNames(module)) env.bindFileLocal(k, v)
+            }
+            UseWildcard.NONE -> for (alias in stmt.names) {
+                val value = if (stmt.base.isEmpty()) load(alias.name).also { loader.checkNotLoading(it) }
+                else useTarget(stmt.base.split('.'), alias.name)
+                env.bindFileLocal(alias.asName ?: alias.name, value)
+            }
+        }
+    }
+
+    /** What `use base.name` names: the longest prefix of [base] that is a module, then members down to [name]. */
+    private fun useTarget(base: List<String>, name: String): Any? {
+        for (k in base.size downTo 1) {
+            val module = loadIfExists(base.take(k).joinToString(".")) ?: continue
+            loader.checkNotLoading(module)
+            var value: Any? = module
+            for (part in base.drop(k) + name) {
+                value = if (value is BoaModule) member(value, part).also { if (it is BoaModule) loader.checkNotLoading(it) }
+                else Methods.getAttr(value, part)
+            }
+            return value
+        }
+        throw ImportError("ModuleNotFoundError", "No module named '${base[0]}'")
     }
 
     /** ANSI color palette for `say`'s color option (256-color indices). */

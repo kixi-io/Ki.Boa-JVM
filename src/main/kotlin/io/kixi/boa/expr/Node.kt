@@ -260,6 +260,29 @@ data class Import(val names: List<Alias>, val pos: Int) : Stmt
 /** `from module import a, b as c` / `from module import *`; [level] counts leading dots. */
 data class ImportFrom(val module: String, val names: List<Alias>, val level: Int, val pos: Int) : Stmt
 
+/**
+ * `crate lab.assays` (KI_SYNTAX): the line that makes a file part of crate
+ * `lab.assays`, the first statement of a crate file (a docstring may come
+ * before it). The crate loader reads it; executed anywhere else (a crate file
+ * run as a script) it is an error, since a crate file holds declarations for
+ * scripts to import. See `docs/BoaCrates-design.md`.
+ */
+data class CrateDecl(val name: String, val pos: Int) : Stmt
+
+/** What a `use` imports: the [UseStmt.names] given, `*` (public names) or `**` (and every crate below). */
+enum class UseWildcard { NONE, STAR, TREE }
+
+/**
+ * `use lab.assays.protein_conc [as p], bsa_curve`, `use lab.assays.*`,
+ * `use lab.**` (KI_SYNTAX): KS's spelling of an import, with Python's
+ * meaning. [base] is the dotted path before the names (`lab.assays`; empty
+ * for `use lab`), and each name is looked up as a member of [base] or a
+ * module below it. `use a.b.C` is `from a.b import C`; `use a.b.*` is
+ * `from a.b import *`; `use a.b.**` adds the public names of every crate
+ * below `a.b`, which Python's grammar has no form for.
+ */
+data class UseStmt(val base: String, val names: List<Alias>, val wildcard: UseWildcard, val pos: Int) : Stmt
+
 /** `assert test[, msg]`. */
 data class Assert(val test: Node, val msg: Node?, val pos: Int) : Stmt
 
