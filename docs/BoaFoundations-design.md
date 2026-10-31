@@ -103,9 +103,12 @@ host APIs, syntax errors CPython reports before a block is complete).
 
 * `import m`, `import m.n` (binds `m`), `import m as x`,
   `from m import a, b as c`, `from m import (a, b,)`, `from m import *`
-  (public names), at any level. A relative import raises CPython's
+  (public names, or `__all__`), at any level. A relative import outside
+  a package raises CPython's
   `attempted relative import with no known parent package`.
-* Modules are built-in. A host registers one with
+* The user's own modules, packages and crates import from files
+  (2026-10-31): `docs/BoaCrates-design.md`.
+* Built-in modules come first. A host registers one with
   `Modules.register("lab.tools") { mapOf(...) }`; a dotted name makes its
   parents packages. Each interpreter builds its own module object once and
   caches it (its `sys.modules`), so module state never leaks between
@@ -148,5 +151,6 @@ host APIs, syntax errors CPython reports before a block is complete).
   body, not in functions or lambdas nested in them; one-argument `super(C)`
   raises NotImplementedError.
 * Deferred: `except*` and exception groups, warnings, `del`, `__class__`,
-  `add_note`, `with_traceback`, `ImportError.name` / `.path`, user `.boa`
-  module imports, subclassing non-exception builtins.
+  `add_note`, `with_traceback`, `ImportError.name` / `.path`,
+  subclassing non-exception builtins. (User `.boa` modules came with
+  crates, `docs/BoaCrates-design.md`.)

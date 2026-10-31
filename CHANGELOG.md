@@ -1,3 +1,19 @@
+# Your own modules, and crates (Oct 2026)
+
+- `import helpers` imports `helpers.boa` as CPython imports a module: run once, with
+  `__name__`, `__file__` and `__doc__`; packages with `__init__.boa`, namespace folders and
+  relative imports too. The program being run is `__main__`. Boa looks in
+  `Interpreter.importPath`, by default the working directory (RevNexus: the Boa scripts
+  folder), after the built-in modules. `from m import *` honors `__all__`.
+- Crates, Kotlin's packages in Boa: the `crate lab.assays` files of `lab/assays/` share one
+  namespace, hold declarations only, keep their imports to themselves and may refer to
+  each other in any order. `_names` are internal to the crate (enforced); `crate-info.boa`
+  describes the crate; `crate_path("file.csv")` finds files shipped beside it. Loops
+  between crates are refused.
+- `use lab.assays.protein_conc` (Ki syntax): KS's spelling of an import, with Python's
+  meaning; `use lab.**` gathers every crate below. `crate` and `use` are soft keywords.
+- Design: `docs/BoaCrates-design.md`.
+
 # The liter as 1.L (Oct 2026)
 
 - `1.L`, `2.5.L`, `1e3.L`: a liter, as KS, KD and KQ now read it (Ki.Core's
