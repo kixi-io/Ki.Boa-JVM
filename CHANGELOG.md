@@ -1,3 +1,14 @@
+# difflib, shlex, fnmatch, colorsys, graphlib; os.path (Nov 2026)
+
+- `difflib`, `shlex`, `fnmatch`, `colorsys` and `graphlib`: CPython 3.12.3's modules, unchanged
+  (PSF License; `lib/NOTICE.md`).
+- A builtin value's special methods read as attributes: `junk.__contains__`, `d.__getitem__`,
+  `x.__eq__(y)`; the container protocol only on containers, as in CPython.
+- `os.path`: `getmtime`, `getatime`, `getctime`, `islink`, `lexists`, `samefile`, `realpath`,
+  `relpath`, `commonpath`, `commonprefix`, `normcase`, `splitdrive`, `splitroot`, `expandvars`,
+  `curdir`, `pardir`, `pathsep` and the other constants; `posixpath` is `os.path`.
+- Test: cross-check corpus `stdlib4_cases.txt`.
+
 # collections, collections.abc, typing.NamedTuple and TypedDict (Nov 2026)
 
 - `collections.Counter`: counting from an iterable, a mapping or keywords, missing keys count 0
