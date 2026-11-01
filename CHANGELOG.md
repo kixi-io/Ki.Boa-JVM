@@ -1,3 +1,15 @@
+# sys.stdout redirection, traceback, importlib (Nov 2026)
+
+- `print` writes through `sys.stdout` when a script replaces it; `contextlib.redirect_stdout` and
+  `redirect_stderr`; `sys.__stdout__`, `sys.__stderr__`.
+- `sys.exc_info()`, `sys.exception()`; `traceback` (`format_exc`, `print_exc`,
+  `format_exception`, `format_exception_only`, `print_exception`) with CPython's exception lines and
+  cause/context chaining.
+- `importlib.import_module`, `__import__`.
+- Documented deviation: tracebacks have no frame lines (`File "...", line N`), since Boa has no
+  frames to show.
+- Test: cross-check corpus `stdlib7_cases.txt`.
+
 # decimal, fractions, string, pprint, logging, warnings (Nov 2026)
 
 - `decimal` (CPython's pure-Python `_pydecimal`), `fractions`, `numbers`, `string` (with
