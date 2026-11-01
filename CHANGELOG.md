@@ -1,3 +1,49 @@
+# re, json and csv (Nov 2026)
+
+- `re`: `compile`, `match`, `fullmatch`, `search`, `findall`, `finditer`, `sub`, `subn` (`\1`,
+  `\g<1>`, `\g<name>` or a function), `split` (with `maxsplit` and captured separators), `escape`,
+  `purge`, the flags (`re.I | re.M`, inline `(?i)`, scoped `(?i:...)`), `re.error`, `Pattern`
+  (`pattern`, `flags`, `groups`, `groupindex`, `pos` / `endpos`) and `Match` (`group`, `groups`,
+  `groupdict`, `start`, `end`, `span`, `m[1]`, `lastindex`, `lastgroup`, `expand`, ...), for str and
+  bytes patterns. CPython's own parser is ported (`expr/ReParser.kt`), so a bad pattern raises
+  `re.error` with CPython's message and position; the pattern is then written out for
+  `java.util.regex` with Python's meaning (`\w`, `\d`, `\s`, `$`, `\Z`, `\b`, named groups,
+  conditionals, case folding). Positions are code points, also in text with emoji, and empty
+  matches advance as CPython's scanner does (`re.sub('x*', '-', 'abxd')` is `'-a-b--d-'`).
+- `json`: `dumps`, `dump`, `loads`, `load` with `indent`, `sort_keys`, `separators`,
+  `ensure_ascii`, `skipkeys`, `allow_nan`, `default`, `object_hook`, `object_pairs_hook`,
+  `parse_float`, `parse_int`, `parse_constant`; `JSONEncoder` and `JSONDecoder` as classes a
+  script subclasses (`def default(self, o)`, `cls=`); `JSONDecodeError` with CPython's message
+  and position (`Expecting value: line 1 column 1 (char 0)`). Output is CPython's byte for byte.
+  Quantities and `Dec` are not JSON types: CPython's `TypeError` unless `default` handles them
+  (`parse_float=Dec` reads numbers exactly).
+- `csv`: `reader`, `writer` (`writerow`, `writerows`), `DictReader`, `DictWriter` (`writeheader`),
+  the dialects `excel`, `excel-tab` and `unix`, `register_dialect` and the rest of the registry,
+  `delimiter`, `quotechar`, `escapechar`, `doublequote`, `skipinitialspace`, `lineterminator`,
+  `strict`, every `QUOTE_*` constant, `field_size_limit` and `csv.Error`. CPython's reader state
+  machine and writer quoting are ported, over files (`open(path, newline='')`), `io.StringIO` and
+  any iterable of strings; rows end in `\r\n` by default.
+- `re.error`, `json.JSONDecodeError`, `json.JSONEncoder`, `json.JSONDecoder` and `csv.Error` are
+  shared by every interpreter, like the built-in exceptions (`Exceptions.moduleClass`), so they
+  are immutable and their Kotlin methods bind as the built-ins' do (`super().__init__(...)`).
+- Documented deviations. `re`: the flags are plain ints (`re.I | re.M` is `10`, not a
+  `RegexFlag`); `re.Pattern` and `re.Match` print without their module; `groupindex` is a plain
+  dict copy; a backreference inside a look-behind and repeat counts above 2147483647 raise
+  `NotImplementedError` (java.util.regex cannot express them); a match that recurses past the
+  JVM's stack (a long run of `(?:ab|cd)*`) raises `RecursionError`; a repeat whose body can match
+  the empty string (`(?:a*?){2}`) may choose another valid match than CPython or keep what an
+  empty pass captured; `lastindex` comes from group positions, so a group inside a look-behind
+  can change it; the `DEBUG` flag prints nothing, and `Scanner` and `Pattern.scanner` are
+  missing. `json`: a `cls=` with its own `__init__` is called without keyword arguments, so options
+  other than the defaults are refused (`NotImplementedError`); exception constructors take
+  positional arguments only; nesting past the JVM's stack raises `RecursionError`; bytes are
+  decoded strictly (no `surrogatepass`); `iterencode` gives the text as one chunk. `csv`: the
+  dialect registry and `field_size_limit` belong to each interpreter, not the process;
+  `DictReader` and `DictWriter` cannot be subclassed; `DictWriter` lists unknown fields in the
+  dict's order (CPython's set order varies by run); `Sniffer` is missing.
+- Tests: cross-check corpora `re_cases.txt`, `re_random_cases.txt` (`harness/gen_re_random.py`),
+  `json_cases.txt`, `csv_cases.txt`; `ReModuleSpec`, `JsonModuleSpec`, `CsvModuleSpec`.
+
 # Special methods on your classes (Nov 2026)
 
 - A class's special methods work as in CPython 3.12, looked up on the class along its MRO (never

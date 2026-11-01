@@ -133,7 +133,8 @@ writing (`'r+'`, `'w+'`; binary `'+'` works); `tell()` and `seek()` other
 than `seek(0)` / `seek(0, 2)` on text files; `io.TextIOWrapper` and the
 rest of the `io` class layering; file descriptors (`open(3)`,
 `os.open`); `StringIO(newline=...)` other than `'\n'`; `os` beyond the
-list above (`os.walk`, `os.environ`, `shutil`); `glob` and `csv` modules;
+list above (`os.walk`, `os.environ`, `shutil`); the `glob` module (`csv`
+arrived in November 2026 with `re` and `json`: CHANGELOG.md);
 `ki.io.read_kd` / `write_kd`; errno numbers that differ by platform
 (`ENOTEMPTY` is 66 on macOS, 39 elsewhere; Windows' own codes are not
 mapped).
