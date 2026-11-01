@@ -1,0 +1,42 @@
+=== case 0 ===
+10
+10
+14
+23
+23
+22
+18
+['runs/a.csv', 'runs/b.csv']
+['runs/2026', 'runs/a.csv', 'runs/b.csv', 'runs/notes.txt']
+['runs/2026/plateA/od.csv', 'runs/2026/plateB/od.csv', 'runs/a.csv', 'runs/b.csv']
+['runs/', 'runs/2026', 'runs/2026/plateA', 'runs/2026/plateA/od.csv', 'runs/2026/plateB', 'runs/2026/plateB/od.csv', 'runs/2026/plateB/x.txt', 'runs/a.csv', 'runs/b.csv', 'runs/notes.txt']
+(['runs/2026/plateA/od.csv', 'runs/2026/plateB/od.csv'], ['runs/a.csv', 'runs/b.csv'], [])
+['a.csv', 'b.csv']
+runs ['.hidden', '2026'] ['a.csv', 'b.csv', 'notes.txt']
+runs/.hidden [] ['h.csv']
+runs/2026 ['plateA', 'plateB'] []
+runs/2026/plateA [] ['od.csv']
+runs/2026/plateB [] ['od.csv', 'x.txt']
+runs ['a.csv', 'b.csv', 'notes.txt']
+runs/2026 []
+runs/2026/plateA ['od.csv']
+runs/2026/plateB ['od.csv', 'x.txt']
+runs/2026/plateA
+runs/2026/plateB
+runs/2026
+(['.hidden', '2026', 'a.csv', 'b.csv', 'notes.txt'], ['.hidden', '2026'])
+[('plateA', False), ('plateB', False)]
+'runs/2026/a.csv'
+(True, 'runs/a.csv')
+'backup'
+(['a.csv', 'plateA', 'plateB'], ['od.csv', 'x.txt'])
+'moved.csv'
+(True, False)
+False
+FileExistsError: [Errno 17] File exists: 'runs'
+(None, 'fallback', True)
+1
+['f.txt']
+False
+(True, 8, '/dev/null')
+(True, False)

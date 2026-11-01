@@ -1,0 +1,49 @@
+#===
+import os, glob, shutil, tempfile
+os.makedirs('runs/2026/plateA')
+os.makedirs('runs/2026/plateB')
+os.makedirs('runs/.hidden')
+for name in ['runs/a.csv', 'runs/b.csv', 'runs/notes.txt', 'runs/2026/plateA/od.csv', 'runs/2026/plateB/od.csv', 'runs/2026/plateB/x.txt', 'runs/.hidden/h.csv']:
+    with open(name, 'w') as f:
+        f.write(name)
+
+sorted(glob.glob('runs/*.csv'))
+sorted(glob.glob('runs/*'))
+sorted(glob.glob('runs/**/*.csv', recursive=True))
+sorted(glob.glob('runs/**', recursive=True))
+sorted(glob.glob('runs/2026/plate?/od.csv')), sorted(glob.glob('runs/[ab].csv')), glob.glob('nothing/*')
+sorted(glob.glob('*.csv', root_dir='runs'))
+for root, dirs, files in sorted(os.walk('runs')):
+    print(root, sorted(dirs), sorted(files))
+
+for root, dirs, files in os.walk('runs'):
+    dirs[:] = [d for d in dirs if not d.startswith('.')]
+    dirs.sort()
+    print(root, sorted(files))
+
+for root, dirs, files in os.walk('runs/2026', topdown=False):
+    print(root)
+
+sorted(e.name for e in os.scandir('runs')), sorted(e.name for e in os.scandir('runs') if e.is_dir())
+with os.scandir('runs/2026') as it:
+    print(sorted((e.name, e.is_file()) for e in it))
+
+shutil.copy('runs/a.csv', 'runs/2026')
+os.path.exists('runs/2026/a.csv'), open('runs/2026/a.csv').read()
+shutil.copytree('runs/2026', 'backup')
+sorted(os.listdir('backup')), sorted(os.listdir('backup/plateB'))
+shutil.move('backup/a.csv', 'moved.csv')
+os.path.exists('moved.csv'), os.path.exists('backup/a.csv')
+shutil.rmtree('backup')
+os.path.exists('backup')
+shutil.copytree('runs', 'runs')
+os.getenv('BOA_NO_SUCH_VAR'), os.getenv('BOA_NO_SUCH_VAR', 'fallback'), 'PATH' in os.environ
+with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, 'f.txt'), 'w') as f:
+        f.write('x')
+    print(os.listdir(d))
+
+os.path.exists(d)
+os.cpu_count() > 0, len(os.urandom(8)), os.devnull
+os.replace('moved.csv', 'replaced.csv')
+os.path.exists('replaced.csv'), os.path.exists('moved.csv')

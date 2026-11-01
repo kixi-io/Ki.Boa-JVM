@@ -78,7 +78,10 @@ object Modules {
         register("math") { MathModule.attributes() }
         register("io") { IoModule.attributes() }
         register("pathlib") { BoaPath.module() }
-        register("os") { OsModule.os() + ("path" to BoaModule("os.path", LinkedHashMap(OsModule.path()))) }
+        register("os") { OsModule.os() + FileTools.os() + ("path" to BoaModule("os.path", LinkedHashMap(OsModule.path()))) }
+        register("glob") { FileTools.glob() }
+        register("shutil") { FileTools.shutil() }
+        register("tempfile") { FileTools.tempfile() }
         register("os.path") { OsModule.path() }
         register("posixpath") { OsModule.path() }
         register("ki.io") { KiIO.attributes() }

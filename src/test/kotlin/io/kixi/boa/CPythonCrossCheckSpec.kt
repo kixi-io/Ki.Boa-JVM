@@ -148,6 +148,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("stdlib4_cases.txt")) shouldBe load("stdlib4_expected.txt")
     }
 
+    test("files suite (glob, os.walk, os.scandir, shutil, tempfile, os.environ) matches CPython 3.12") {
+        boaReplOutput(load("files2_cases.txt"), freshDirs = true) shouldBe load("files2_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }
