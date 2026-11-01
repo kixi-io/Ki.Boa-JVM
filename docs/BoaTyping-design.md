@@ -26,7 +26,7 @@ syntax error, and `float` refused an int.
   str)`. `isinstance(x, list[int])` raises CPython's TypeError.
 * `typing`: `Any`, `Optional`, `Union`, `List`/`Dict`/`Set`/`Tuple`/`Type`, `Callable`,
   `Iterable`, `Iterator`, `Generator`, `Sequence`, `Mapping` and the other collection ABCs
-  (structural checks), `Literal`, `Final`, `ClassVar`, `Annotated`, `TypeVar` (bound,
+  (checked as `collections.abc`'s classes of the same names are, section 5), `Literal`, `Final`, `ClassVar`, `Annotated`, `TypeVar` (bound,
   constraints), `Generic`, `Protocol`, `NewType`, `cast`, `overload`/`final`/`runtime_checkable`
   (identity), `get_args`, `get_origin`, `NoReturn`, `Never`, `Self`, `TYPE_CHECKING` (False).
 * Generic classes: `class Stack(Generic[T])` gets `__parameters__`, and `Stack[int]()` works;
@@ -52,7 +52,30 @@ type, a TypeVar its bound or constraints or nothing, `Literal` its values).
 
 ## 4. Limits
 
-* `NamedTuple`, `TypedDict` and `collections.abc` arrive with collections and dataclasses.
+* `typing.Mapping` and the other collection forms are not class bases (`class M(typing.Mapping)`
+  is refused); `collections.abc.Mapping` is, with its mixin methods.
 * `typing.get_type_hints` is not there yet; `__annotations__` is.
 * Class reprs stay Boa's (`<class 'Point'>`), while a generic alias of a user class reads
   `__main__.Stack[int]`, as CPython's does.
+
+## 5. NamedTuple, TypedDict and the collection ABCs (Nov 2026)
+
+* `typing.NamedTuple`, as a function (`NamedTuple('Reading', [('well', str), ('od', float)])`)
+  and as a class statement with defaults and methods. The class is a namedtuple class
+  (`collections.namedtuple`, built in Kotlin by `NamedTuples.make`): its instances are tuples, it
+  has `__annotations__`, and a script may subclass it.
+* `typing.TypedDict`, as a function and as a class statement, with `total=False`, `Required[...]`,
+  `NotRequired[...]` and TypedDict bases; `__annotations__`, `__required_keys__`,
+  `__optional_keys__` and `__total__` are CPython's. Calling one makes a plain dict; `isinstance`
+  and `issubclass` refuse it, as CPython does; as an enforced annotation it checks for a dict.
+* Both build the class themselves, as CPython's metaclasses for them do: a base that is a
+  `BoaTypeForm` with `buildsClass` gets the class's name, its bases as written, the namespace its
+  body left and its keywords (`BoaTypeForm.buildClass`), and `Interpreter.makeClass` binds what it
+  returns. Class keywords are accepted only when such a base is present.
+* The collection ABCs of `typing` and `collections.abc` answer from one table (`Abcs`, in
+  `expr/CollectionsAbc.kt`): the built-in types CPython registers (`list` is a `MutableSequence`,
+  `dict` a `MutableMapping`), CPython's `__subclasshook__` for the one-method ABCs (a class with
+  `__iter__` is `Iterable` unless a class on its MRO sets it to None), and `register()`.
+  `isinstance((1, []), typing.Hashable)` is now True, as in CPython (the type is hashable), and a
+  class with only `__getitem__` is no longer `Iterable`.
+
