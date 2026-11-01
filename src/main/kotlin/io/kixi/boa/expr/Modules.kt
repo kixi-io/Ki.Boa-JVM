@@ -225,7 +225,9 @@ internal object MathModule {
         if (!ok) throw ValueError("math domain error")
     }
 
-    fun attributes(): Map<String, Any?> = linkedMapOf(
+    fun attributes(): Map<String, Any?> = mathAttributes().also { it.putAll(MathExtra.attributes()) }
+
+    private fun mathAttributes(): LinkedHashMap<String, Any?> = linkedMapOf(
         "pi" to Math.PI, "e" to Math.E, "tau" to 2 * Math.PI,
         "inf" to Double.POSITIVE_INFINITY, "nan" to Double.NaN,
 

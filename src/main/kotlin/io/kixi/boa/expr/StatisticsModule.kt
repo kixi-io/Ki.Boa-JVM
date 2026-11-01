@@ -28,6 +28,10 @@ internal object StatisticsModule {
 
     /** The module's namespace, with a `StatisticsError` of its own. */
     fun attributes(): Map<String, Any?> = Stats().attributes()
+
+    /** 3.12's `math.sumprod`, which the statistics functions use too. */
+    private val shared by lazy { Stats() }
+    fun sumprod(p: Any?, q: Any?): Any? = shared.sumprod(p, q)
 }
 
 /**
@@ -290,7 +294,7 @@ private class Stats {
      * int pairs summed exactly, then float (and float-with-int) pairs in
      * triple-length precision, then anything else with `+` and `*`.
      */
-    private fun sumprod(p: Any?, q: Any?): Any? {
+    internal fun sumprod(p: Any?, q: Any?): Any? {
         val pi = Py.iterator(p)
         val qi = Py.iterator(q)
         var total: Any? = BigInteger.ZERO

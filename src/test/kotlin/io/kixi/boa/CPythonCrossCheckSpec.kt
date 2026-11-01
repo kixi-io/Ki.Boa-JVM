@@ -136,6 +136,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("stdlib2_cases.txt")) shouldBe load("stdlib2_expected.txt")
     }
 
+    test("math suite (gamma, lgamma, erf, isqrt, frexp, ldexp, modf, hyperbolics, nextafter, dist, hypot, sumprod) matches CPython 3.12") {
+        boaReplOutput(load("math2_cases.txt")) shouldBe load("math2_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }
