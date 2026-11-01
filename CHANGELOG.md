@@ -1,3 +1,32 @@
+# str methods and printf-style formatting (Nov 2026)
+
+- Every public `str` method of CPython 3.12, with its results and error messages. New:
+  `center`, `ljust`, `rjust`, `expandtabs`, `partition`, `rpartition`, `rsplit`, `rfind`,
+  `rindex`, `removeprefix`, `removesuffix`, `casefold`, `swapcase`, `translate`,
+  `str.maketrans` (also `''.maketrans`), `format`, `format_map`, `isalnum`, `isascii`,
+  `isdecimal`, `isidentifier`, `islower`, `isnumeric`, `isprintable`, `istitle`, `isupper`.
+  Widths, offsets and fill characters count code points, so emoji pad and split whole.
+- Keyword arguments where CPython takes them: `split` and `rsplit` (`sep`, `maxsplit`),
+  `splitlines(keepends=)`, `expandtabs(tabsize=)`; CPython's arity wording for every method.
+- Exact Unicode: full case mappings (`'ß'.title()` is `'Ss'`), the final sigma, case folding,
+  `title()` by cased characters (`"they're".title()` is `"They'Re"`), CPython's whitespace
+  (`\x85`, `\xa0`) in `split()`, `strip()` and `isspace()`, every `splitlines` boundary.
+  `isidentifier` uses ID_Start/ID_Continue, which differ from CPython's XID on 24 rare code
+  points.
+- `str.format` and `format_map` with CPython's field grammar: `{0.attr}`, `{0[key]}`, `!r !s !a`,
+  nested specs `{:{width}.{prec}f}`, `{{ }}`, and its errors. One rendering path with
+  `format()` and f-strings, a class's `__format__` included.
+- The format mini-language in full: any fill character, `z`, `_` and `,` grouping (zeros grouped
+  too), `n`, `c`, and floats correctly rounded on their exact value (`format(2.675, '.2f')` is
+  `'2.67'`). `format(None, '>5')` and other specs on non-formatting types are now CPython's
+  TypeError. A `Dec` keeps its decimal rounding; a quantity formats as its `str()`.
+- printf-style `%` for str and bytes: `%d %i %u %o %x %X %e %E %f %F %g %G %c %r %s %a %%`
+  (and `%b` for bytes), flags `- + space # 0`, `*` width and precision, `%(name)s` with a
+  mapping, CPython's errors. `'%f' % dec` formats the exact decimal as `format()` does.
+- Floats with one significant digit in the subnormal range (`5e-324`) keep Java's two digits
+  (`4.9e-324`), as `repr` already did.
+- Test: cross-check corpus `strmethods_cases.txt`, `StrMethodsSpec`.
+
 # itertools, functools, operator, and missing builtins (Nov 2026)
 
 - `itertools`, all of CPython 3.12's (`count`, `cycle`, `repeat`, `accumulate`, `batched`, `chain`,
@@ -18,6 +47,7 @@
 - `PyCallable` and `PyInstanceBinding` (`PyObject.kt`): Kotlin objects scripts call, and that bind
   when read through an instance.
 - Tests: cross-check corpora `itertools_cases.txt`, `functools_cases.txt`, `builtins_cases.txt`.
+
 
 # Type hints (Nov 2026)
 

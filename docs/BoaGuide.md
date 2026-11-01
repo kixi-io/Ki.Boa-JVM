@@ -1001,10 +1001,12 @@ range(0x110000)`.
 
 ### 5.5 The string methods
 
-Twenty methods today, in six natural groups. All offsets taken and
-returned are code-point offsets; all width arguments count code points.
+All of Python 3.12's string methods, in seven natural groups. All
+offsets taken and returned are code-point offsets; all width arguments
+count code points.
 
-**Case:** `upper()`, `lower()`, `capitalize()`, `title()`
+**Case:** `upper()`, `lower()`, `capitalize()`, `title()`, `swapcase()`,
+`casefold()`
 
 ```
 >>> 'influenza'.upper()
@@ -1018,14 +1020,18 @@ returned are code-point offsets; all width arguments count code points.
 composed characters.
 
 **Trim:** `strip([chars])`, `lstrip([chars])`, `rstrip([chars])` —
-whitespace by default, or every character in `chars` as a set:
+whitespace by default, or every character in `chars` as a set; also
+`removeprefix(prefix)` and `removesuffix(suffix)`:
 
 ```
 >>> '  12.5 mM  '.strip()
 '12.5 mM'
+>>> 'raw_A7'.removeprefix('raw_')
+'A7'
 ```
 
-**Split & join:** `split([sep[, maxsplit]])`, `splitlines()`,
+**Split & join:** `split(sep=None, maxsplit=-1)`, `rsplit(...)`,
+`splitlines(keepends=False)`, `partition(sep)`, `rpartition(sep)`,
 `sep.join(iterable)`:
 
 ```
@@ -1033,14 +1039,17 @@ whitespace by default, or every character in `chars` as a set:
 ['sample', 'A7', 'rep2']
 >>> '_'.join(['plate1', 'A7'])
 'plate1_A7'
+>>> 'plate1.csv'.rpartition('.')
+('plate1', '.', 'csv')
 ```
 
 No-argument `split()` splits on whitespace runs — the data-cleanup
 workhorse.
 
 **Search:** `find(sub[, start[, end]])` (−1 when absent), `index(...)`
-(same, but raises `ValueError: substring not found`), `count(...)`,
-`replace(old, new[, count])`:
+(same, but raises `ValueError: substring not found`), `rfind(...)` and
+`rindex(...)` from the right, `count(...)`, `replace(old, new[, count])`,
+`translate(table)` with a table from `str.maketrans(...)`:
 
 ```
 >>> 'mississippi'.count('ss')
@@ -1059,18 +1068,29 @@ workhorse.
 True
 ```
 
-**Predicates & padding:** `isdigit()`, `isalpha()`, `isspace()`, and
-`zfill(width)`:
+**Predicates & padding:** `isalpha()`, `isalnum()`, `isdecimal()`,
+`isdigit()`, `isnumeric()`, `isspace()`, `isascii()`, `isprintable()`,
+`isidentifier()`, `islower()`, `isupper()`, `istitle()`, and
+`center(width[, fill])`, `ljust(...)`, `rjust(...)`, `zfill(width)`,
+`expandtabs(tabsize=8)`:
 
 ```
 >>> '7'.zfill(3)
 '007'
+>>> 'A7'.center(6, '.')
+'..A7..'
 ```
 
-Notably absent, on purpose and loudly (`AttributeError`, not wrong
-answers): `format` and `encode` — Appendix B has the full
-not-yet-implemented list. Methods arrive in verified batches rather
-than approximately.
+**Formatting & encoding:** `format(*args, **kwargs)`,
+`format_map(mapping)`, printf-style `%`, and `encode(...)`. A field's
+spec is the same mini-language as f-strings (§5.6):
+
+```
+>>> '{:>8.2f} mM'.format(12.5)
+'   12.50 mM'
+>>> '%s: %.1f mM' % ('A7', 12.5)
+'A7: 12.5 mM'
+```
 
 ### 5.6 f-strings
 
