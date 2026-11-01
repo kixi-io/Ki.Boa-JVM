@@ -90,6 +90,8 @@ object Modules {
         register("operator") { OperatorModule.attributes() }
         register("functools") { FunctoolsModule.attributes() }
         register("copy") { CopyModule.attributes() }
+        register("_string") { StringModule.attributes() }
+        register("contextvars") { ContextVarsModule.attributes() }
         register("types") { TypesModule.attributes() }
         register("hashlib") { HashlibModule.attributes() }
         register("base64") { Base64Module.attributes() }

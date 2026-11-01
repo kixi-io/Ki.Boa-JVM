@@ -355,12 +355,7 @@ internal object SpecialMethods {
      * the value itself when it fits an Int, so an instance whose `__hash__`
      * returns `hash(y)` lands where `y` does; folded otherwise.
      */
-    fun hash(v: BoaInstance): Int {
-        val h = hashValue(v)
-        if (h.bitLength() < 32) return h.toInt()
-        val x = h.toLong()
-        return (x xor (x ushr 32)).toInt()
-    }
+    fun hash(v: BoaInstance): Int = Py.foldHash(hashValue(v))
 
     // ── truth, length and integers ──────────────────────────────────────────
 

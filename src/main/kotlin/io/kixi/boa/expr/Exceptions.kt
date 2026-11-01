@@ -92,6 +92,19 @@ object Exceptions {
     val UNICODE_ERROR = define("UnicodeError", VALUE_ERROR)
     val UNICODE_DECODE_ERROR = define("UnicodeDecodeError", UNICODE_ERROR)
     val UNICODE_ENCODE_ERROR = define("UnicodeEncodeError", UNICODE_ERROR)
+    // The warning categories (`warnings.warn(message, DeprecationWarning)`).
+    val WARNING = define("Warning", EXCEPTION)
+    val USER_WARNING = define("UserWarning", WARNING)
+    val DEPRECATION_WARNING = define("DeprecationWarning", WARNING)
+    val PENDING_DEPRECATION_WARNING = define("PendingDeprecationWarning", WARNING)
+    val RUNTIME_WARNING = define("RuntimeWarning", WARNING)
+    val SYNTAX_WARNING = define("SyntaxWarning", WARNING)
+    val FUTURE_WARNING = define("FutureWarning", WARNING)
+    val IMPORT_WARNING = define("ImportWarning", WARNING)
+    val UNICODE_WARNING = define("UnicodeWarning", WARNING)
+    val BYTES_WARNING = define("BytesWarning", WARNING)
+    val RESOURCE_WARNING = define("ResourceWarning", WARNING)
+    val ENCODING_WARNING = define("EncodingWarning", WARNING)
 
     /** Every built-in exception by name, plus Python 3's aliases of `OSError`. */
     val builtins: Map<String, BoaClass> =

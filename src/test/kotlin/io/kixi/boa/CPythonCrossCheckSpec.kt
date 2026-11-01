@@ -152,6 +152,14 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("files2_cases.txt"), freshDirs = true) shouldBe load("files2_expected.txt")
     }
 
+    test("decimal, fractions, string, pprint, numbers, contextvars, numeric hash and qualname suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib5_cases.txt")) shouldBe load("stdlib5_expected.txt")
+    }
+
+    test("logging and warnings suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib6_cases.txt")) shouldBe load("stdlib6_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }

@@ -41,6 +41,11 @@ internal object SysModule {
         listOf("max", "max_exp", "max_10_exp", "min", "min_exp", "min_10_exp", "dig", "mant_dig", "epsilon", "radix", "rounds")
     )
 
+    private val HASH_INFO_TYPE = StructSeqType(
+        "sys.hash_info",
+        listOf("width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff")
+    )
+
     /** A Python int. */
     private fun int(n: Long): BigInteger = BigInteger.valueOf(n)
 
@@ -72,6 +77,10 @@ internal object SysModule {
             "float_info" to FLOAT_INFO_TYPE.of(
                 Double.MAX_VALUE, int(1024), int(308), java.lang.Double.MIN_NORMAL, int(-1021), int(-307),
                 int(15), int(53), Math.ulp(1.0), int(2), int(1)
+            ),
+            // CPython's numeric hash parameters, which Boa's hash() of numbers follows (decimal needs them).
+            "hash_info" to HASH_INFO_TYPE.of(
+                int(64), int((1L shl 61) - 1), int(314159), int(0), int(1000003), "siphash13", int(64), int(128), int(0)
             ),
             "getrecursionlimit" to BoaCallable("getrecursionlimit", 0, 0) { int(Interpreter.RECURSION_LIMIT.toLong()) },
             "exit" to BoaCallable("exit", 0, -1) { a ->

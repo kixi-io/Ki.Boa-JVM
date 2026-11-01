@@ -184,6 +184,16 @@ class Environment(
         annotations.setItem(name, annotation)
     }
 
+    /**
+     * The `__qualname__` of [name] defined in this frame, as CPython builds
+     * it: `Plate.wells` in a class body, `outer.<locals>.inner` in a
+     * function, the bare name at module level.
+     */
+    internal fun qualnameFor(name: String): String =
+        qualnamePrefix?.let { "$it.$name" }
+            ?: function?.let { "${it.qualname}.<locals>.$name" }
+            ?: name
+
     /** The frame of this frame's module: its globals. */
     internal val moduleFrame: Environment get() = module
 
@@ -1459,7 +1469,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         // methods report as `Person.greet` in reprs and call errors; and the
         // closure is [Environment.closureBase], which under `# boa: python`
         // skips the class frame so method name resolution is CPython-exact.
-        val qualname = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
+        val qualname = env.qualnameFor(stmt.name)
 
         // Defaults are checked at def time: the mistake in
         // `def f(x: int = "oops")` is on the def line, so the error is too.
@@ -1776,7 +1786,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         val prepared = if (builds != null) ClassMachinery.Prepared(BoaClass.TYPE, null)
         else ClassMachinery.prepare(metaclass, hasMetaclass, stmt.name, bases, keywords, evaluator.callHook)
 
-        val prefix = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
+        val prefix = env.qualnameFor(stmt.name)
         val frame = Environment(
             this, env,
             opaqueToClosures = !capabilities.has(BoaFeature.CLASS_SCOPE),

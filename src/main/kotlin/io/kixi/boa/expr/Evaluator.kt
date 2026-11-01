@@ -157,7 +157,7 @@ class Evaluator(var env: Environment) {
             val d = node.def
             val defaults = LinkedHashMap<String, Any?>()
             for (p in d.params) if (p.default != null) defaults[p.name] = eval(p.default)
-            val qualname = env.qualnamePrefix?.let { "$it.${d.name}" } ?: d.name
+            val qualname = env.qualnameFor(d.name)
             BoaFunction(d.name, d, defaults, env.closureBase, qualname)
         }
 

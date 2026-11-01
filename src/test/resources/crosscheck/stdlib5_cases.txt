@@ -1,0 +1,80 @@
+#===
+from decimal import Decimal, getcontext, ROUND_HALF_UP, localcontext, InvalidOperation, DivisionByZero
+Decimal('0.1') + Decimal('0.2'), Decimal('1.10'), Decimal(1) / Decimal(7)
+Decimal('2.675').quantize(Decimal('0.01'), rounding=ROUND_HALF_UP), Decimal('10').sqrt(), Decimal('1.5e3')
+with localcontext() as ctx:
+    ctx.prec = 5
+    print(Decimal(1) / Decimal(3))
+
+getcontext().prec
+D = Decimal
+D('1.30') + D('1.20'), D('3.14159').quantize(D('0.001')), D(10) ** 20, -D('0.0'), D('1e-7'), D('NaN'), D('-Infinity')
+sorted([D('2.5'), D('1.25'), D('10')]), D('1.0') == 1, hash(D('1.5')) == hash(1.5), D('0.1') < D('0.2'), int(D('7.9')), float(D('0.5')), round(D('2.345'), 2)
+try:
+    D(1) / D(0)
+except DivisionByZero:
+    print('division by zero')
+
+try:
+    D('abc')
+except InvalidOperation:
+    print('invalid')
+
+D(0.1), D((0, (1, 4), -1)), D('12.500').normalize(), D('-7.5').copy_abs(), D('1.23E+5').to_eng_string()
+#===
+import fractions
+from fractions import Fraction as F
+F(3, 4) + F(1, 4), F('0.125'), F(1.5), F(1, 3) * 3, F(2, 6), F(5, 3).limit_denominator(1), float(F(1, 8))
+F(1, 3) < F(1, 2), F(7, 2).numerator, F(7, 2).denominator, round(F(7, 2)), F(-7, 2) // 1, F(1, 3) ** 2, abs(F(-1, 2))
+F('3.1415926535').limit_denominator(100), hash(F(1, 2)) == hash(0.5), F(1, 2) == 0.5, str(F(3, 6)), sum([F(1, 3)] * 3)
+F(1, 0)
+#===
+import string, _string
+string.ascii_letters, string.digits, string.hexdigits, string.punctuation, string.whitespace, string.printable[:20]
+string.capwords('the plate  reader'), string.Template('$x mM of ${drug}').substitute(x=5, drug='aspirin')
+t = string.Template('$a and $b')
+t.safe_substitute(a=1), t.get_identifiers(), t.is_valid()
+t.substitute(a=1)
+f = string.Formatter()
+f.format('{0} + {name!r:>8} = {2:.2f}', 1, 2.5, 3.14159, name='x'), list(f.parse('a{b}c'))
+[list(_string.formatter_parser(s)) for s in ['a{0!r:>5}b{{c', '{}', 'x{a.b[0]:{w}}y', '}}', '{!s}']]
+[(lambda r: (r[0], list(r[1])))(_string.formatter_field_name_split(n)) for n in ['a.b[0]', '0', '12.x', 'k[key]']]
+class MyT(string.Template):
+    delimiter = '%'
+
+MyT('%x!').substitute(x=7)
+#===
+import pprint, numbers
+pprint.pprint({'plates': [{'id': i, 'wells': list(range(i))} for i in range(4)], 'name': 'run'}, width=40)
+pprint.pprint(list(range(30)), compact=True, width=50)
+pprint.pformat({'b': 1, 'a': [1, 2]}, sort_dicts=False), pprint.pformat('x' * 10)
+from dataclasses import dataclass
+@dataclass
+class P:
+    x: int
+    y: list
+
+pprint.pprint(P(1, list(range(5))), width=12)
+isinstance(3, numbers.Integral), isinstance(2.5, numbers.Real), isinstance(2.5, numbers.Integral), isinstance(1, numbers.Number)
+#===
+import contextvars
+v = contextvars.ContextVar('unit', default='mM')
+v.get()
+t = v.set('uM')
+v.get(), v.name
+v.reset(t)
+v.get()
+w = contextvars.ContextVar('w')
+w.get('fallback')
+#===
+hash(1.5), hash(0.1), hash(-2.0), hash(10**20), hash(-1), hash(float('inf')), hash(2**61), hash(True), hash(-0.5), hash(1e300)
+def outer():
+    def inner():
+        pass
+    class C:
+        def m(self):
+            pass
+    return inner, C, (lambda: 0)
+
+i, C, l = outer()
+i.__qualname__, C.__qualname__, C.m.__qualname__, l.__qualname__

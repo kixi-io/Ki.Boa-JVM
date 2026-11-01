@@ -1,0 +1,24 @@
+=== case 0 ===
+(40, 20, 'reader', True)
+('INFO', 10, 'Level 25')
+('reader.sub', 'reader')
+'X:hi'
+(True, True)
+30
+ValueError: Unknown level: 'NOPE'
+INFO root: plate P1 loaded with 96 wells
+WARNING reader.bmg: temperature 37.5 high
+ERROR reader.bmg: timeout
+WARNING|only once
+INFO|below default level
+DEBUG|debug on
+CRITICAL root: enabled
+
+=== case 1 ===
+[('UserWarning', 'concentration above range'), ('DeprecationWarning', 'old API'), ('RuntimeWarning', 'bad fit')]
+raised as error
+0
+['repeated', 'keep me']
+(True, True, 'Warning')
+TypeError: category must be a Warning subclass, not 'int'
+'f.py:3: UserWarning: m\n'

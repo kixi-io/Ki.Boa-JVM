@@ -159,8 +159,10 @@ internal class ModuleLoader(private val boa: Interpreter) {
 
     /**
      * Runs a standard library module written in Boa ([Modules.librarySource])
-     * as [loadSource] runs a user's module, with every Boa feature on
-     * whatever the importing script's pragmas say, and its tracebacks naming
+     * as [loadSource] runs a user's module, in Python's semantics (`# boa:
+     * python`) whatever the importing script's pragmas say, since most are
+     * CPython's own code (a method must not see its class body's names, as
+     * `string.Formatter.format_field` calling `format` shows), and its tracebacks naming
      * `boa/lib/<name>.boa`. It is built in: no `__file__`, no location. A
      * library package (`collections`) imports its submodules as library
      * modules too (`collections.abc`).
@@ -168,7 +170,7 @@ internal class ModuleLoader(private val boa: Interpreter) {
     fun loadLibrary(name: String, source: String, parent: BoaModule?): BoaModule {
         val isPackage = Modules.isLibraryPackage(name)
         val where = "boa/lib/${name.replace('.', '/')}${if (isPackage) "/__init__" else ""}.boa"
-        val program = libraryPrograms.computeIfAbsent(name) { BoaProgram.compileFile(source, Capabilities.FULL, where) }
+        val program = libraryPrograms.computeIfAbsent(name) { BoaProgram.compileFile(source, Capabilities.PYTHON, where) }
         val env = Environment(boa)
         env.setRaw("__name__", name)
         env.setRaw("__package__", if (isPackage) name else name.substringBeforeLast('.', ""))

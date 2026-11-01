@@ -1259,8 +1259,26 @@ object Methods {
     private fun typeAttribute(t: BoaType, name: String): Any? {
         NumberMethods.classMethod(t, name)?.let { return it }
         if (t === Builtins.DICT && name == "fromkeys") return DICT_FROMKEYS
-        val impl = tableForType(t)?.get(name) ?: return null
-        return MethodDescriptor(t, name, impl)
+        val impl = tableForType(t)?.get(name)
+            ?: builtinDunders[name]?.takeIf { typeHasDunder(t, name) }
+            ?: return null
+        // One descriptor per type and name, so `type(x).__repr__ is dict.__repr__` holds (pprint's dispatch).
+        return descriptors.computeIfAbsent(Pair(t, name)) { MethodDescriptor(t, name, impl) }
+    }
+
+    private val descriptors = java.util.concurrent.ConcurrentHashMap<Pair<BoaType, String>, MethodDescriptor>()
+
+    /** [dunderApplies] for a type rather than a value: the container protocol on container types, the rest on every type. */
+    private fun typeHasDunder(t: BoaType, name: String): Boolean {
+        val container = t === Builtins.STR || t === Builtins.LIST || t === Builtins.TUPLE || t === Builtins.DICT ||
+                t === Builtins.SET || t === Builtins.FROZENSET || t === Builtins.RANGE || t === Builtins.BYTES
+        val mutable = t === Builtins.LIST || t === Builtins.DICT
+        return when (name) {
+            "__contains__", "__len__", "__iter__" -> container
+            "__getitem__" -> container && t !== Builtins.SET && t !== Builtins.FROZENSET
+            "__setitem__", "__delitem__" -> mutable
+            else -> true
+        }
     }
 
     /**
@@ -1456,7 +1474,7 @@ object Methods {
         "__iter__" to { r, a, k, call -> noArgs("__iter__", a, k); call(Builtins.python["iter"], listOf(r)) },
         "__repr__" to { r, a, k, _ -> noArgs("__repr__", a, k); Py.repr(r) },
         "__str__" to { r, a, k, _ -> noArgs("__str__", a, k); Py.str(r) },
-        "__hash__" to { r, a, k, _ -> noArgs("__hash__", a, k); BigInteger.valueOf(Py.hash(r).toLong()) },
+        "__hash__" to { r, a, k, call -> noArgs("__hash__", a, k); call(Builtins.python["hash"], listOf(r)) },
         "__eq__" to { r, a, k, _ -> exactlyOne("__eq__", a, k); Py.eq(r, a[0]) },
         "__ne__" to { r, a, k, _ -> exactlyOne("__ne__", a, k); !Py.eq(r, a[0]) }
     )

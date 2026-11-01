@@ -1,0 +1,72 @@
+#===
+import logging, sys, io
+buf = io.StringIO()
+logging.basicConfig(stream=buf, level=logging.INFO, format='%(levelname)s %(name)s: %(message)s')
+logging.info('plate %s loaded with %d wells', 'P1', 96)
+logging.debug('hidden')
+log = logging.getLogger('reader.bmg')
+log.warning('temperature %.1f high', 37.55)
+log.setLevel(logging.ERROR)
+log.warning('now hidden')
+log.error('timeout')
+log.getEffectiveLevel(), logging.getLogger('reader').getEffectiveLevel(), log.parent.name, log.isEnabledFor(logging.CRITICAL)
+logging.getLevelName(20), logging.getLevelName('DEBUG'), logging.getLevelName(25)
+child = logging.getLogger('reader').getChild('sub')
+child.name, child.parent.name
+h = logging.StreamHandler(buf)
+h.setFormatter(logging.Formatter('{levelname}|{message}', style='{'))
+q = logging.getLogger('quiet')
+q.addHandler(h)
+q.propagate = False
+q.warning('only once')
+q.info('below default level')
+q.setLevel(logging.DEBUG)
+q.debug('debug %s', 'on')
+logging.Formatter('$levelname:$message', style='$').format(logging.makeLogRecord({'levelname': 'X', 'msg': 'hi', 'args': ()}))
+logging.getLogger() is logging.root, logging.getLogger('root') is logging.root
+try:
+    1 / 0
+except ZeroDivisionError:
+    pass
+
+logging.disable(logging.CRITICAL)
+logging.critical('disabled')
+logging.disable(logging.NOTSET)
+logging.critical('enabled')
+logging.getLogger('x').setLevel('WARN')
+logging.getLogger('x').level
+logging.getLogger('x').setLevel('NOPE')
+print(buf.getvalue())
+#===
+import warnings
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter('always')
+    warnings.warn('concentration above range')
+    warnings.warn('old API', DeprecationWarning)
+    warnings.warn(RuntimeWarning('bad fit'))
+
+[(w.category.__name__, str(w.message)) for w in caught]
+with warnings.catch_warnings():
+    warnings.simplefilter('error')
+    try:
+        warnings.warn('as error', UserWarning)
+    except UserWarning as e:
+        print('raised', e)
+
+with warnings.catch_warnings(record=True) as w2:
+    warnings.simplefilter('ignore')
+    warnings.warn('ignored')
+
+len(w2)
+with warnings.catch_warnings(record=True) as w3:
+    warnings.simplefilter('default')
+    for i in range(3):
+        warnings.warn('repeated')
+    warnings.filterwarnings('ignore', message='skip.*')
+    warnings.warn('skip me')
+    warnings.warn('keep me')
+
+[str(w.message) for w in w3]
+issubclass(DeprecationWarning, Warning), issubclass(UserWarning, Exception), FutureWarning.__mro__[1].__name__
+warnings.warn('x', 5)
+warnings.formatwarning('m', UserWarning, 'f.py', 3)

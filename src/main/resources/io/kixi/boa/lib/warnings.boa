@@ -1,0 +1,231 @@
+"""Python part of the warnings subsystem.
+
+Boa's warnings: warn, the filters (filterwarnings, simplefilter,
+resetwarnings), catch_warnings (with record=True), showwarning and
+formatwarning, as CPython 3.12 behaves. Boa has no frames to inspect, so a
+warning's location is the running script (sys.argv[0]) with line 0, and the
+"default" action shows a message once per category and text.
+"""
+
+import sys
+
+__all__ = ["warn", "warn_explicit", "showwarning", "formatwarning", "filterwarnings",
+           "simplefilter", "resetwarnings", "catch_warnings"]
+
+_ACTIONS = ("error", "ignore", "always", "all", "default", "module", "once")
+
+filters = []
+defaultaction = "default"
+_onceregistry = {}
+_filters_version = 1
+
+
+def _default_filters():
+    return [
+        ("default", None, DeprecationWarning, "__main__", 0),
+        ("ignore", None, DeprecationWarning, None, 0),
+        ("ignore", None, PendingDeprecationWarning, None, 0),
+        ("ignore", None, ImportWarning, None, 0),
+        ("ignore", None, ResourceWarning, None, 0),
+    ]
+
+
+filters[:] = _default_filters()
+
+
+class WarningMessage:
+    _WARNING_DETAILS = ("message", "category", "filename", "lineno", "file", "line", "source")
+
+    def __init__(self, message, category, filename, lineno, file=None, line=None, source=None):
+        self.message = message
+        self.category = category
+        self.filename = filename
+        self.lineno = lineno
+        self.file = file
+        self.line = line
+        self.source = source
+        self._category_name = category.__name__ if category else None
+
+    def __str__(self):
+        return ("{message : %r, category : %r, filename : %r, lineno : %s, line : %r}"
+                % (self.message, self._category_name, self.filename, self.lineno, self.line))
+
+
+def formatwarning(message, category, filename, lineno, line=None):
+    """Function to format a warning the standard way."""
+    return f"{filename}:{lineno}: {category.__name__}: {message}\n"
+
+
+def _showwarnmsg_impl(msg):
+    text = formatwarning(msg.message, msg.category, msg.filename, msg.lineno, msg.line)
+    file = msg.file if msg.file is not None else sys.stderr
+    try:
+        file.write(text)
+    except OSError:
+        pass
+
+
+def showwarning(message, category, filename, lineno, file=None, line=None):
+    """Hook to write a warning to a file; replace if you like."""
+    _showwarnmsg_impl(WarningMessage(message, category, filename, lineno, file, line))
+
+
+_showwarning_orig = showwarning
+
+
+def _showwarnmsg(msg):
+    if showwarning is not _showwarning_orig:
+        showwarning(msg.message, msg.category, msg.filename, msg.lineno, msg.file, msg.line)
+        return
+    _showwarnmsg_impl(msg)
+
+
+def _check_action(action):
+    if action not in _ACTIONS:
+        raise AssertionError("invalid action: %r" % (action,))
+    return "always" if action == "all" else action
+
+
+def filterwarnings(action, message="", category=Warning, module="", lineno=0, append=False):
+    """Insert an entry into the list of warnings filters (at the front)."""
+    import re
+    action = _check_action(action)
+    if not isinstance(message, str):
+        raise AssertionError("message must be a string")
+    if not isinstance(category, type) or not issubclass(category, Warning):
+        raise AssertionError("category must be a Warning subclass")
+    if not isinstance(lineno, int) or lineno < 0:
+        raise AssertionError("lineno must be an int >= 0")
+    msg = re.compile(message, re.I) if message else None
+    mod = re.compile(module) if module else None
+    _add_filter(action, msg, category, mod, lineno, append=append)
+
+
+def simplefilter(action, category=Warning, lineno=0, append=False):
+    """Insert a simple entry into the list of warnings filters (at the front)."""
+    action = _check_action(action)
+    if not isinstance(lineno, int) or lineno < 0:
+        raise AssertionError("lineno must be an int >= 0")
+    _add_filter(action, None, category, None, lineno, append=append)
+
+
+def _add_filter(*item, append):
+    global _filters_version
+    if not append:
+        try:
+            filters.remove(item)
+        except ValueError:
+            pass
+        filters.insert(0, item)
+    elif item not in filters:
+        filters.append(item)
+    _filters_version += 1
+    _onceregistry.clear()
+
+
+def resetwarnings():
+    """Clear the list of warning filters, so that no filters are active."""
+    global _filters_version
+    filters[:] = []
+    _filters_version += 1
+    _onceregistry.clear()
+
+
+def _module_matches(mod, module):
+    if mod is None:
+        return True
+    if isinstance(mod, str):
+        return mod == module
+    return mod.match(module) is not None
+
+
+def warn_explicit(message, category, filename, lineno, module=None, registry=None,
+                  module_globals=None, source=None):
+    lineno = int(lineno)
+    if module is None:
+        module = filename or "<unknown>"
+        if module[-3:].lower() == ".py":
+            module = module[:-3]
+    if isinstance(message, Warning):
+        text = str(message)
+        category = message.__class__
+    else:
+        text = message
+        message = category(message)
+    key = (text, category, lineno)
+    action = defaultaction
+    for item in filters:
+        act, msg, cat, mod, ln = item
+        if ((msg is None or msg.match(text)) and issubclass(category, cat)
+                and _module_matches(mod, module) and (ln == 0 or lineno == ln)):
+            action = act
+            break
+    if action == "ignore":
+        return
+    if action == "error":
+        raise message
+    if action in ("once", "default", "module"):
+        if _onceregistry.get(key):
+            return
+        _onceregistry[key] = 1
+    _showwarnmsg(WarningMessage(message, category, filename, lineno, source=source))
+
+
+def warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixes=()):
+    """Issue a warning, or maybe ignore it or raise an exception."""
+    if isinstance(message, Warning):
+        category = message.__class__
+    if category is None:
+        category = UserWarning
+    if not (isinstance(category, type) and issubclass(category, Warning)):
+        raise TypeError("category must be a Warning subclass, not '{:s}'".format(type(category).__name__))
+    filename = sys.argv[0] if sys.argv else "sys"
+    warn_explicit(message, category, filename, 0, "__main__", source=source)
+
+
+class catch_warnings(object):
+    """A context manager that copies and restores the warnings filter upon exiting the context."""
+
+    def __init__(self, *, record=False, module=None, action=None, category=Warning, lineno=0, append=False):
+        self._record = record
+        self._entered = False
+        if action is None:
+            self._filter = None
+        else:
+            self._filter = (action, category, lineno, append)
+
+    def __repr__(self):
+        args = []
+        if self._record:
+            args.append("record=True")
+        name = type(self).__name__
+        return "%s(%s)" % (name, ", ".join(args))
+
+    def __enter__(self):
+        global showwarning
+        if self._entered:
+            raise RuntimeError("Cannot enter %r twice" % self)
+        self._entered = True
+        self._filters = filters[:]
+        self._once = dict(_onceregistry)
+        self._showwarning = showwarning
+        if self._filter is not None:
+            simplefilter(*self._filter)
+        if self._record:
+            log = []
+
+            def record(message, category, filename, lineno, file=None, line=None):
+                log.append(WarningMessage(message, category, filename, lineno, file, line))
+
+            showwarning = record
+            return log
+        return None
+
+    def __exit__(self, *exc_info):
+        global showwarning
+        if not self._entered:
+            raise RuntimeError("Cannot exit %r without entering first" % self)
+        filters[:] = self._filters
+        _onceregistry.clear()
+        _onceregistry.update(self._once)
+        showwarning = self._showwarning

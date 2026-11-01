@@ -1184,8 +1184,52 @@ object Builtins {
         when (val v = args[0]) {
             // The value CPython gives for the class's `__hash__`, not just its Kotlin fold.
             is BoaInstance -> SpecialMethods.hashValue(v)
+            is Boolean, is BigInteger, is Double, is java.math.BigDecimal -> numericHash(v)
             else -> BigInteger.valueOf(Py.hash(v).toLong())
         }
+    }
+
+    private val HASH_MODULUS: BigInteger = BigInteger.ONE.shiftLeft(61).subtract(BigInteger.ONE)
+
+    /**
+     * CPython's hash of a number (`sys.hash_info`): its value modulo the
+     * Mersenne prime 2**61 - 1, so equal numbers of any type hash equal
+     * (`hash(1.5) == hash(Decimal('1.5'))`); -1 becomes -2.
+     */
+    fun numericHash(v: Any?): BigInteger {
+        val h: BigInteger = when (v) {
+            is Boolean -> return if (v) BigInteger.ONE else BigInteger.ZERO
+            is BigInteger -> {
+                if (v.bitLength() < 61) return if (v == BigInteger.ONE.negate()) BigInteger.valueOf(-2) else v
+                v.abs().mod(HASH_MODULUS).let { if (v.signum() < 0) it.negate() else it }
+            }
+            // A Dec's value u * 10**-s, as CPython hashes a Decimal: u times 10**-s mod the modulus.
+            is java.math.BigDecimal -> {
+                val u = v.unscaledValue()
+                val s = v.scale()
+                val scale = if (s <= 0) BigInteger.TEN.modPow(BigInteger.valueOf(-s.toLong()), HASH_MODULUS)
+                else BigInteger.TEN.modPow(BigInteger.valueOf(s.toLong()), HASH_MODULUS).modInverse(HASH_MODULUS)
+                u.abs().mod(HASH_MODULUS).multiply(scale).mod(HASH_MODULUS).let { if (u.signum() < 0) it.negate() else it }
+            }
+            is Double -> when {
+                v.isNaN() -> return BigInteger.valueOf(System.identityHashCode(v).toLong())
+                v.isInfinite() -> return BigInteger.valueOf(if (v > 0) 314159L else -314159L)
+                v == 0.0 -> BigInteger.ZERO
+                v == Math.rint(v) && Math.abs(v) < 1e18 -> return numericHash(BigInteger.valueOf(v.toLong()))
+                else -> {
+                    val bits = java.lang.Double.doubleToRawLongBits(Math.abs(v))
+                    val rawExp = ((bits ushr 52) and 0x7ff).toInt()
+                    val frac = bits and 0xfffffffffffffL
+                    val mant = BigInteger.valueOf(if (rawExp == 0) frac else frac or (1L shl 52))
+                    val exp = (if (rawExp == 0) -1074 else rawExp - 1075)
+                    val shift = if (exp >= 0) exp % 61 else (61 - ((-exp) % 61)) % 61
+                    val r = mant.mod(HASH_MODULUS).shiftLeft(shift).mod(HASH_MODULUS)
+                    if (v < 0) r.negate() else r
+                }
+            }
+            else -> throw IllegalArgumentException("not a number: $v")
+        }
+        return if (h == BigInteger.ONE.negate()) BigInteger.valueOf(-2) else h
     }
 
     private val SORTED = BoaCallable(

@@ -1,0 +1,50 @@
+=== case 0 ===
+(Decimal('0.3'), Decimal('1.10'), Decimal('0.1428571428571428571428571429'))
+(Decimal('2.68'), Decimal('3.162277660168379331998893544'), Decimal('1.5E+3'))
+0.33333
+28
+(Decimal('2.50'), Decimal('3.142'), Decimal('100000000000000000000'), Decimal('0.0'), Decimal('1E-7'), Decimal('NaN'), Decimal('-Infinity'))
+([Decimal('1.25'), Decimal('2.5'), Decimal('10')], True, True, True, 7, 0.5, Decimal('2.34'))
+division by zero
+invalid
+(Decimal('0.1000000000000000055511151231257827021181583404541015625'), Decimal('1.4'), Decimal('12.5'), Decimal('7.5'), '123E+3')
+=== case 1 ===
+(Fraction(1, 1), Fraction(1, 8), Fraction(3, 2), Fraction(1, 1), Fraction(1, 3), Fraction(2, 1), 0.125)
+(True, 7, 2, 4, -4, Fraction(1, 9), Fraction(1, 2))
+(Fraction(311, 99), True, True, '1/2', Fraction(1, 1))
+ZeroDivisionError: Fraction(1, 0)
+=== case 2 ===
+('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', '0123456789', '0123456789abcdefABCDEF', '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~', ' \t\n\r\x0b\x0c', '0123456789abcdefghij')
+('The Plate Reader', '5 mM of aspirin')
+('1 and $b', ['a', 'b'], True)
+KeyError: 'b'
+("1 +      'x' = 3.14", [('a', 'b', '', None), ('c', None, None, None)])
+[[('a', '0', '>5', 'r'), ('b{', None, None, None), ('c', None, None, None)], [('', '', '', None)], [('x', 'a.b[0]', '{w}', None), ('y', None, None, None)], [('}', None, None, None)], [('', '', '', 's')]]
+[('a', [(True, 'b'), (False, 0)]), (0, []), (12, [(True, 'x')]), ('k', [(False, 'key')])]
+'7!'
+=== case 3 ===
+{'name': 'run',
+ 'plates': [{'id': 0, 'wells': []},
+            {'id': 1, 'wells': [0]},
+            {'id': 2, 'wells': [0, 1]},
+            {'id': 3,
+             'wells': [0, 1, 2]}]}
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+ 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+ 27, 28, 29]
+("{'b': 1, 'a': [1, 2]}", "'xxxxxxxxxx'")
+P(x=1,
+  y=[0,
+     1,
+     2,
+     3,
+     4])
+(True, True, False, True)
+=== case 4 ===
+'mM'
+('uM', 'unit')
+'mM'
+'fallback'
+=== case 5 ===
+(1152921504606846977, 230584300921369408, -2, 848750603811160107, -2, 314159, 1, 1, -1152921504606846976, 1224995262755759164)
+('outer.<locals>.inner', 'outer.<locals>.C', 'outer.<locals>.C.m', 'outer.<locals>.<lambda>')

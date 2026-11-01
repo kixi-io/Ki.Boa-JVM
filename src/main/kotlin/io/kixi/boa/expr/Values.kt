@@ -293,7 +293,19 @@ object Py {
         else -> v.hashCode()
     }
 
-    private fun numHash(v: Any?): Int = exactDecimal(v)!!.stripTrailingZeros().hashCode()
+    /** A number's slot hash: CPython's numeric hash ([Builtins.numericHash]), folded to an Int as [foldHash] folds. */
+    private fun numHash(v: Any?): Int = foldHash(Builtins.numericHash(v))
+
+    /**
+     * A Python hash as the Int the dict and set slots use: the value itself
+     * when it fits, folded otherwise. Numbers and instances fold alike, so an
+     * int subclass's instance lands where its int does.
+     */
+    fun foldHash(h: BigInteger): Int {
+        if (h.bitLength() < 32) return h.toInt()
+        val x = h.toLong()
+        return (x xor (x ushr 32)).toInt()
+    }
 
     // ── iteration ───────────────────────────────────────────────────────────
 
