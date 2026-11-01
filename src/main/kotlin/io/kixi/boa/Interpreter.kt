@@ -1491,9 +1491,18 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
         // keyword arguments
         val extra = if (varKw != null) BoaDict() else null
+        // A positional-only parameter's name given as a keyword goes to
+        // **kwargs, or is CPython's error naming every such argument.
+        if (extra == null) {
+            val posOnly = kwArgs.keys.filter { k -> d.params.any { it.name == k && it.positionalOnly } }
+            if (posOnly.isNotEmpty()) throw TypeError(
+                "${fn.qualname}() got some positional-only arguments passed as keyword arguments: " +
+                        posOnly.joinToString(", ") { "'$it'" }
+            )
+        }
         for ((k, v) in kwArgs) {
             val matches = d.params.any {
-                it.name == k &&
+                it.name == k && !it.positionalOnly &&
                         (it.kind == ParamKind.POSITIONAL || it.kind == ParamKind.KEYWORD_ONLY)
             }
             when {

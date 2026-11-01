@@ -197,7 +197,9 @@ data class Param(
     val name: String,
     val annotation: Node?,
     val default: Node?,
-    val kind: ParamKind
+    val kind: ParamKind,
+    /** Before a `/` in the list: passed by position only (PEP 570). */
+    val positionalOnly: Boolean = false
 )
 
 /**

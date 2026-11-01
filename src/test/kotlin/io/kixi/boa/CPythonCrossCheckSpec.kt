@@ -140,6 +140,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("math2_cases.txt")) shouldBe load("math2_expected.txt")
     }
 
+    test("contextlib, types, hashlib, base64, uuid and positional-only parameters suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib3_cases.txt")) shouldBe load("stdlib3_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }

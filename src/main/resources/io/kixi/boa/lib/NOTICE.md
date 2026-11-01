@@ -8,6 +8,7 @@ Foundation; All Rights Reserved), as Dan decided on 2026-11-01.
 | File | Origin | Changes |
 |------|--------|---------|
 | `itertools.boa` | Boa's own, after the equivalents in CPython's documentation | |
+| `contextlib.boa` | Boa's own, following CPython's behavior | |
 | `heapq.boa` | CPython 3.12.3 `Lib/heapq.py` | Two comment lines added at the top; no code changes. |
 | `bisect.boa` | CPython 3.12.3 `Lib/bisect.py` | Two comment lines added at the top; no code changes. |
 | `textwrap.boa` | CPython 3.12.3 `Lib/textwrap.py` | Two comment lines added at the top; no code changes. |

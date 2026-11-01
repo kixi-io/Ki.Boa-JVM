@@ -805,6 +805,7 @@ object Builtins {
             is BoaInstance -> v.dict
             is BoaClass -> v.dict
             is BoaFunction -> return v.attributes
+            is SimpleNamespace -> return v.attrs
             else -> throw TypeError("vars() argument must have __dict__ attribute")
         }
         for ((k, x) in attrs) d.setItem(k, x)

@@ -1,0 +1,136 @@
+#===
+from contextlib import contextmanager, suppress, closing, nullcontext, ExitStack, ContextDecorator
+@contextmanager
+def tag(name):
+    print(f'<{name}>')
+    yield name.upper()
+    print(f'</{name}>')
+
+with tag('h1') as t:
+    print('body', t)
+
+@contextmanager
+def guard():
+    try:
+        yield
+    except ValueError as e:
+        print('caught', e)
+
+with guard():
+    raise ValueError('bad volume')
+
+print('after')
+@contextmanager
+def noisy():
+    yield
+    print('cleanup')
+
+try:
+    with noisy():
+        raise KeyError('k')
+except KeyError as e:
+    print('propagated', e)
+
+with suppress(FileNotFoundError, ZeroDivisionError):
+    1 / 0
+    print('not reached')
+
+print('suppressed')
+class Res:
+    def close(self):
+        print('closed')
+
+with closing(Res()) as r:
+    print(type(r).__name__)
+
+with nullcontext(42) as v:
+    print(v)
+
+with ExitStack() as stack:
+    for n in ('a', 'b', 'c'):
+        stack.enter_context(tag(n))
+    stack.callback(print, 'callback ran')
+    print('inside stack')
+
+@tag('deco')
+def work():
+    print('working')
+
+work()
+class mycontext(ContextDecorator):
+    def __enter__(self):
+        print('Starting')
+        return self
+    def __exit__(self, *exc):
+        print('Finishing')
+        return False
+
+@mycontext()
+def function():
+    print('The bit in the middle')
+
+function()
+@contextmanager
+def no_yield():
+    if False:
+        yield
+
+try:
+    with no_yield():
+        pass
+except RuntimeError as e:
+    print(e)
+
+#===
+import types
+ns = types.SimpleNamespace(plate='P1', wells=96)
+ns
+ns.wells, ns.plate
+ns.reader = 'BMG'
+ns
+vars(ns)
+ns == types.SimpleNamespace(plate='P1', wells=96, reader='BMG')
+types.SimpleNamespace()
+types.SimpleNamespace({'a': 1}, b=2)
+ns.missing
+def po(a, b, /, c=0, **kw):
+    return a, b, c, kw
+
+po(1, 2, c=3), po(1, 2, a=9)
+def po2(a, /):
+    return a
+
+po2(a=1)
+def f(): pass
+
+isinstance(f, types.FunctionType), isinstance(len, types.BuiltinFunctionType), isinstance(types, types.ModuleType)
+isinstance((x for x in []), types.GeneratorType), type(None) is types.NoneType
+#===
+import hashlib, base64, uuid
+hashlib.md5(b'hello').hexdigest()
+hashlib.sha256(b'hello').hexdigest()
+h = hashlib.sha1()
+h.update(b'hel')
+h.update(b'lo')
+h.hexdigest(), h.name, h.digest_size, h.block_size
+hashlib.new('sha512', b'abc').hexdigest()[:32]
+hashlib.sha3_256(b'').hexdigest()
+h2 = h.copy()
+h2.update(b'!')
+h.hexdigest() != h2.hexdigest()
+hashlib.md5('text')
+hashlib.new('nope')
+base64.b64encode(b'Boa and KD'), base64.b64decode(b'Qm9hIGFuZCBLRA=='), base64.b64decode('Qm9hIGFuZCBLRA==')
+base64.urlsafe_b64encode(b'\xfb\xff\xfe'), base64.urlsafe_b64decode(b'-__-'), base64.b64encode(b'\xfb\xff', altchars=b'-_')
+base64.b32encode(b'abcde'), base64.b32encode(b'a'), base64.b32decode(b'MFRGGZDF'), base64.b32decode(b'ME======')
+base64.b16encode(b'\x01\xab'), base64.b16decode(b'01AB'), base64.b16decode(b'01ab', casefold=True)
+base64.encodebytes(b'x' * 60)
+base64.b64decode(b'abc')
+base64.b64decode(b'ab$c', validate=True)
+u = uuid.UUID('12345678-1234-5678-1234-567812345678')
+u, str(u), u.hex, u.int, u.version, u.urn
+uuid.uuid5(uuid.NAMESPACE_DNS, 'kixi.io'), uuid.uuid3(uuid.NAMESPACE_URL, 'https://kixi.io')
+r = uuid.uuid4()
+r.version, len(str(r)), isinstance(r, uuid.UUID), uuid.UUID(str(r)) == r
+uuid.UUID(bytes=b'\x00' * 16), uuid.UUID(int=255)
+uuid.UUID('nonsense')
