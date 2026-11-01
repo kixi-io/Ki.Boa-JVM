@@ -21,7 +21,7 @@ TypeError: 'float' object cannot be interpreted as an integer
 ('s1', 3.5)
 'S1'
 operator.attrgetter('conc')
-('hi', ['a', 'b', 'c'], 'bonana')
+('hi', ['a', 'b', 'c'], 'bonana', ['a', 'b,c'])
 operator.methodcaller('replace', 'a', 'b')
 TypeError: itemgetter expected 1 argument, got 0
 === case 2 ===

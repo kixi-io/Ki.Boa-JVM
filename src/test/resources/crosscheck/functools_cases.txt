@@ -35,7 +35,7 @@ samples = [Sample('s1', 3.5), Sample('s2', 1.25), Sample('s3', 2.0)]
 attrgetter('name', 'conc')(samples[0])
 attrgetter('name.upper')(samples[0])()
 attrgetter('conc')
-methodcaller('strip', 'x')('xxhixx'), methodcaller('split', ',')('a,b,c'), methodcaller('replace', 'a', 'o', 1)('banana')
+methodcaller('strip', 'x')('xxhixx'), methodcaller('split', ',')('a,b,c'), methodcaller('replace', 'a', 'o', 1)('banana'), methodcaller('split', ',', maxsplit=1)('a,b,c')
 methodcaller('replace', 'a', 'b')
 itemgetter()
 #===
