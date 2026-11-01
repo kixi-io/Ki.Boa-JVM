@@ -1,0 +1,1406 @@
+#===
+def http(status):
+    match status:
+        case 200 | 201:
+            return 'ok'
+        case 404 | 410:
+            return 'gone'
+        case int(n) if n >= 500:
+            return f'server error {n}'
+        case _:
+            return 'other'
+
+[http(s) for s in (200, 201, 404, 410, 503, 302, 'x')]
+#===
+def well(spec):
+    match spec:
+        case (row, col) if row in 'ABCDEFGH' and 1 <= col <= 12:
+            return f'{row}{col:02d}'
+        case (row, col):
+            return f'off-plate {row}{col}'
+        case str(name):
+            return 'named ' + name
+        case _:
+            return None
+
+well(('A', 1)), well(('H', 12)), well(('Z', 3)), well('blank'), well(42)
+#===
+match 7:
+    case 1:
+        print('one')
+    case 2:
+        print('two')
+
+print('nothing matched')
+match 'x':
+    case x:
+        print('captured', x)
+
+x
+#===
+calls = []
+def subject():
+    calls.append('subject')
+    return [1, 2]
+
+match subject():
+    case [1]:
+        print('one')
+    case [1, 3]:
+        print('one three')
+    case [1, b]:
+        print('one and', b)
+
+calls
+#===
+match 5:
+    case x if x > 10:
+        print('big')
+    case _:
+        print('small')
+
+x
+match 5:
+    case y if (half := y / 2) > 1:
+        print('half', half)
+
+half
+match (n := 3) * 2:
+    case 6:
+        print('six from', n)
+
+#===
+def kind(v):
+    match v:
+        case True:
+            return 'True'
+        case False:
+            return 'False'
+        case None:
+            return 'None'
+        case 0:
+            return 'zero'
+        case 1:
+            return 'one'
+        case -1:
+            return 'minus one'
+        case 2.5:
+            return 'two and a half'
+        case 'text' 'ual':
+            return 'textual'
+        case b'\x00':
+            return 'nul byte'
+        case 0x10:
+            return 'sixteen'
+        case 1_000:
+            return 'thousand'
+        case _:
+            return 'other'
+
+[kind(v) for v in (True, False, None, 0, 0.0, 1, 1.0, -1, -1.0, 2.5, 'textual', b'\x00', 16, 1000, 1e3, '1', [])]
+#===
+def zero(v):
+    match v:
+        case -0.0:
+            return 'zero'
+        case -1.5:
+            return 'minus one and a half'
+        case - 2:
+            return 'minus two'
+    return 'no'
+
+zero(0), zero(-0.0), zero(0.0), zero(-1.5), zero(-2), zero(2)
+#===
+def shape(v):
+    match v:
+        case []:
+            return 'empty'
+        case [x]:
+            return f'one {x!r}'
+        case [x, y]:
+            return f'two {x!r} {y!r}'
+        case [x, y, z]:
+            return f'three {x!r} {y!r} {z!r}'
+        case _:
+            return 'not a short sequence'
+
+[shape(v) for v in ([], (), [1], (1,), [1, 2], (1, 2), range(3), 'ab', b'ab', {1: 2}, {1, 2}, 5, (x for x in [1]))]
+import collections
+shape(collections.deque(['a', 'b']))
+#===
+def parts(v):
+    match v:
+        case [first, *middle, last]:
+            return first, middle, last
+        case [*everything]:
+            return everything
+
+parts([1, 2, 3, 4]), parts((1, 2)), parts([1]), parts(()), parts(range(5))
+match (1, 2, 3):
+    case [*_, last]:
+        print('last', last)
+
+match [1, 2, 3]:
+    case (head, *_):
+        print('head', head)
+
+match [1, 2, 3, 4, 5]:
+    case [a, *_, b, c]:
+        print(a, b, c)
+
+match [1, 2]:
+    case [_, *_]:
+        print('at least one')
+
+match [1, 2]:
+    case [_, _, *_]:
+        print('at least two')
+
+match [1]:
+    case [_, _, *rest]:
+        print('never', rest)
+    case [*rest]:
+        print('rest', rest, type(rest).__name__)
+
+#===
+match [1, [2, [3, 4]]]:
+    case [a, [b, [c, d]]]:
+        print(a + b + c + d)
+
+match ((1, 2), (3, 4)):
+    case ((a, b), (c, d)) if a < c:
+        print('ordered', a, b, c, d)
+
+match 1, 2:
+    case a, b:
+        print('open', a, b)
+
+match [1, 2, 3]:
+    case 1, *rest:
+        print('open star', rest)
+
+match (1, 2):
+    case (1, 2,):
+        print('trailing comma')
+
+match []:
+    case ():
+        print('empty tuple pattern matches an empty list')
+
+#===
+xs = [1, 2]
+match *xs, 3:
+    case [1, 2, 3] as t:
+        print(t, type(t).__name__)
+
+match xs, 'a':
+    case ([1, 2], 'a'):
+        print('tuple subject')
+
+#===
+def read(rec):
+    match rec:
+        case {'kind': 'od', 'well': well, 'value': value}:
+            return f'OD {well} {value}'
+        case {'kind': 'temp', 'value': value, **rest}:
+            return f'temp {value} {rest}'
+        case {'kind': kind}:
+            return 'unknown kind ' + kind
+        case {}:
+            return 'a mapping'
+        case _:
+            return 'not a mapping'
+
+read({'kind': 'od', 'well': 'A1', 'value': 0.42, 'note': 'ignored'})
+read({'kind': 'temp', 'value': 37, 'unit': 'C', 'probe': 2})
+read({'kind': 'ph'})
+read({'value': 1})
+read({})
+read([('kind', 'od')])
+read('kind')
+#===
+match {'a': 1, 'b': 2, 'c': 3}:
+    case {'b': b, **rest}:
+        print(b, rest)
+
+match {}:
+    case {**rest}:
+        print('rest of empty', rest)
+
+match {1: 'one', 2.0: 'two', None: 'none', True: 'true'}:
+    case {1: one, 2: two, None: n}:
+        print(one, two, n)
+
+match {'k': [1, 2]}:
+    case {'k': [_, second]}:
+        print('nested', second)
+
+match {'k': None}:
+    case {'k': None}:
+        print('None value is present')
+
+match {'a': 1}:
+    case {'a': 1, 'b': _}:
+        print('never')
+    case {'a': 2}:
+        print('never')
+    case {'a': 1 | 2 as v}:
+        print('v', v)
+
+#===
+class Keys:
+    WELL = 'well'
+    OD = 'od'
+
+match {'well': 'B2', 'od': 0.9}:
+    case {Keys.WELL: w, Keys.OD: od}:
+        print(w, od)
+
+class Same:
+    A = 'a'
+    B = 'a'
+
+match {'a': 1, 'b': 2}:
+    case {Same.A: x, Same.B: y}:
+        print('never')
+
+class Bad:
+    k = []
+
+match {'a': 1}:
+    case {Bad.k: 2}:
+        print('never')
+
+#===
+import collections
+c = collections.Counter('aab')
+match c:
+    case {'a': n, 'b': m}:
+        print('counts', n, m)
+
+match c:
+    case {'z': n}:
+        print('z', n)
+    case _:
+        print('no z')
+
+dict(c)
+d = collections.defaultdict(list)
+match d:
+    case {'missing': v}:
+        print('never')
+    case _:
+        print('still empty', dict(d))
+
+o = collections.OrderedDict([('x', 1), ('y', 2)])
+match o:
+    case {'x': 1, **rest}:
+        print(rest, type(rest).__name__)
+
+#===
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: float
+    y: float
+
+@dataclass
+class Circle:
+    center: Point
+    r: float
+
+def describe(s):
+    match s:
+        case Point(0, 0):
+            return 'origin'
+        case Point(x=0, y=y):
+            return f'on the y axis at {y}'
+        case Point(x, 0):
+            return f'on the x axis at {x}'
+        case Circle(Point(0, 0), r):
+            return f'circle at the origin, r={r}'
+        case Circle(center=Point(x, y), r=r) if r > 10:
+            return f'big circle at {x},{y}'
+        case Point() | Circle():
+            return 'somewhere'
+        case _:
+            return 'not a shape'
+
+describe(Point(0, 0)), describe(Point(0, 5)), describe(Point(3, 0)), describe(Point(1, 1))
+describe(Circle(Point(0, 0), 2)), describe(Circle(Point(1, 2), 20)), describe(Circle(Point(1, 2), 1))
+describe('square')
+Point.__match_args__
+#===
+from collections import namedtuple
+from typing import NamedTuple
+Sample = namedtuple('Sample', 'well conc')
+class Reading(NamedTuple):
+    well: str
+    od: float = 0.0
+
+match Sample('A1', 2.5):
+    case Sample(w, c):
+        print('sample', w, c)
+
+match Sample('A1', 2.5):
+    case (w, c):
+        print('as a tuple', w, c)
+
+match Reading('C3', 0.7):
+    case Reading(well='C3', od=od):
+        print('reading', od)
+
+match Reading('C3'):
+    case Reading(w, od):
+        print(w, od)
+
+match ('A1', 2.5):
+    case Sample(w, c):
+        print('never: a plain tuple is not a Sample')
+    case tuple((w, c)):
+        print('tuple', w, c)
+
+#===
+class Vec:
+    __match_args__ = ('x', 'y')
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+    @property
+    def norm2(self):
+        return self.x ** 2 + self.y ** 2
+
+match Vec(3, 4):
+    case Vec(3, y, norm2=n):
+        print('y', y, 'norm2', n)
+
+match Vec(3, 4):
+    case Vec(z=z):
+        print('never: no attribute z')
+    case Vec(_, _):
+        print('two positional wildcards')
+
+class Thing:
+    pass
+
+t = Thing()
+t.kind = 'pipette'
+match t:
+    case Thing(kind='pipette'):
+        print('a pipette')
+
+match t:
+    case Thing(volume=v):
+        print('never')
+    case object():
+        print('an object')
+
+#===
+def what(v):
+    match v:
+        case bool(b):
+            return f'bool {b}'
+        case int(i):
+            return f'int {i}'
+        case float(f):
+            return f'float {f}'
+        case str(s):
+            return f'str {s!r}'
+        case bytes(b):
+            return f'bytes {b!r}'
+        case list(l):
+            return f'list {l}'
+        case tuple(t):
+            return f'tuple {t}'
+        case dict(d):
+            return f'dict {d}'
+        case set(s):
+            return f'set {sorted(s)}'
+        case frozenset(s):
+            return f'frozenset {sorted(s)}'
+        case _:
+            return 'other'
+
+[what(v) for v in (True, 3, 2.5, 'ab', b'ab', [1], (1,), {1: 2}, {3, 1}, frozenset({2}), None)]
+match 5:
+    case int(real=r, imag=i):
+        print(r, i)
+
+match 'Hello':
+    case str(upper=u):
+        print(u())
+
+#===
+class Level(int):
+    pass
+
+class Tag(str):
+    pass
+
+match Level(3):
+    case Level(n):
+        print('level', n, type(n).__name__)
+
+match Level(3):
+    case int(n):
+        print('int', n, type(n).__name__)
+
+match Tag('dna'):
+    case str(s):
+        print('str', s, type(s).__name__)
+
+match 3:
+    case Level():
+        print('never')
+    case int():
+        print('a plain int is not a Level')
+
+from enum import IntEnum
+class Prio(IntEnum):
+    LOW = 1
+    HIGH = 2
+
+match Prio.HIGH:
+    case Prio(p):
+        print('prio', p)
+
+match 2:
+    case Prio.HIGH:
+        print('2 == Prio.HIGH')
+
+#===
+class P:
+    def __init__(self):
+        self.x = 1
+
+match P():
+    case P(1):
+        print('never')
+
+class L:
+    __match_args__ = ['x']
+    x = 1
+
+match L():
+    case L(1):
+        print('never')
+
+class N:
+    __match_args__ = ('x', 2)
+    x = 1
+
+match N():
+    case N(1):
+        print('only the first name is read')
+    case _:
+        pass
+
+match N():
+    case N(1, 2):
+        print('never')
+
+class Q:
+    __match_args__ = ('x',)
+    x = 1
+
+match Q():
+    case Q(1, x=1):
+        print('never')
+
+match Q():
+    case Q(1, 2):
+        print('never')
+
+match 1:
+    case len():
+        print('never')
+
+match 1:
+    case int(1, 2):
+        print('never')
+
+match 'x':
+    case P(a):
+        print('never: isinstance fails before __match_args__ is read')
+    case _:
+        print('fine')
+
+#===
+import typing
+match 1:
+    case typing.Any():
+        print('never')
+
+match 1:
+    case typing.List():
+        print('never')
+
+class Tup:
+    __match_args__ = ('a', 'b')
+    a = 1
+
+match Tup():
+    case Tup(x, y):
+        print('never')
+    case Tup(x):
+        print('a only', x)
+
+#===
+class Exploding:
+    @property
+    def boom(self):
+        raise ValueError('boom')
+    @property
+    def missing(self):
+        raise AttributeError('missing')
+
+match Exploding():
+    case Exploding(missing=m):
+        print('never')
+    case Exploding(boom=b):
+        print('never')
+
+class Eq:
+    def __eq__(self, other):
+        print('Eq.__eq__ called')
+        return True
+
+match Eq():
+    case 42:
+        print('equal to 42')
+
+class Never:
+    def __eq__(self, other):
+        raise TypeError('cannot compare')
+
+match Never():
+    case 'x':
+        print('never')
+
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+    BLUE = 3
+
+def warm(c):
+    match c:
+        case Color.RED:
+            return 'warm'
+        case Color.GREEN | Color.BLUE:
+            return 'cool'
+        case _:
+            return 'unknown'
+
+[warm(c) for c in Color], warm(1)
+import math
+match 3.141592653589793:
+    case math.pi:
+        print('pi')
+
+class Limits:
+    class Temp:
+        MAX = 100
+
+match 100:
+    case Limits.Temp.MAX:
+        print('nested value pattern')
+
+#===
+match [3, 4]:
+    case [x, y] as point:
+        print(point, x, y)
+
+match 2:
+    case (1 | 2 | 3) as small:
+        print('small', small)
+
+match 2.5:
+    case int() | float() as num:
+        print('number', num)
+
+match (1, (2, 3)):
+    case (a, (b, c) as inner) as outer:
+        print(a, b, c, inner, outer)
+
+match 1:
+    case (1 as one) as same:
+        print(one, same)
+
+#===
+def pair(v):
+    match v:
+        case (a, 0) | (0, a):
+            return f'one zero, other {a}'
+        case [x, y] | (x, y, _):
+            return f'x={x} y={y}'
+    return 'no'
+
+pair((5, 0)), pair((0, 7)), pair([1, 2]), pair((1, 2, 3)), pair((1, 2, 3, 4))
+class Order:
+    match (1, 2, 1):
+        case (x, y, 0) | (y, x, 1):
+            pass
+
+[k for k in vars(Order) if not k.startswith('__')]
+Order.x, Order.y
+class Order2:
+    match {'b': 1, 'a': 2}:
+        case {'b': b, 'a': a}:
+            pass
+
+[k for k in vars(Order2) if not k.startswith('__')]
+#===
+match = [1, 2, 3]
+match[0]
+match[1:]
+case = 'case'
+case
+match, case
+def match(x):
+    return x * 2
+
+match(21)
+match (21)
+print(match(1))
+match: int = 5
+match
+#===
+match = 'a'
+case = 'b'
+match match:
+    case 'b':
+        print('never')
+    case case:
+        print('captured into case:', case)
+
+match, case
+#===
+from types import SimpleNamespace
+match = SimpleNamespace(case=1)
+match.case
+match.case = 2
+match.case
+_ = 'kept'
+match 99:
+    case _:
+        print('wildcard binds nothing')
+
+_
+#===
+def f(v):
+    match v:
+        case [a, b]:
+            pass
+        case _:
+            pass
+    return a
+
+f([1, 2])
+f(5)
+def g(v):
+    global gx
+    match v:
+        case int(gx):
+            return 'bound'
+
+g(3), gx
+def outer():
+    n = 0
+    def inner(v):
+        nonlocal n
+        match v:
+            case [n, *_]:
+                pass
+    inner([9, 8])
+    return n
+
+outer()
+#===
+def classify(xs):
+    out = []
+    for x in xs:
+        match x:
+            case 0:
+                continue
+            case 'stop':
+                break
+            case int(n) if n < 0:
+                out.append('neg')
+            case int():
+                out.append('pos')
+            case _:
+                return 'bad item ' + repr(x)
+    return out
+
+classify([1, 0, -2, 3, 'stop', 4])
+classify([1, 2.5])
+def nested(v):
+    match v:
+        case [x, y]:
+            match x, y:
+                case (0, 0):
+                    return 'origin'
+                case (0, _) | (_, 0):
+                    return 'axis'
+            return 'plane'
+
+nested([0, 0]), nested([0, 3]), nested([2, 3]), nested(5)
+#===
+def tokens(items):
+    for item in items:
+        match item:
+            case int(n):
+                yield n
+            case [*more]:
+                yield from tokens(more)
+            case str(s) if s:
+                got = yield s
+                if got is not None:
+                    yield 'sent ' + got
+            case _:
+                pass
+
+list(tokens([1, [2, 'a', [3]], '', 4]))
+g = tokens(['x', 5])
+next(g)
+g.send('hi')
+next(g)
+#===
+def gen(v):
+    match v:
+        case [x, *_]:
+            yield x
+    yield 'end'
+
+list(gen([1, 2])), list(gen('no'))
+def gen2(v):
+    try:
+        match v:
+            case {'a': a}:
+                yield a
+                raise KeyError('after')
+    except KeyError as e:
+        yield 'caught ' + str(e)
+    finally:
+        yield 'finally'
+
+list(gen2({'a': 1}))
+#===
+match 3:
+    case 3:
+        'three'
+    case _:
+        'other'
+
+match 'q':
+    case str(s):
+        s * 2
+        len(s)
+
+#===
+def command(cmd):
+    match cmd.split():
+        case [action]:
+            return f'just {action}'
+        case ['go', direction] if direction in ('north', 'south'):
+            return f'going {direction}'
+        case ['go', _]:
+            return "can't go that way"
+        case ['drop', *objects]:
+            return f'dropping {len(objects)}: {objects}'
+        case ['pipette', vol, 'into', well]:
+            return f'{vol} into {well}'
+        case []:
+            return 'nothing'
+        case _:
+            return f'unknown: {cmd!r}'
+
+[command(c) for c in ('look', 'go north', 'go up', 'drop a b c', 'pipette 5uL into A1', '', 'fly away now please')]
+#===
+import collections.abc as cabc
+class Seq(cabc.Sequence):
+    def __init__(self, *items):
+        self.items = list(items)
+    def __len__(self):
+        print('len')
+        return len(self.items)
+    def __getitem__(self, i):
+        print('getitem', i)
+        return self.items[i]
+    def __iter__(self):
+        print('iter')
+        return iter(self.items)
+
+match Seq(1, 2, 3):
+    case [*_]:
+        print('any sequence')
+
+match Seq(1, 2, 3):
+    case [*rest]:
+        print(rest)
+
+match Seq(1, 2, 3):
+    case [a, *rest]:
+        print(a, rest)
+
+match Seq(1, 2, 3):
+    case [a, *_]:
+        print(a)
+
+match Seq(1, 2, 3):
+    case [a, *_, b]:
+        print(a, b)
+
+match Seq(1, 2, 3):
+    case [_, _, _]:
+        print('three')
+
+match Seq(1, 2, 3):
+    case [a, b]:
+        print('never')
+
+#===
+import collections.abc as cabc
+class Map(cabc.Mapping):
+    def __init__(self, **kw):
+        self.d = kw
+    def __len__(self):
+        print('len')
+        return len(self.d)
+    def __getitem__(self, k):
+        print('getitem', k)
+        return self.d[k]
+    def __iter__(self):
+        print('iter')
+        return iter(self.d)
+    def get(self, k, default=None):
+        print('get', k, type(default).__name__)
+        return self.d.get(k, default)
+    def keys(self):
+        print('keys')
+        return self.d.keys()
+
+match Map(a=1, b=2):
+    case {}:
+        print('any mapping')
+
+match Map(a=1, b=2):
+    case {'a': x}:
+        print(x)
+
+match Map(a=1, b=2):
+    case {**rest}:
+        print(rest)
+
+match Map(a=1, b=2):
+    case {'a': x, **rest}:
+        print(x, rest)
+
+match Map(a=1, b=2):
+    case {'z': x}:
+        print('never')
+
+match Map(a=1):
+    case {'a': _, 'b': _}:
+        print('never')
+
+#===
+from collections import UserDict, UserList, ChainMap
+match UserDict({'k': 1}):
+    case {'k': v}:
+        print('UserDict', v)
+
+match UserList([1, 2]):
+    case [a, b]:
+        print('UserList', a, b)
+
+match ChainMap({'a': 1}, {'b': 2}):
+    case {'b': b, **rest}:
+        print('ChainMap', b, rest)
+
+class Registered:
+    def __len__(self):
+        return 1
+    def __getitem__(self, i):
+        if i == 0:
+            return 'only'
+        raise IndexError(i)
+
+match Registered():
+    case [x]:
+        print('never: not a sequence yet')
+    case _:
+        print('not a sequence')
+
+import collections.abc as cabc
+cabc.Sequence.register(Registered)
+match Registered():
+    case [x]:
+        print('now a sequence', x)
+
+#===
+def p(v):
+    match v:
+        case {'x': x} if x > 0:
+            return 'positive x'
+        case {'x': x}:
+            return 'x is ' + str(x)
+        case [1, *_] | (2, *_):
+            return 'starts with 1 or 2'
+        case str() | bytes():
+            return 'text'
+    return 'nothing'
+
+[p(v) for v in ({'x': 1}, {'x': -1}, [1, 9], (2, 9), [3], 'abc', b'', 3.5)]
+#===
+match x:
+    case y:
+        pass
+    case 1:
+        pass
+
+match x:
+    case _:
+        pass
+    case 1:
+        pass
+
+match x:
+    case [a, a]:
+        pass
+
+match x:
+    case 1 | a:
+        pass
+
+match x:
+    case [x, (1 as x) | (2 as x)]:
+        pass
+
+match x:
+    case (x) | (y):
+        pass
+
+print('the statements above were refused, so x is unbound')
+x
+#===
+def check(src):
+    try:
+        exec(src, {})
+        print('ok')
+    except SyntaxError as e:
+        print(type(e).__name__, '|', e.args[0])
+
+check("match x:\n    case y:\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case _:\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case x:\n        pass\n    case _:\n        pass\n")
+check("match x:\n    case (x):\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case (x as y):\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case [x] | x:\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case x | 1:\n        pass\n")
+check("match x:\n    case _ | 1:\n        pass\n")
+check("match x:\n    case [x | 1]:\n        pass\n")
+check("match x:\n    case (x) | (y):\n        pass\n")
+check("match x:\n    case [a, a]:\n        pass\n")
+check("match x:\n    case [a, *a]:\n        pass\n")
+check("match x:\n    case {'k': a, **a}:\n        pass\n")
+check("match x:\n    case Point(a, y=a):\n        pass\n")
+check("match x:\n    case [a, b] as a:\n        pass\n")
+check("match x:\n    case [x, (1 as x) | (2 as x)]:\n        pass\n")
+check("match x:\n    case 1 | a:\n        pass\n")
+check("match x:\n    case (1 as a) | (2 as b):\n        pass\n")
+check("match x:\n    case [a, b] | [a]:\n        pass\n")
+check("match x:\n    case {'a': 1, 'a': 2}:\n        pass\n")
+check("match x:\n    case {1: 1, True: 2}:\n        pass\n")
+check("match x:\n    case {1: 1, 1.0: 2}:\n        pass\n")
+check("match x:\n    case {-0: 1, 0: 2}:\n        pass\n")
+check("match x:\n    case {b'k': 1, 'k': 2, b'k': 3}:\n        pass\n")
+check("match x:\n    case Point(x=1, x=2):\n        pass\n")
+check("match x:\n    case C(a=_, b=_, a=_):\n        pass\n")
+check("match x:\n    case [*a, *b]:\n        pass\n")
+check("match x:\n    case [*_, 1, *_]:\n        pass\n")
+check("match x:\n    case f'x':\n        pass\n")
+check("match x:\n    case 'a' f'b{x}':\n        pass\n")
+check("match x:\n    case {f'k': 1}:\n        pass\n")
+check("match x:\n    case 1 + 2:\n        pass\n")
+check("match x:\n    case -1 - 2:\n        pass\n")
+check("match x:\n    case 1 as _:\n        pass\n")
+check("match x:\n    case Point(x=1, 2):\n        pass\n")
+check("match x:\n    case __debug__:\n        pass\n")
+check("match x:\n    case Point(__debug__=1):\n        pass\n")
+check("match x:\n    case 1 as __debug__:\n        pass\n")
+check("match x:\n    case [*__debug__]:\n        pass\n")
+check("match x:\n    case b'a' 'b':\n        pass\n")
+check("match x:\n    case x if x:\n        pass\n    case 1:\n        pass\n")
+check("match x:\n    case (a, b) | (b, a):\n        pass\n")
+check("match x:\n    case {'a': 1, **rest,}:\n        pass\n")
+check("match x:\n    case 1 | 2 as y:\n        pass\n")
+check("match x:\n    case (1 as x) as y:\n        pass\n")
+check("match x:\n    case True | False | None:\n        pass\n")
+check("match x:\n    case a.b.c(1, 2, k=3):\n        pass\n")
+check("match x:\n    case - 1:\n        pass\n")
+check("match x:\n    case {A.b: 1, A.b: 2}:\n        pass\n")
+check("match x:\n    case 1, *_:\n        pass\n")
+#===
+def kind(src):
+    try:
+        exec(src, {})
+        print('ok')
+    except SyntaxError as e:
+        print(type(e).__name__)
+
+kind("match x:\n    case -x:\n        pass\n")
+kind("match x:\n    case _.x:\n        pass\n")
+kind("match x:\n    case _():\n        pass\n")
+kind("match x:\n    case 1 as y.z:\n        pass\n")
+kind("match x:\n    case 1 as (y):\n        pass\n")
+kind("match x:\n    case {**_}:\n        pass\n")
+kind("match x:\n    case {**rest, 'a': 1}:\n        pass\n")
+kind("match x:\n    case {**rest.x}:\n        pass\n")
+kind("match x:\n    case *x:\n        pass\n")
+kind("match x:\n    case (*x):\n        pass\n")
+kind("match x:\n    case [*x.y]:\n        pass\n")
+kind("match x:\n    case [*(a)]:\n        pass\n")
+kind("match x:\n    case {x: 1}:\n        pass\n")
+kind("match x:\n    case 1 2:\n        pass\n")
+kind("match x:\n    case None as x as y:\n        pass\n")
+kind("match x:\n    case 1:\n        pass\n    else:\n        pass\n")
+kind("match x:\n    case:\n        pass\n")
+kind("match x:\n    case not 1:\n        pass\n")
+kind("match x:\n    case a[0]:\n        pass\n")
+kind("match x:\n    case a.b[0]:\n        pass\n")
+kind("match x:\n    case --1:\n        pass\n")
+kind("match x:\n    case +1:\n        pass\n")
+kind("match x:\n    case Point(**rest):\n        pass\n")
+kind("match x:\n    case Point(*rest):\n        pass\n")
+kind("match x:\n    case Point(a.b=1):\n        pass\n")
+kind("match x:\n    case ...:\n        pass\n")
+kind("match x:\n    case {...: 1}:\n        pass\n")
+kind("match x:\n    case x = 1:\n        pass\n")
+kind("match x:\n    case lambda: 1:\n        pass\n")
+kind("match x:\n    case [1, 2] if x := 1:\n        pass\n")
+kind("match *x:\n    case 1:\n        pass\n")
+kind("match x\n    case 1:\n        pass\n")
+kind("match x:\n    pass\n")
+kind("match x:\npass\n")
+kind("match x:\n    case 1:\n    pass\n")
+kind("match x:\n    case 1:\n")
+kind("match x:")
+kind("match x: pass\n")
+kind("if True: match x:\n    case 1: pass\n")
+kind("match x:\n    case 1: pass\n    print(2)\n")
+kind("match x:\n    case 1: match y:\n        case 2: pass\n")
+kind("match x:\n    case 1: pass\n")
+kind("match x:\n    case 1: pass; pass\n")
+kind("match x:\n    case 1:\n        pass\n\n    case 2:\n        pass\n")
+#===
+match x:
+    case x if x:
+        print('guarded capture first is fine')
+    case 1:
+        pass
+
+match 1:
+    case x:
+        print('a capture last is fine', x)
+
+match 1:
+    case (a, b) | (b, a):
+        pass
+    case _:
+        print('names in another order are the same names')
+
+match 1:
+    case {'a': 1, **rest,}:
+        pass
+    case _:
+        print('trailing comma after **rest')
+
+match 2:
+    case True | False | None:
+        pass
+    case 1 | 2 as y:
+        print('y', y)
+
+#===
+match = {'case': 1}
+match['case']
+match x:
+    case 1:
+        pass
+
+print('after a NameError in the subject')
+#===
+# boa: python
+from dataclasses import dataclass
+@dataclass
+class Well:
+    row: str
+    col: int
+
+def where(w):
+    match w:
+        case Well(row='A', col=c):
+            return f'top row, column {c}'
+        case Well(r, 1):
+            return f'first column, row {r}'
+        case {'row': r, **rest}:
+            return f'dict row {r} {rest}'
+        case [r, c, *_]:
+            return f'list {r}{c}'
+    return 'unknown'
+
+where(Well('A', 5)), where(Well('C', 1)), where({'row': 'B', 'col': 2}), where(['D', 4, 'x']), where(7)
+match = 1
+case = 2
+match + case
+#===
+def counter():
+    n = 0
+    def bump(event):
+        nonlocal n
+        match event:
+            case 'inc':
+                n += 1
+            case ('add', int(k)):
+                n += k
+            case 'reset':
+                n = 0
+        return n
+    return bump
+
+b = counter()
+b('inc'), b(('add', 5)), b('noop'), b('reset'), b('inc')
+#===
+x = 'orig'
+match [1, 2]:
+    case [x, 3]:
+        print('never')
+
+x
+match [5, 2]:
+    case [y, 1] | [y, 2]:
+        print('second alternative', y)
+
+match [5, 2]:
+    case [z, 1] | [z, 3]:
+        print('never')
+
+'z' in globals()
+match True:
+    case 1:
+        print('True == 1')
+
+match float('nan'):
+    case 0.0:
+        print('never')
+    case float(f) if f != f:
+        print('nan is not equal to itself')
+
+match b'a':
+    case 'a':
+        print('never: bytes are not str')
+    case b'a':
+        print('bytes')
+
+match {1: 2}.keys():
+    case [k]:
+        print('never: a view is not a sequence')
+    case _:
+        print('keys view')
+
+class Tag(str):
+    pass
+
+match Tag('ab'):
+    case [a, b]:
+        print('never: a str subclass is not a sequence')
+    case str():
+        print('a Tag is a str')
+
+#===
+class Probe:
+    def __init__(self):
+        self.reads = []
+    @property
+    def a(self):
+        self.reads.append('a')
+        return 1
+    @property
+    def b(self):
+        self.reads.append('b')
+        return 2
+
+p = Probe()
+match p:
+    case Probe(a=0, b=2):
+        print('never')
+    case Probe(b=2, a=1):
+        print('matched')
+
+p.reads
+class Lim:
+    v = 1
+
+hits = []
+for limit in (1, 2, 3):
+    Lim.v = limit
+    match 2:
+        case Lim.v:
+            hits.append(limit)
+
+hits
+def noisy(tag, result):
+    print('guard', tag)
+    return result
+
+match [1, 2]:
+    case [1] if noisy('a', True):
+        pass
+    case [1, _] if noisy('b', False):
+        pass
+    case [_, 2] if noisy('c', True):
+        print('third case')
+    case _ if noisy('d', True):
+        pass
+
+#===
+class Base:
+    __match_args__ = ('a',)
+    def __init__(self, a, b=0):
+        self.a = a
+        self.b = b
+
+class Child(Base):
+    pass
+
+class Plain(Base):
+    __match_args__ = ()
+
+match Child(1, 2):
+    case Base(a):
+        print('base pattern on a child', a)
+
+match Child(1, 2):
+    case Child(a, b=b):
+        print('inherited __match_args__', a, b)
+
+match Plain(1):
+    case Plain(a):
+        print('never')
+
+class MyInt(int):
+    __match_args__ = ('real', 'imag')
+
+match MyInt(7):
+    case MyInt(r, i):
+        print('own __match_args__ instead of the subject', r, i)
+
+from dataclasses import dataclass, field
+@dataclass(match_args=False)
+class Opaque:
+    x: int
+
+match Opaque(1):
+    case Opaque(x=x):
+        print('keywords still work', x)
+
+match Opaque(1):
+    case Opaque(x):
+        print('never')
+
+@dataclass
+class Assay:
+    name: str
+    wells: list = field(default_factory=list)
+    _: int = field(default=0, kw_only=True)
+    note: str = field(default='', kw_only=True)
+
+Assay.__match_args__
+match Assay('bradford', ['A1'], note='rerun'):
+    case Assay(n, [w], note=note):
+        print(n, w, note)
+
+#===
+import collections.abc as cabc
+def what(v):
+    match v:
+        case cabc.Mapping():
+            return 'mapping'
+        case cabc.Sequence() if not isinstance(v, str):
+            return 'sequence'
+        case cabc.Sized():
+            return 'sized'
+        case cabc.Iterable():
+            return 'iterable'
+        case cabc.Callable():
+            return 'callable'
+        case _:
+            return 'other'
+
+[what(v) for v in ({}, [], (), 'ab', {1}, iter([]), len, 5)]
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+
+match Color.GREEN:
+    case Color(name=n, value=v):
+        print(n, v)
+
+match Color:
+    case type():
+        print('an enum class is a type')
+
+match int:
+    case type(__name__=n):
+        print('type named', n)
+
+#===
+def first_even(rows):
+    for row in rows:
+        match row:
+            case [int(a), int(b)] if a % 2 == 0:
+                return a
+            case [int(a), int(b)] if b % 2 == 0:
+                return b
+    return None
+
+first_even([[1, 3], [5, 6], [8, 1]]), first_even([]), first_even([[1, 'x']])
+def summarize(readings):
+    total = 0
+    count = 0
+    for r in readings:
+        match r:
+            case {'od': float(od) | int(od), 'flag': 'ok'}:
+                total += od
+                count += 1
+            case {'od': _, 'flag': flag}:
+                print('skipped', flag)
+            case _:
+                print('malformed', r)
+    return total / count if count else None
+
+summarize([{'od': 0.5, 'flag': 'ok'}, {'od': 1, 'flag': 'ok'}, {'od': 2.0, 'flag': 'bubble'}, {'od': 'x'}])
+#===
+class EvenMeta(type):
+    def __instancecheck__(cls, obj):
+        return isinstance(obj, int) and obj % 2 == 0
+
+class Even(metaclass=EvenMeta):
+    pass
+
+def parity(n):
+    match n:
+        case Even():
+            return 'even'
+        case int():
+            return 'odd'
+
+[parity(n) for n in range(4)]
+match n := 4:
+    case Even() if n > 2:
+        print('even and big', n)
+

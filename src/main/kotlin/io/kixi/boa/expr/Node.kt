@@ -500,6 +500,81 @@ data class WhenExpr(
     val orElse: List<Stmt>
 ) : Node
 
+// ── match (Python's structural pattern matching, PEP 634) ──────────────────
+
+/**
+ * A `case` clause's pattern, CPython's `pattern` AST. The parser has already
+ * made CPython's compile-time checks (one binding per name, the same names in
+ * every alternative of an or-pattern, irrefutable patterns only last, no
+ * repeated mapping keys or class keywords), so the interpreter only matches.
+ */
+sealed interface Pattern
+
+/**
+ * A literal (`404`, `-1.5`, `"on"`, `b"\x00"`) or a dotted name
+ * (`Color.RED`), matched with `subject == value`. A dotted name is looked
+ * up each time the pattern is tried.
+ */
+data class MatchValue(val value: Node) : Pattern
+
+/** `None`, `True` or `False`, matched with `is`. */
+data class MatchSingleton(val value: Any?) : Pattern
+
+/**
+ * `[a, *rest]`, `(x, y)`, `a, b`: a sequence that is not a str or bytes,
+ * whose items match [patterns]; at most one of them is a [MatchStar].
+ */
+data class MatchSequence(val patterns: List<Pattern>) : Pattern
+
+/** `*name`, or `*_` (null [name]), in a sequence pattern: the items left over, as a list. */
+data class MatchStar(val name: String?) : Pattern
+
+/**
+ * `{"id": id, Color.RED: v, **rest}`: a mapping holding every one of [keys]
+ * (literals or dotted names), whose values match [patterns]; [rest], when
+ * given, binds a dict of the other entries.
+ */
+data class MatchMapping(val keys: List<Node>, val patterns: List<Pattern>, val rest: String?) : Pattern
+
+/**
+ * `Point(0, y=y)`: an instance of [cls] (a name or dotted name) whose
+ * attributes match: positional [patterns] through the class's
+ * `__match_args__` (or the subject itself for `int(x)` and the other
+ * built-in types that match themselves), then each of [kwdAttrs] against
+ * the [kwdPatterns] at the same index.
+ */
+data class MatchClass(
+    val cls: Node,
+    val patterns: List<Pattern>,
+    val kwdAttrs: List<String>,
+    val kwdPatterns: List<Pattern>
+) : Pattern
+
+/**
+ * `pattern as name`; a capture pattern `name` when [pattern] is null; the
+ * wildcard `_` when both are null.
+ */
+data class MatchAs(val pattern: Pattern?, val name: String?) : Pattern
+
+/**
+ * `p1 | p2 | ...`: the first alternative that matches. Every alternative
+ * binds the same names; [names] lists them in the first alternative's order,
+ * the order CPython stores them in.
+ */
+data class MatchOr(val patterns: List<Pattern>, val names: List<String>) : Pattern
+
+/** One `case pattern [if guard]: body`. */
+data class MatchCase(val pattern: Pattern, val guard: Node?, val body: List<Stmt>)
+
+/**
+ * The `match` statement (Python 3.10+, PEP 634): [subject] is evaluated
+ * once, then each case is tried in order; the first whose pattern matches
+ * binds its names and, when its guard holds, runs its body. The names stay
+ * bound afterwards, as assignments do (also when the guard then fails).
+ * `match` and `case` are soft keywords: anywhere else they are names.
+ */
+data class Match(val subject: Node, val cases: List<MatchCase>, val pos: Int) : Stmt
+
 // ── Type rules (Boa extension: a type plus a constraint to honor) ───────────
 
 /**

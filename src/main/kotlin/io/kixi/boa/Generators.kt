@@ -12,7 +12,7 @@ import java.util.IdentityHashMap
  * The interpreter runs statements recursively on the JVM stack, which cannot
  * stop part way and continue later. So a generator's body runs here, on a
  * small machine over the same statements: each compound statement that holds
- * a `yield` (`for`, `while`, `if`, `try`, `with`, a `when` statement) becomes
+ * a `yield` (`for`, `while`, `if`, `try`, `with`, `match`, a `when` statement) becomes
  * a [Block] on an explicit stack, and the machine can stop at a `yield` with
  * its whole position in that stack. Every statement without a `yield` runs in
  * the interpreter as usual, whole loops and called functions included, so the
@@ -232,6 +232,7 @@ internal class GeneratorRunner(
                 )
                 push(Seq(body ?: emptyList()))
             }
+            is Match -> guarded { push(Seq(interp.matchBody(stmt) ?: emptyList())) }
             else -> error("yield in an unexpected statement: $stmt") // the parser allows no other
         }
     }
@@ -456,6 +457,7 @@ internal class GeneratorRunner(
                     anyYield(stmt.orElse) || anyYield(stmt.finalBody)
             is With -> anyYield(stmt.body)
             is WhenStmt -> stmt.branches.any { anyYield(it.body) } || (stmt.orElse?.let { anyYield(it) } ?: false)
+            is Match -> stmt.cases.any { anyYield(it.body) }
             else -> false
         }
     }
