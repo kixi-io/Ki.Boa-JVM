@@ -1,3 +1,20 @@
+# Type hints (Nov 2026)
+
+- Typed Python runs as written: `list[int]`, `dict[str, float]`, `tuple[int, ...]`, `int | None`,
+  `-> None`, string forward references (`Optional["Node"]`), `from __future__ import annotations`,
+  and the `typing` module (`Optional`, `Union`, `List`, `Callable`, `Iterable`, `Literal`,
+  `TypeVar`, `Generic`, `Protocol`, `NewType`, `cast`, ...). `__future__` is a module.
+- Enforcement: an int satisfies `float` (PEP 484's numeric tower, Dan 2026-11-01; was refused);
+  generics are checked by their container only; an undefined forward reference checks nothing.
+- `__annotations__` on functions, classes and modules; `self.x: int = 0`; generic classes
+  (`Stack[int]()`, `__parameters__`, `__class_getitem__`); `...` and `Ellipsis`; a class's
+  namespace starts with `__module__`.
+- Standard library modules may now be written in Boa (`io/kixi/boa/lib/<name>.boa`), loaded
+  after the Kotlin ones.
+- `harness/oracle.py` keeps `from __future__` imports in force within a REPL case, as CPython's
+  console does.
+- Design: `docs/BoaTyping-design.md`. Test: cross-check corpus `typing_cases.txt`.
+
 # RevDB and KQ from Boa (Nov 2026)
 
 - `db`, bound by the host (LabNexus): `db.kq(lang KQ { from c in compounds where c.mw < $limit select c.name })`,
