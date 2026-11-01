@@ -1,3 +1,24 @@
+# itertools, functools, operator, and missing builtins (Nov 2026)
+
+- `itertools`, all of CPython 3.12's (`count`, `cycle`, `repeat`, `accumulate`, `batched`, `chain`,
+  `compress`, `dropwhile`, `filterfalse`, `groupby`, `islice`, `pairwise`, `starmap`, `takewhile`,
+  `tee`, `zip_longest`, `product`, `permutations`, `combinations`,
+  `combinations_with_replacement`), written in Boa (`io/kixi/boa/lib/itertools.boa`). Arguments are
+  checked at the call, as in CPython; the objects are generators, so their reprs differ.
+- `functools`: `reduce`, `partial`, `wraps`, `update_wrapper`, `lru_cache` (CPython's keys, so
+  `f(4)` and `f(4.0)` are separate entries; `cache_info`, `cache_clear`; binds as a method),
+  `cache`, `cached_property`, `total_ordering`, `cmp_to_key`.
+- `operator`: the operators as functions (through the same code as the operators, so quantities
+  work), the in-place forms, `itemgetter`, `attrgetter` (dotted names), `methodcaller`.
+- Builtins: `pow` (three-argument and modular inverse), `divmod`, `bin`, `hex`, `oct`, `slice`
+  (with `indices`), `frozenset` (hashable; results follow the left operand), `vars`, `dir`,
+  `globals`, `locals`, `eval`, `exec`, `exit`, `quit`; sets gain `isdisjoint` and the `_update`
+  methods. `globals()` and `locals()` are snapshots; `dir()` of a builtin value lists its public
+  methods only.
+- `PyCallable` and `PyInstanceBinding` (`PyObject.kt`): Kotlin objects scripts call, and that bind
+  when read through an instance.
+- Tests: cross-check corpora `itertools_cases.txt`, `functools_cases.txt`, `builtins_cases.txt`.
+
 # Type hints (Nov 2026)
 
 - Typed Python runs as written: `list[int]`, `dict[str, float]`, `tuple[int, ...]`, `int | None`,
