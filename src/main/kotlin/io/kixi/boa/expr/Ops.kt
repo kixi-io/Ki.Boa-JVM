@@ -53,6 +53,8 @@ object Ops {
         TokenType.AMP -> amp(l, r)
         TokenType.CARET -> caret(l, r)
         TokenType.LSHIFT, TokenType.RSHIFT -> shift(op, l, r)
+        // Matrix multiplication: no built-in type has it (a class gives it with __matmul__).
+        TokenType.AT -> unsupported("@", l, r)
         TokenType.DOTDOT -> rangeLiteral(l, r, inclusive = true)
         TokenType.DOTDOTLT -> rangeLiteral(l, r, inclusive = false)
         else -> throw IllegalStateException("bad binary op $op")
@@ -416,8 +418,8 @@ object Ops {
     fun setItem(target: Any?, index: Any?, value: Any?) {
         when (target) {
             is MutableList<*> -> {
-                if (index is BoaSlice)
-                    throw BoaUnsupported("slice assignment is not yet supported")
+                @Suppress("UNCHECKED_CAST")
+                if (index is BoaSlice) return assignSlice(target as MutableList<Any?>, index, value)
                 val i = intIndex(index, "list")
                 val j = normIndex(i, target.size)
                     ?: throw IndexError("list assignment index out of range")
@@ -428,6 +430,73 @@ object Ops {
             is BoaTuple -> throw TypeError("'tuple' object does not support item assignment")
             is String -> throw TypeError("'str' object does not support item assignment")
             else -> throw TypeError("'${Py.typeName(target)}' object does not support item assignment")
+        }
+    }
+
+    /**
+     * `xs[a:b] = items` and `xs[a:b:c] = items`, as CPython's list does: the
+     * items are read first (so `xs[1:3] = xs` sees the old list); a simple
+     * slice (step 1) is replaced by any number of items, inserting when it
+     * is empty (`xs[5:] = [7]` appends); an extended slice takes exactly as
+     * many items as it selects.
+     */
+    private fun assignSlice(list: MutableList<Any?>, s: BoaSlice, value: Any?) {
+        val items = ArrayList<Any?>()
+        val it = try {
+            Py.iterator(value)
+        } catch (e: TypeError) {
+            throw TypeError("can only assign an iterable")
+        }
+        while (it.hasNext()) items.add(it.next())
+        val step = s.step
+        if (step == null || step == BigInteger.ONE) {
+            val len = list.size
+            fun clamp(v: BigInteger?, default: Int): Int {
+                if (v == null) return default
+                val big = if (v.signum() < 0) v.add(BigInteger.valueOf(len.toLong())) else v
+                return when {
+                    big.signum() < 0 -> 0
+                    big > BigInteger.valueOf(len.toLong()) -> len
+                    else -> big.toInt()
+                }
+            }
+            val start = clamp(s.lower, 0)
+            val stop = maxOf(start, clamp(s.upper, len))
+            list.subList(start, stop).clear()
+            list.addAll(start, items)
+            return
+        }
+        val indices = sliceIndices(list.size, s)
+        if (indices.size != items.size) throw ValueError(
+            "attempt to assign sequence of size ${items.size} to extended slice of size ${indices.size}"
+        )
+        for (k in indices.indices) list[indices[k]] = items[k]
+    }
+
+    /**
+     * `del container[index]`: a list's item or slice, a dict's key, with
+     * CPython's errors (note its two wordings: a tuple or str "doesn't
+     * support item deletion", anything else "does not").
+     */
+    fun delItem(target: Any?, index: Any?) {
+        when (target) {
+            is MutableList<*> -> {
+                if (index is BoaSlice) {
+                    val indices = sliceIndices(target.size, index)
+                    for (i in indices.sortedDescending()) target.removeAt(i)
+                    return
+                }
+                val i = intIndex(index, "list")
+                val j = normIndex(i, target.size) ?: throw IndexError("list assignment index out of range")
+                target.removeAt(j)
+            }
+            is BoaDict -> {
+                if (!target.contains(index)) throw KeyError(index)
+                target.delItem(index)
+            }
+            is BoaTuple -> throw TypeError("'tuple' object doesn't support item deletion")
+            is String -> throw TypeError("'str' object doesn't support item deletion")
+            else -> throw TypeError("'${Py.typeName(target)}' object does not support item deletion")
         }
     }
 

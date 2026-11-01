@@ -1,0 +1,141 @@
+#===
+def shout(f):
+    def wrapper(*args, **kwargs):
+        return f(*args, **kwargs).upper()
+    return wrapper
+
+@shout
+def greet(name):
+    return 'hi ' + name
+
+greet('cal')
+greet.__name__
+#===
+calls = []
+def tag(label):
+    calls.append('make ' + label)
+    def deco(f):
+        calls.append('apply ' + label)
+        return f
+    return deco
+
+@tag('a')
+@tag('b')
+def f():
+    return 1
+
+calls
+f()
+#===
+registry = {}
+def register(cls):
+    registry[cls.__name__] = cls
+    return cls
+
+@register
+class Plate:
+    wells = 96
+
+registry['Plate'].wells
+@(lambda f: 42)
+def replaced():
+    pass
+
+replaced
+#===
+class Sample:
+    def __init__(self, conc):
+        self._conc = conc
+    @property
+    def conc(self):
+        return self._conc
+    @conc.setter
+    def conc(self, v):
+        if v < 0:
+            raise ValueError('negative')
+        self._conc = v
+    @conc.deleter
+    def conc(self):
+        print('deleting')
+        del self._conc
+    @property
+    def doubled(self):
+        return self._conc * 2
+
+s = Sample(3)
+s.conc, s.doubled
+s.conc = 5
+s.conc
+s.conc = -1
+s.doubled = 1
+del s.doubled
+type(Sample.conc).__name__, isinstance(Sample.conc, property)
+Sample.conc.fget.__name__
+del s.conc
+s.conc
+#===
+class Units:
+    factor = 1000
+    @staticmethod
+    def ml_to_ul(ml):
+        return ml * 1000
+    @classmethod
+    def make(cls, n):
+        return cls(), n
+    def __init__(self):
+        self.made = True
+
+Units.ml_to_ul(2), Units().ml_to_ul(3)
+u, n = Units.make(4)
+type(u).__name__, n
+u2, n2 = Units().make(5)
+n2
+class Sub(Units):
+    pass
+
+type(Sub.make(1)[0]).__name__
+staticmethod()
+classmethod(1, 2)
+Units.__dict__ if False else 'skip'
+#===
+class C:
+    @property
+    def p(self):
+        raise AttributeError('inner')
+    w = property()
+
+c = C()
+c.p
+c.w
+c.w = 1
+#===
+def outer():
+    @shout
+    def inner():
+        return 'x'
+    return inner()
+
+def shout(f):
+    return lambda: f().upper()
+
+outer()
+#===
+class Base:
+    @property
+    def name(self):
+        return 'base'
+    @classmethod
+    def kind(cls):
+        return cls.__name__
+
+class Derived(Base):
+    @property
+    def name(self):
+        return 'derived/' + super().name
+    @classmethod
+    def kind(cls):
+        return 'D:' + super().kind()
+
+Derived().name
+Derived.kind()
+Derived().kind()

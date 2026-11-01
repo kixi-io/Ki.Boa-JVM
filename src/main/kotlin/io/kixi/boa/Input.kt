@@ -186,6 +186,9 @@ object Input {
         /** True when the line's first token is a block-introducing keyword. */
         val startsCompound: Boolean
 
+        /** True when the line is a decorator (`@property`), which belongs with the `def` or `class` below it. */
+        val startsDecorator: Boolean
+
         /** True when the line's first token is `elif`, `else`, `except` or `finally` (attaches to a prior chunk). */
         val startsContinuationClause: Boolean
 
@@ -205,6 +208,7 @@ object Input {
                     startsWithWord(trimmed, "while") || startsWithWord(trimmed, "for") ||
                     startsWithWord(trimmed, "def") || startsWithWord(trimmed, "class") ||
                     startsWithWord(trimmed, "try") || startsWithWord(trimmed, "with"))
+            startsDecorator = !openBefore && trimmed.startsWith("@")
             // `except` and `finally` attach to a `try` as `elif`/`else` attach to an `if`.
             startsContinuationClause = !openBefore && (
                 startsWithWord(trimmed, "elif") || startsWithWord(trimmed, "else") ||
@@ -245,7 +249,7 @@ object Input {
             val info = LineInfo(line, scanner)
             lines.add(line)
             val open = scanner.depth > 0 || scanner.inLiteral
-            if (lines.size == 1 && info.startsCompound) blockMode = true
+            if (lines.size == 1 && (info.startsCompound || info.startsDecorator)) blockMode = true
             if (!startedInBrackets && !open && info.endsWithColon) blockMode = true
             continuation = info.continuation
             return !open && !continuation && (!blockMode || info.isBlank)
@@ -319,6 +323,9 @@ object Input {
         val pendingTrivia = ArrayList<LocatedChunk>()
         val scanner = Scanner()
         var continuation = false
+        // The chunk so far ends with a decorator line, so the next top-level
+        // line (another decorator, or the `def` or `class`) belongs to it.
+        var decorating = false
 
         fun flushCur() {
             if (cur.isNotEmpty()) {
@@ -348,6 +355,14 @@ object Input {
                     flushTriviaAsChunks()
                     curStart = lineNo
                     cur.add(line)
+                    decorating = info.startsDecorator
+                }
+
+                decorating -> {
+                    for (t in pendingTrivia) cur.add(t.src)
+                    pendingTrivia.clear()
+                    cur.add(line)
+                    decorating = info.startsDecorator
                 }
 
                 !info.isTopLevel || info.startsContinuationClause -> {
@@ -363,6 +378,7 @@ object Input {
                     flushTriviaAsChunks()
                     curStart = lineNo
                     cur.add(line)
+                    decorating = info.startsDecorator
                 }
             }
             continuation = info.continuation && !info.isTrivia

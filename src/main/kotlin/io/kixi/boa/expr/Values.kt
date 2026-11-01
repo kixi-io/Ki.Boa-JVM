@@ -706,14 +706,34 @@ class BoaRange(val start: BigInteger, val stop: BigInteger, val step: BigInteger
  * names never appear in [paramTypes].
  */
 class BoaFunction(
-    val name: String,
+    name: String,
     val def: FunctionDef,
     val defaults: Map<String, Any?>,
     val closure: io.kixi.boa.Environment,
-    val qualname: String = name,
+    qualname: String = name,
     val paramTypes: Map<String, BoaType> = emptyMap(),
     val returnType: BoaType? = null
 ) {
+    /** `__name__`; a script may set it (functools.wraps copies the wrapped function's). */
+    var name: String = name
+        internal set
+
+    /** `__qualname__`, which reprs and call errors show; settable as [name] is. */
+    var qualname: String = qualname
+        internal set
+
+    /**
+     * The function's own attributes, CPython's function `__dict__`:
+     * `counter.calls = 0` on a function, `__wrapped__` and `__doc__` as
+     * decorators set them. Live, so `f.__dict__.update(...)` works.
+     */
+    val attributes = BoaDict()
+
+    /** `__doc__`: one set on the function, else the body's docstring, else None. */
+    val doc: Any?
+        get() = if (attributes.contains("__doc__")) attributes.getOrNull("__doc__")
+        else (def.body.firstOrNull() as? ExprStmt)?.let { (it.expr as? Literal)?.value as? String }
+
     /**
      * The class whose body defined this function, set when that class is
      * created: CPython's `__class__` cell, which zero-argument `super()`

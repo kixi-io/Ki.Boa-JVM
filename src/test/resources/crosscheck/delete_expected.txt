@@ -1,0 +1,45 @@
+=== case 0 ===
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+'gone'
+UnboundLocalError: cannot access local variable 'y' where it is not associated with a value
+UnboundLocalError: cannot access local variable 'z' where it is not associated with a value
+=== case 1 ===
+[1, 2, 3, 4, 5]
+[1, 2, 3, 4]
+[2, 4]
+IndexError: list assignment index out of range
+TypeError: list indices must be integers or slices, not str
+ValueError: slice step cannot be zero
+{'b': 2}
+KeyError: 'zz'
+TypeError: 'tuple' object doesn't support item deletion
+TypeError: 'str' object doesn't support item deletion
+TypeError: 'int' object does not support item deletion
+=== case 2 ===
+AttributeError: 'P' object has no attribute 'x'
+AttributeError: 'P' object has no attribute 'y'
+=== case 3 ===
+[1, 9, 4, 5]
+ValueError: attempt to assign sequence of size 3 to extended slice of size 2
+[1, 9, 4, 5]
+ValueError: attempt to assign sequence of size 1 to extended slice of size 2
+[1, 9, 4, 5, 7]
+['a', 'b']
+TypeError: can only assign an iterable
+[1, 1, 2, 3, 4, 4]
+[1, 1, 2, 3, 4]
+[7, 8, 1, 2, 3, 4]
+ValueError: attempt to assign sequence of size 5 to extended slice of size 6
+[7, 8, 1, 2, 3, 4]
+[5, 4, 3, 2, 1, 0]
+[1, 2, 3, 'x']
+=== case 4 ===
+(6, 20)
+(2, 'area', 'Area of a w by h plate.', 'area')
+2
+(2,)
+'<lambda>'
+AttributeError: 'function' object has no attribute 'nothing'
+TypeError: __name__ must be set to a string object
+AttributeError: 'function' object has no attribute 'calls'

@@ -118,6 +118,18 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("generators_cases.txt")) shouldBe load("generators_expected.txt")
     }
 
+    test("decorators suite (decorators, property, staticmethod, classmethod) matches CPython 3.12") {
+        boaReplOutput(load("decorators_cases.txt")) shouldBe load("decorators_expected.txt")
+    }
+
+    test("del, slice assignment and function attributes suite matches CPython 3.12") {
+        boaReplOutput(load("delete_cases.txt")) shouldBe load("delete_expected.txt")
+    }
+
+    test("assignment expressions and tuple subscripts suite matches CPython 3.12") {
+        boaReplOutput(load("walrus_cases.txt")) shouldBe load("walrus_expected.txt")
+    }
+
     test("unpacking suite (for targets, starred targets, displays, comprehension targets) matches CPython 3.12") {
         boaReplOutput(load("unpacking_cases.txt")) shouldBe load("unpacking_expected.txt")
     }

@@ -266,7 +266,7 @@ internal class ModuleLoader(private val boa: Interpreter) {
         )
         i++
         for (s in statements.drop(i)) when (val st = s.stmt) {
-            is FunctionDef, is ClassDef, is AnnAssign, is Import, is ImportFrom, is UseStmt, is PassStmt -> {}
+            is FunctionDef, is ClassDef, is Decorated, is AnnAssign, is Import, is ImportFrom, is UseStmt, is PassStmt -> {}
             is Assign -> if (st.targets.any { it !is Name }) throw SyntaxError(
                 "$where, line ${s.line}: a crate file's assignment names its constants (NAME = value)"
             )
@@ -381,11 +381,13 @@ internal class ModuleLoader(private val boa: Interpreter) {
 
     private fun Stmt.isDocstring(): Boolean = this is ExprStmt && expr is Literal && (expr as Literal).value is String
     private fun Stmt.isImport(): Boolean = this is Import || this is ImportFrom || this is UseStmt
-    private fun Stmt.isDeclaration(): Boolean = this is FunctionDef || this is ClassDef || this is Assign || this is AnnAssign
+    private fun Stmt.isDeclaration(): Boolean =
+        this is FunctionDef || this is ClassDef || this is Decorated || this is Assign || this is AnnAssign
 
     private fun declaredNames(stmt: Stmt): List<String> = when (stmt) {
         is FunctionDef -> listOf(stmt.name)
         is ClassDef -> listOf(stmt.name)
+        is Decorated -> declaredNames(stmt.definition)
         is Assign -> stmt.targets.map { (it as Name).id }
         is AnnAssign -> listOf(stmt.target.id)
         else -> emptyList()

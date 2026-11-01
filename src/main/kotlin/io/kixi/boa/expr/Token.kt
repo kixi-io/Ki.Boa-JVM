@@ -57,6 +57,8 @@ enum class TokenType {
     CARET,      // ^
     AMP,        // &
     TILDE,      // ~
+    AT,         // @  (a decorator at the start of a line; matrix multiplication between operands)
+    COLONEQ,    // := (an assignment expression, `(n := len(xs)) > 10`)
     LSHIFT,     //
     RSHIFT,     // >>
 
@@ -71,7 +73,7 @@ enum class TokenType {
     // Assignment
     ASSIGN,     // =
     PLUSEQ, MINUSEQ, STAREQ, SLASHEQ, DSLASHEQ, PERCENTEQ, DSTAREQ,
-    PIPEEQ, CARETEQ, AMPEQ, LSHIFTEQ, RSHIFTEQ,
+    PIPEEQ, CARETEQ, AMPEQ, LSHIFTEQ, RSHIFTEQ, ATEQ,
 
     ARROW,      // ->  (return annotation)
 

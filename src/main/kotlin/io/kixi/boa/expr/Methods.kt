@@ -922,8 +922,10 @@ object Methods {
      */
     fun getAttr(receiver: Any?, name: String, pos: Int = -1): Any? {
         if (receiver is BoaInstance) {
-            if (receiver.dict.containsKey(name)) return receiver.dict[name]
             val owner = receiver.cls.lookupOwner(name)
+            // A property is a data descriptor: it wins over the instance dict.
+            if (owner != null) (owner.dict[name] as? BoaProperty)?.let { return it.get(receiver, name) }
+            if (receiver.dict.containsKey(name)) return receiver.dict[name]
             if (owner != null) return bindTo(owner.dict[name], receiver, owner)
             throw AttributeError(
                 "'${receiver.cls.name}' object has no attribute '$name'"
@@ -934,7 +936,11 @@ object Methods {
             // in CPython), so a class attribute of that name never shadows it.
             if (name == "__name__") return receiver.name
             val owner = receiver.lookupOwner(name)
-            if (owner != null) return owner.dict[name]
+            if (owner != null) return when (val v = owner.dict[name]) {
+                is BoaStaticMethod -> v.func
+                is BoaClassMethod -> v.bind(receiver)
+                else -> v
+            }
             throw AttributeError(
                 "type object '${receiver.name}' has no attribute '$name'"
             )
@@ -967,7 +973,14 @@ object Methods {
                 val cls = mro[i]
                 if (cls.dict.containsKey(name)) {
                     val v = cls.dict[name]
-                    return if (receiver.obj is BoaInstance) bindTo(v, receiver.obj, cls) else v
+                    val obj = receiver.obj
+                    return when {
+                        obj is BoaInstance && v is BoaProperty -> v.get(obj, name)
+                        obj is BoaInstance -> bindTo(v, obj, cls)
+                        v is BoaStaticMethod -> v.func
+                        v is BoaClassMethod && obj is BoaClass -> v.bind(obj)
+                        else -> v
+                    }
                 }
             }
             throw AttributeError("'super' object has no attribute '$name'")
@@ -981,6 +994,7 @@ object Methods {
         // intercepted above this line. No recursion risk: [BoaFunction] has no
         // method table, so the delegate resolves or raises immediately.
         if (receiver is BoaMethod) return getAttr(receiver.func, name, pos)
+        if (receiver is BoaFunction) return functionAttr(receiver, name)
         if (receiver is BoaRange) {
             when (name) {
                 "start" -> return receiver.start
@@ -1011,8 +1025,32 @@ object Methods {
      * descriptor, so `e.__init__('x')` and `super().__init__('x')` pass the
      * receiver; anything else is the value itself.
      */
+    /**
+     * A function's attributes: `__name__`, `__qualname__`, `__doc__`,
+     * `__module__`, `__defaults__`, `__dict__`, and whatever a script set on
+     * it, CPython's message for anything else.
+     */
+    private fun functionAttr(f: BoaFunction, name: String): Any? {
+        if (f.attributes.contains(name)) return f.attributes.getOrNull(name)
+        return when (name) {
+            "__name__" -> f.name
+            "__qualname__" -> f.qualname
+            "__doc__" -> f.doc
+            "__module__" -> f.closure.moduleVar("__name__") ?: "__main__"
+            "__dict__" -> f.attributes
+            "__defaults__" -> {
+                val values = f.def.params.filter { it.kind == ParamKind.POSITIONAL && f.defaults.containsKey(it.name) }
+                    .map { f.defaults[it.name] }
+                if (values.isEmpty()) null else BoaTuple(values)
+            }
+            else -> throw AttributeError("'function' object has no attribute '$name'")
+        }
+    }
+
     private fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {
         v is BoaFunction -> BoaMethod(v, receiver, owner)
+        v is BoaStaticMethod -> v.func
+        v is BoaClassMethod -> v.bind(receiver.cls)
         v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT) ->
             BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
                 v(listOf(r) + args, kwargs, call)
@@ -1040,7 +1078,10 @@ object Methods {
      */
     fun setAttr(receiver: Any?, name: String, value: Any?) {
         when (receiver) {
-            is BoaInstance -> receiver.dict[name] = value
+            is BoaInstance -> {
+                val prop = receiver.cls.lookup(name) as? BoaProperty
+                if (prop != null) prop.set(receiver, name, value) else receiver.dict[name] = value
+            }
             is BoaClass -> {
                 if (receiver === BoaClass.OBJECT || Exceptions.isBuiltin(receiver)) throw TypeError(
                     "cannot set '$name' attribute of immutable type '${receiver.name}'"
@@ -1048,6 +1089,19 @@ object Methods {
                 receiver.dict[name] = value
             }
             is BoaModule -> receiver.attrs[name] = value
+            is BoaFunction -> when (name) {
+                "__name__", "__qualname__" -> {
+                    val s = value as? String ?: throw TypeError("$name must be set to a string object")
+                    if (name == "__name__") receiver.name = s else receiver.qualname = s
+                }
+                "__dict__" -> {
+                    val d = value as? BoaDict
+                        ?: throw TypeError("__dict__ must be set to a dictionary, not a '${Py.typeName(value)}'")
+                    receiver.attributes.clear()
+                    for ((k, v) in d.entries()) receiver.attributes.setItem(k, v)
+                }
+                else -> receiver.attributes.setItem(name, value)
+            }
             else -> builtinAttrError(receiver, name)
         }
     }
@@ -1068,6 +1122,7 @@ object Methods {
     fun delAttr(receiver: Any?, name: String) {
         when (receiver) {
             is BoaInstance -> {
+                (receiver.cls.lookup(name) as? BoaProperty)?.let { return it.delete(receiver, name) }
                 if (!receiver.dict.containsKey(name)) throw AttributeError(
                     "'${receiver.cls.name}' object has no attribute '$name'"
                 )
@@ -1088,6 +1143,12 @@ object Methods {
                     "module '${receiver.name}' has no attribute '$name'"
                 )
                 receiver.attrs.remove(name)
+            }
+            is BoaFunction -> {
+                if (!receiver.attributes.contains(name)) throw AttributeError(
+                    "'function' object has no attribute '$name'"
+                )
+                receiver.attributes.delItem(name)
             }
             else -> builtinAttrError(receiver, name)
         }

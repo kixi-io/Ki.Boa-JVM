@@ -692,7 +692,7 @@ class Lexer(private val src: String) {
             ']' -> single(TokenType.RBRACKET)
             '{' -> single(TokenType.LBRACE)
             '}' -> single(TokenType.RBRACE)
-            ':' -> single(TokenType.COLON)
+            ':' -> if (peek(1) == '=') dbl(TokenType.COLONEQ) else single(TokenType.COLON)
             ',' -> single(TokenType.COMMA)
             ';' -> single(TokenType.SEMI)
             '~' -> single(TokenType.TILDE)
@@ -715,6 +715,7 @@ class Lexer(private val src: String) {
             '|' -> if (peek(1) == '=') dbl(TokenType.PIPEEQ) else single(TokenType.PIPE)
             '^' -> if (peek(1) == '=') dbl(TokenType.CARETEQ) else single(TokenType.CARET)
             '&' -> if (peek(1) == '=') dbl(TokenType.AMPEQ) else single(TokenType.AMP)
+            '@' -> if (peek(1) == '=') dbl(TokenType.ATEQ) else single(TokenType.AT)
 
             '*' -> when {
                 peek(1) == '*' && peek(2) == '=' -> triple(TokenType.DSTAREQ)

@@ -228,6 +228,45 @@ class Environment(
         vars[name] = value
     }
 
+    /**
+     * `del name`: removes the binding an assignment would have made, with
+     * CPython's errors for one that is not there: an unbound local, a free
+     * variable with no value, or a name not defined at all.
+     */
+    internal fun delete(name: String, pos: Int) {
+        if (!isModule) {
+            if (name in globalDecls) return module.delete(name, pos)
+            if (name in nonlocalDecls) {
+                val o = nonlocalOwner(name)
+                if (o != null && o.vars.containsKey(name)) {
+                    o.vars.remove(name)
+                    return
+                }
+                throw NameError(
+                    "cannot access free variable '$name' where it is not " +
+                            "associated with a value in enclosing scope", pos
+                )
+            }
+            if (name in localNames) {
+                if (vars.containsKey(name)) {
+                    vars.remove(name)
+                    return
+                }
+                throw UnboundLocalError(
+                    "cannot access local variable '$name' where it is not " +
+                            "associated with a value", pos
+                )
+            }
+        }
+        val crate = declarationsTo
+        if (crate != null && name !in fileLocals && crate.vars.containsKey(name)) {
+            crate.vars.remove(name)
+            return
+        }
+        if (!vars.containsKey(name)) throw NameError("name '$name' is not defined", pos)
+        vars.remove(name)
+    }
+
     /** Annotated assignment `name: type [= value]`. */
     fun assignAnnotated(name: String, annotation: Any?, value: Any?, hasValue: Boolean) {
         declarationTarget(name)?.let { return it.assignAnnotated(name, annotation, value, hasValue) }
@@ -674,6 +713,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
             is FunctionDef -> defineFunction(stmt)
             is ClassDef -> execClassDef(stmt)
+            is Decorated -> execDecorated(stmt)
             is Return -> throw ReturnSignal(stmt.value?.let { evaluator.eval(it) })
             is GlobalDecl -> {}    // scope directive — applied by the parser's analysis
             is NonlocalDecl -> {}  // scope directive — applied by the parser's analysis
@@ -1162,7 +1202,20 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val result = augmented(stmt.op, current, evaluator.eval(stmt.value))
                 assignTo(stmt.target, result)
             }
+            is Delete -> for (t in stmt.targets) deleteTarget(t)
             else -> throw IllegalStateException("unknown statement $stmt")
+        }
+    }
+
+    /** One `del` target: a name's binding, an item or slice ([Ops.delItem]), an attribute, or each of a sequence's. */
+    private fun deleteTarget(target: Node) {
+        when (target) {
+            is Name -> env.delete(target.id, target.pos)
+            is Subscript -> Ops.delItem(evaluator.eval(target.target), evaluator.evalIndex(target.index))
+            is Attribute -> Methods.delAttr(evaluator.eval(target.target), target.name)
+            is TupleLit -> target.items.forEach { deleteTarget(it) }
+            is ListLit -> target.items.forEach { deleteTarget(it) }
+            else -> throw SyntaxError("cannot delete expression")
         }
     }
 
@@ -1170,6 +1223,30 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
     /** Executes a `def`: evaluates annotations/defaults now, binds the function. */
     private fun defineFunction(stmt: FunctionDef) {
+        env.assign(stmt.name, makeFunction(stmt))
+    }
+
+    /**
+     * A decorated `def` or `class` ([Decorated]): the decorators first, top
+     * to bottom, then the definition, then each decorator called with the
+     * result, bottom to top. Only the final value is bound to the name, so
+     * a decorator that returns something else (a `property`, a wrapper)
+     * replaces the function entirely, as in CPython.
+     */
+    private fun execDecorated(stmt: Decorated) {
+        val decorators = stmt.decorators.map { evaluator.eval(it) }
+        val (name, made) = when (val d = stmt.definition) {
+            is FunctionDef -> Pair(d.name, makeFunction(d))
+            is ClassDef -> Pair(d.name, makeClass(d))
+            else -> throw IllegalStateException("decorated $d")
+        }
+        var value: Any? = made
+        for (dec in decorators.asReversed()) value = evaluator.invokeCallee(dec, listOf(value), emptyMap(), stmt.pos)
+        env.assign(name, value)
+    }
+
+    /** A `def`'s function: annotations and defaults evaluated now, as [defineFunction] binds it. */
+    private fun makeFunction(stmt: FunctionDef): BoaFunction {
         // nonlocal declarations must resolve to an enclosing function local —
         // CPython rejects this at compile time; Boa rejects when the def runs.
         for (nm in stmt.nonlocalDecls) {
@@ -1232,7 +1309,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         }
         val fn = BoaFunction(stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType)
         env.classBodyFunctions?.add(fn)
-        env.assign(stmt.name, fn)
+        return fn
     }
 
     /**
@@ -1444,6 +1521,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * nothing at the REPL.
      */
     private fun execClassDef(stmt: ClassDef) {
+        env.assign(stmt.name, makeClass(stmt))
+    }
+
+    /** A `class` statement's class, made as [execClassDef] describes, not yet bound to its name. */
+    private fun makeClass(stmt: ClassDef): BoaClass {
         for (k in stmt.keywords) throw BoaUnsupported(
             when (k.name) {
                 "metaclass" -> "metaclass is not supported"
@@ -1484,7 +1566,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
         cls.call = evaluator.callHook
         for (fn in frame.classBodyFunctions!!) fn.definingClass = cls
-        env.assign(stmt.name, cls)
+        return cls
     }
 
     /**

@@ -91,7 +91,8 @@ class Parser(
             TokenType.CARETEQ to TokenType.CARET,
             TokenType.AMPEQ to TokenType.AMP,
             TokenType.LSHIFTEQ to TokenType.LSHIFT,
-            TokenType.RSHIFTEQ to TokenType.RSHIFT
+            TokenType.RSHIFTEQ to TokenType.RSHIFT,
+            TokenType.ATEQ to TokenType.AT
         )
 
         private val SAY_OPTIONS = setOf("color", "bold", "italic")
@@ -106,7 +107,7 @@ class Parser(
         )
 
         private val MUL_OPS = setOf(
-            TokenType.STAR, TokenType.SLASH, TokenType.DSLASH, TokenType.PERCENT
+            TokenType.STAR, TokenType.SLASH, TokenType.DSLASH, TokenType.PERCENT, TokenType.AT
         )
     }
 
@@ -124,6 +125,18 @@ class Parser(
     /** Above 0 inside a when expression's branches, where a `yield` cannot pause. */
     private var whenExprDepth = 0
 
+    /**
+     * Every name an assignment expression (`n := ...`) has bound, in order,
+     * since the scope being parsed began. A `def` or `lambda` takes the names
+     * logged in its body as its locals and drops them from the log; a
+     * comprehension leaves them for the scope around it, which is where
+     * PEP 572 binds them, and declares them in its hidden function.
+     */
+    private val walrusLog = ArrayList<String>()
+
+    /** True directly in a class body, where a comprehension may not hold `:=` (CPython). */
+    private var inClassBody = false
+
     fun parseStatements(): List<Stmt> {
         val out = ArrayList<Stmt>()
         skipNewlines()
@@ -131,6 +144,7 @@ class Parser(
             if (peek().type == TokenType.INDENT)
                 throw IndentationError("unexpected indent", peek().pos)
             out.addAll(statementFull())
+            walrusLog.clear()
             skipNewlines()
         }
         expect(TokenType.EOF)
@@ -143,6 +157,7 @@ class Parser(
 
     /** A full statement: compound (`if`/`while`/`for`/`try`/`with`/`when`/`def`/`class`) or a simple-statement line. */
     private fun statementFull(): List<Stmt> = when {
+        peek().type == TokenType.AT -> listOf(decorated())
         peek().type == TokenType.DEF -> listOf(funcDef())
         peek().type == TokenType.CLASS -> listOf(classDef())
         peek().type == TokenType.IF -> listOf(ifStmt())
@@ -152,6 +167,30 @@ class Parser(
         peek().type == TokenType.WITH -> listOf(withStmt())
         atWhenKeyword() -> listOf(whenStmt())
         else -> simpleLine()
+    }
+
+    /**
+     * `@decorator NEWLINE` lines, then the `def` or `class` they decorate.
+     * A decorator is any expression (PEP 614): `@property`,
+     * `@lru_cache(maxsize=32)`, `@plates.register`. CPython's
+     * `invalid syntax` when anything else follows them.
+     */
+    private fun decorated(): Stmt {
+        val pos = peek().pos
+        val decorators = ArrayList<Node>()
+        while (peek().type == TokenType.AT) {
+            next()
+            decorators.add(noBareStar(ternary()))
+            if (peek().type != TokenType.NEWLINE) throw SyntaxError("invalid syntax", peek().pos)
+            next()
+            skipNewlines()
+        }
+        val definition = when (peek().type) {
+            TokenType.DEF -> funcDef()
+            TokenType.CLASS -> classDef()
+            else -> throw SyntaxError("invalid syntax", peek().pos)
+        }
+        return Decorated(decorators, definition, pos)
     }
 
     // ── try / with / raise / import / assert ────────────────────────────────
@@ -537,19 +576,24 @@ class Parser(
         // "inside" an enclosing loop, and `return` becomes legal.
         val savedLoop = loopDepth
         val savedYield = yieldSeen
+        val savedClassBody = inClassBody
         loopDepth = 0
         yieldSeen = false
+        inClassBody = false
+        val walrusMark = walrusLog.size
         funcDepth++
         val body = suite("function definition")
         funcDepth--
         loopDepth = savedLoop
+        inClassBody = savedClassBody
         val isGenerator = yieldSeen
         yieldSeen = savedYield
+        val walrusNames = takeWalrus(walrusMark)
 
         // Scope analysis — what CPython's symbol table pass does at compile
         // time: every name bound in the body is local unless declared
         // global/nonlocal; parameters are always local.
-        val bound = HashSet<String>()
+        val bound = HashSet<String>(walrusNames)
         val globals = HashSet<String>()
         val nonlocals = HashSet<String>()
         collectBindings(body, bound, globals, nonlocals)
@@ -612,11 +656,14 @@ class Parser(
         }
         val savedLoop = loopDepth
         val savedFunc = funcDepth
+        val savedClassBody = inClassBody
         loopDepth = 0
         funcDepth = 0
+        inClassBody = true
         val body = suite("class definition")
         loopDepth = savedLoop
         funcDepth = savedFunc
+        inClassBody = savedClassBody
         return ClassDef(nameTok.value as String, bases, keywords, body, kw.pos)
     }
 
@@ -787,11 +834,14 @@ class Parser(
         val kw = next() // 'lambda'
         val params = paramList(TokenType.COLON, allowAnnotations = false)
         expect(TokenType.COLON)
+        val walrusMark = walrusLog.size
         val body = ternary()
+        val locals = HashSet(params.map { it.name })
+        locals.addAll(takeWalrus(walrusMark))
         return Lambda(
             FunctionDef(
                 "<lambda>", params, null, listOf(Return(body, kw.pos)),
-                HashSet(params.map { it.name }), emptySet(), emptySet(), kw.pos
+                locals, emptySet(), emptySet(), kw.pos
             )
         )
     }
@@ -869,7 +919,13 @@ class Parser(
             is ImportFrom -> for (a in s.names) if (a.name != "*") bound.add(a.asName ?: a.name)
             is UseStmt -> for (a in s.names) bound.add(a.asName ?: a.name)
             is FunctionDef -> bound.add(s.name) // its body is a separate scope
+            is Decorated -> when (val d = s.definition) {
+                is FunctionDef -> bound.add(d.name)
+                is ClassDef -> bound.add(d.name)
+                else -> {}
+            }
             is ClassDef -> bound.add(s.name)    // its body is a separate namespace
+            is Delete -> for (t in s.targets) targetNames(t, bound)
             is GlobalDecl -> globals.addAll(s.names)
             is NonlocalDecl -> nonlocals.addAll(s.names)
             is ExprStmt -> expr(s.expr)
@@ -1096,7 +1152,7 @@ class Parser(
 
     private fun ifStmt(): Stmt {
         next() // 'if' / 'elif'
-        val condition = ternary()
+        val condition = namedExpr()
         val body = suite("'if' statement")
         val orElse: List<Stmt> = when (peek().type) {
             TokenType.ELIF -> listOf(ifStmt())
@@ -1111,7 +1167,7 @@ class Parser(
 
     private fun whileStmt(): Stmt {
         next() // 'while'
-        val condition = ternary()
+        val condition = namedExpr()
         loopDepth++
         val body = suite("'while' statement")
         loopDepth--
@@ -1232,6 +1288,7 @@ class Parser(
                 return ContinueStmt(t.pos)
             }
             TokenType.YIELD -> return ExprStmt(yieldExpr())
+            TokenType.DEL -> return delStmt()
             TokenType.RAISE -> return raiseStmt()
             TokenType.IMPORT -> return importStmt()
             TokenType.FROM -> return fromStmt()
@@ -1316,14 +1373,17 @@ class Parser(
      */
     private fun testlist(): Node = testlistFrom(starExpr())
 
-    /** [testlist] after its first item, [first], has been parsed. */
-    private fun testlistFrom(first: Node): Node {
+    /**
+     * [testlist] after its first item, [first], has been parsed. Inside
+     * parentheses ([named]) the items may be assignment expressions too.
+     */
+    private fun testlistFrom(first: Node, named: Boolean = false): Node {
         if (peek().type != TokenType.COMMA) return first
         val items = arrayListOf(first)
         while (peek().type == TokenType.COMMA) {
             next()
             if (!startsExpression(peek().type) && peek().type != TokenType.STAR) break // trailing comma
-            items.add(starExpr())
+            items.add(if (named) starNamedExpr() else starExpr())
         }
         return TupleLit(items)
     }
@@ -1334,6 +1394,52 @@ class Parser(
         if (t.type != TokenType.STAR) return ternary()
         next()
         return Starred(bitor(), t.pos)
+    }
+
+    /** An item of a bracketed display, which may also be an assignment expression (`[y := f(x), y ** 2]`). */
+    private fun starNamedExpr(): Node {
+        val t = peek()
+        if (t.type != TokenType.STAR) return namedExpr()
+        next()
+        return Starred(bitor(), t.pos)
+    }
+
+    /**
+     * `NAME ':=' expression` (PEP 572) or an expression, where CPython takes
+     * a named expression: `if`/`elif`/`while` conditions, bracketed and
+     * parenthesized items, call arguments, subscripts. A target that is not
+     * a plain name is CPython's SyntaxError naming what it is.
+     */
+    private fun namedExpr(): Node {
+        if (peek().type == TokenType.NAME && peekAhead(1).type == TokenType.COLONEQ) {
+            val nameTok = next()
+            next() // ':='
+            val value = ternary()
+            val name = nameTok.value as String
+            walrusLog.add(name)
+            return NamedExpr(Name(name, nameTok.pos), value, nameTok.pos)
+        }
+        val e = ternary()
+        if (peek().type == TokenType.COLONEQ) throw SyntaxError(
+            "cannot use assignment expressions with " + when (e) {
+                is Subscript -> "subscript"
+                is Attribute -> "attribute"
+                is TupleLit -> "tuple"
+                is ListLit -> "list"
+                is Literal -> "literal"
+                is Call -> "function call"
+                else -> "expression"
+            }, peek().pos
+        )
+        return e
+    }
+
+    /** The names assignment expressions logged since [mark], removed from the log (a scope takes them). */
+    private fun takeWalrus(mark: Int): List<String> {
+        val view = walrusLog.subList(mark, walrusLog.size)
+        val names = ArrayList(view)
+        view.clear()
+        return names
     }
 
     /**
@@ -1621,11 +1727,12 @@ class Parser(
                             else "positional argument follows keyword argument",
                             peek().pos
                         )
-                        val arg = ternary()
+                        val mark = walrusLog.size
+                        val arg = namedExpr()
                         if (peek().type == TokenType.FOR) {
                             // `sum(x * x for x in xs)`: a generator expression
                             // needs no parentheses of its own as a call's only argument.
-                            val gen = comprehension("<genexpr>", arg, null, null, peek().pos)
+                            val gen = comprehension("<genexpr>", arg, null, null, peek().pos, mark)
                             if (args.isNotEmpty() || keywords.isNotEmpty() || peek().type != TokenType.RPAREN)
                                 throw SyntaxError("Generator expression must be parenthesized", peek().pos)
                             args.add(gen)
@@ -1673,7 +1780,18 @@ class Parser(
     private fun subscriptIndex(pos: Int): Node {
         var lower: Node? = null
         if (peek().type != TokenType.COLON) {
-            lower = ternary()
+            lower = if (peek().type == TokenType.STAR) starExpr() else namedExpr()
+            // `d[1, 2]`, `grid[row, col]`: several items index with a tuple, as in CPython.
+            if (peek().type == TokenType.COMMA) {
+                val items = arrayListOf(lower)
+                while (peek().type == TokenType.COMMA) {
+                    next()
+                    if (peek().type == TokenType.RBRACKET) break
+                    items.add(starExpr())
+                }
+                return TupleLit(items)
+            }
+            if (lower is Starred) return TupleLit(listOf(lower))
             if (peek().type != TokenType.COLON) return lower
         }
         expect(TokenType.COLON)
@@ -1794,10 +1912,11 @@ class Parser(
                     return TupleLit(emptyList())
                 }
                 if (peek().type == TokenType.YIELD) throw SyntaxError(YIELD_HERE, peek().pos)
-                val first = starExpr()
+                val mark = walrusLog.size
+                val first = starNamedExpr()
                 if (peek().type == TokenType.FOR)
-                    return comprehension("<genexpr>", noComprehensionStar(first), null, TokenType.RPAREN, tok.pos)
-                val inner = noBareStar(testlistFrom(first), "cannot use starred expression here")
+                    return comprehension("<genexpr>", noComprehensionStar(first), null, TokenType.RPAREN, tok.pos, mark)
+                val inner = noBareStar(testlistFrom(first, named = true), "cannot use starred expression here")
                 expect(TokenType.RPAREN)
                 inner
             }
@@ -1808,9 +1927,10 @@ class Parser(
                     next()
                     return ListLit(emptyList())
                 }
-                val first = starExpr()
+                val mark = walrusLog.size
+                val first = starNamedExpr()
                 if (peek().type == TokenType.FOR)
-                    return comprehension("<listcomp>", noComprehensionStar(first), null, TokenType.RBRACKET, tok.pos)
+                    return comprehension("<listcomp>", noComprehensionStar(first), null, TokenType.RBRACKET, tok.pos, mark)
                 val items = itemList(TokenType.RBRACKET, first)
                 expect(TokenType.RBRACKET)
                 ListLit(items)
@@ -1834,21 +1954,22 @@ class Parser(
             return DictLit(emptyList(), emptyList())
         }
         if (peek().type == TokenType.DSTAR) return dictDisplay(null, null)
-        val first = starExpr()
-        return if (first !is Starred && peek().type == TokenType.COLON) {
+        val mark = walrusLog.size
+        val first = starNamedExpr()
+        return if (first !is Starred && first !is NamedExpr && peek().type == TokenType.COLON) {
             next()
             val firstValue = ternary()
             if (peek().type == TokenType.FOR)
-                return comprehension("<dictcomp>", first, firstValue, TokenType.RBRACE, pos)
+                return comprehension("<dictcomp>", first, firstValue, TokenType.RBRACE, pos, mark)
             dictDisplay(first, firstValue)
         } else {
             if (peek().type == TokenType.FOR)
-                return comprehension("<setcomp>", noComprehensionStar(first), null, TokenType.RBRACE, pos)
+                return comprehension("<setcomp>", noComprehensionStar(first), null, TokenType.RBRACE, pos, mark)
             val items = arrayListOf(first)
             while (peek().type == TokenType.COMMA) {
                 next()
                 if (peek().type == TokenType.RBRACE) break
-                items.add(starExpr())
+                items.add(starNamedExpr())
             }
             expect(TokenType.RBRACE)
             SetLit(items)
@@ -1940,7 +2061,8 @@ class Parser(
         elem: Node,
         elemValue: Node?,
         closer: TokenType?,
-        pos: Int
+        pos: Int,
+        walrusMark: Int
     ): Node {
         class ForClause(val target: Node, val iterable: Node)
 
@@ -1964,11 +2086,25 @@ class Parser(
         }
         if (closer != null) expect(closer)
 
+        // PEP 572: an assignment expression in a comprehension binds in the
+        // scope around it, so the hidden function declares the name nonlocal
+        // (in a def) or global (at module level); the names stay in the log
+        // for that scope to take as its own.
+        val walrus = LinkedHashSet(walrusLog.subList(walrusMark, walrusLog.size))
+        if (walrus.isNotEmpty() && inClassBody && funcDepth == 0) throw SyntaxError(
+            "assignment expression within a comprehension cannot be used in a class body", pos
+        )
+        for (w in walrus) if (w in localNames) throw SyntaxError(
+            "assignment expression cannot rebind comprehension iteration variable '$w'", pos
+        )
+        val walrusGlobals: Set<String> = if (funcDepth == 0) walrus else emptySet()
+        val walrusNonlocals: Set<String> = if (funcDepth > 0) walrus else emptySet()
+
         val iter = "<iter>"
         localNames.add(iter)
         if (name == "<genexpr>") return generatorExpression(elem, clauses.map { c ->
             if (c is ForClause) Pair(c.target, c.iterable) else Pair(null, c as Node)
-        }, localNames, pos)
+        }, localNames, walrusGlobals, walrusNonlocals, pos)
 
         val acc = "<acc>"
         localNames.add(acc)
@@ -2016,7 +2152,7 @@ class Parser(
             listOf(Param(iter, null, null, ParamKind.POSITIONAL)),
             null,
             listOf(init) + body + listOf(Return(Name(acc, pos), pos)),
-            localNames, emptySet(), emptySet(), pos
+            localNames, walrusGlobals, walrusNonlocals, pos
         )
         return Call(Lambda(def), listOf((clauses[0] as ForClause).iterable), pos)
     }
@@ -2035,6 +2171,8 @@ class Parser(
         elem: Node,
         clauses: List<Pair<Node?, Node>>,
         localNames: Set<String>,
+        walrusGlobals: Set<String>,
+        walrusNonlocals: Set<String>,
         pos: Int
     ): Node {
         val iter = "<iter>"
@@ -2049,7 +2187,7 @@ class Parser(
         val def = FunctionDef(
             "<genexpr>",
             listOf(Param(iter, null, null, ParamKind.POSITIONAL)),
-            null, body, localNames, emptySet(), emptySet(), pos, isGenerator = true
+            null, body, localNames, walrusGlobals, walrusNonlocals, pos, isGenerator = true
         )
         val outermost = Call(Literal(Builtins.ITER), listOf(clauses[0].second), pos)
         return Call(Lambda(def), listOf(outermost), pos)
@@ -2060,12 +2198,12 @@ class Parser(
         if (first != null) items.add(first)
         else {
             if (peek().type == closer) return items
-            items.add(starExpr())
+            items.add(starNamedExpr())
         }
         while (peek().type == TokenType.COMMA) {
             next()
             if (peek().type == closer) break
-            items.add(starExpr())
+            items.add(starNamedExpr())
         }
         return items
     }
@@ -2107,6 +2245,35 @@ class Parser(
                 throw SyntaxError(YIELD_HERE, peek().pos)
             y
         } else noBareStar(testlist())
+
+    /**
+     * `del target (',' target)* [',']`. Targets are what an assignment takes
+     * (names, subscripts and slices, attributes, and tuples or lists of
+     * them), checked here with CPython's messages for anything else.
+     */
+    private fun delStmt(): Stmt {
+        val kw = next() // 'del'
+        val targets = ArrayList<Node>()
+        while (true) {
+            targets.add(asDelTarget(if (peek().type == TokenType.STAR) starExpr() else bitor()))
+            if (peek().type != TokenType.COMMA) break
+            next()
+            val t = peek().type
+            if (t == TokenType.NEWLINE || t == TokenType.SEMI || t == TokenType.EOF) break
+        }
+        return Delete(targets, kw.pos)
+    }
+
+    /** A `del` target, with CPython's SyntaxError for what cannot be deleted. */
+    private fun asDelTarget(node: Node): Node = when (node) {
+        is Name, is Subscript, is Attribute -> node
+        is TupleLit -> { node.items.forEach { asDelTarget(it) }; node }
+        is ListLit -> { node.items.forEach { asDelTarget(it) }; node }
+        is Starred -> throw SyntaxError("cannot delete starred", node.pos)
+        is Literal -> throw SyntaxError("cannot delete literal", -1)
+        is Call -> throw SyntaxError("cannot delete function call", node.pos)
+        else -> throw SyntaxError("cannot delete expression", -1)
+    }
 
     /** Whether a `yield` (bare or parenthesized) starts here. */
     private fun atYield(): Boolean = peek().type == TokenType.YIELD ||

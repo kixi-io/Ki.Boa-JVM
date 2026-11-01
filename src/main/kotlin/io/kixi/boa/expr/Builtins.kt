@@ -1419,6 +1419,8 @@ object Builtins {
     /** Names available in every mode — the Python subset. */
     val python: Map<String, Any> = linkedMapOf(
         "int" to INT, "float" to FLOAT, "bool" to BOOL, "str" to STR,
+        "staticmethod" to Descriptors.STATICMETHOD, "classmethod" to Descriptors.CLASSMETHOD,
+        "property" to Descriptors.PROPERTY,
         "list" to LIST, "tuple" to TUPLE, "dict" to DICT, "set" to SET,
         "range" to RANGE, "type" to TYPE, "object" to BoaClass.OBJECT,
         "map" to MAP, "filter" to FILTER, "zip" to ZIP,

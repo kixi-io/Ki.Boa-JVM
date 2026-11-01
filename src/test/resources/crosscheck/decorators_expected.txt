@@ -1,0 +1,37 @@
+=== case 0 ===
+'HI CAL'
+'wrapper'
+=== case 1 ===
+['make a', 'make b', 'apply b', 'apply a']
+1
+=== case 2 ===
+96
+42
+=== case 3 ===
+(3, 6)
+5
+ValueError: negative
+AttributeError: property 'doubled' of 'Sample' object has no setter
+AttributeError: property 'doubled' of 'Sample' object has no deleter
+('property', True)
+'conc'
+deleting
+AttributeError: 'Sample' object has no attribute '_conc'
+=== case 4 ===
+(2000, 3000)
+('Units', 4)
+5
+'Sub'
+TypeError: staticmethod expected 1 argument, got 0
+TypeError: classmethod expected 1 argument, got 2
+'skip'
+=== case 5 ===
+AttributeError: inner
+AttributeError: property 'w' of 'C' object has no getter
+AttributeError: property 'w' of 'C' object has no setter
+=== case 6 ===
+'X'
+=== case 7 ===
+'derived/base'
+'D:Derived'
+'D:Derived'

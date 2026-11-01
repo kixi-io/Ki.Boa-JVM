@@ -43,6 +43,14 @@ enum class CmpOp(val sym: String) {
  */
 data class Compare(val first: Node, val ops: List<CmpOp>, val comparators: List<Node>) : Node
 
+/**
+ * An assignment expression, `(name := value)` (PEP 572): binds [target] and
+ * evaluates to the value. Inside a comprehension it binds in the scope that
+ * holds the comprehension, as in CPython (the parser declares the name
+ * nonlocal or global in the comprehension's hidden function).
+ */
+data class NamedExpr(val target: Name, val value: Node, val pos: Int) : Node
+
 /** Conditional expression `a if cond else b`. */
 data class IfExp(val condition: Node, val then: Node, val orElse: Node) : Node
 
@@ -224,6 +232,21 @@ data class FunctionDef(
  * that says so. [value] is null for a bare `yield`.
  */
 data class Yield(val value: Node?, val isFrom: Boolean, val pos: Int) : Node
+
+/**
+ * A `def` or `class` with decorators (`@property`, `@staticmethod`,
+ * `@functools.cache`; any expression, PEP 614). The decorators are evaluated
+ * top to bottom before the definition runs, then applied bottom to top, and
+ * only the result is bound to the name: `@a @b def f` binds `f = a(b(f))`.
+ */
+data class Decorated(val decorators: List<Node>, val definition: Stmt, val pos: Int) : Stmt
+
+/**
+ * `del a, b[i], c.attr, d[1:3]`: removes each binding left to right, as an
+ * assignment to the same target would have bound it. A deleted name counts
+ * as bound in its function, so `del x` makes `x` local, as in CPython.
+ */
+data class Delete(val targets: List<Node>, val pos: Int) : Stmt
 
 /** `return [value]` — validated by the parser to appear only inside a def. */
 data class Return(val value: Node?, val pos: Int) : Stmt

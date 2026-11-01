@@ -1,0 +1,99 @@
+#===
+x = 1
+del x
+x
+del x
+a, b, c = 1, 2, 3
+del a, (b, c)
+'b' in dir() if False else 'gone'
+def f():
+    y = 1
+    del y
+    return y
+
+f()
+def g():
+    del z
+
+g()
+#===
+xs = [0, 1, 2, 3, 4, 5]
+del xs[0]
+xs
+del xs[-1]
+xs
+del xs[::2]
+xs
+del xs[10]
+del xs['a']
+del xs[::0]
+d = {'a': 1, 'b': 2}
+del d['a']
+d
+del d['zz']
+t = (1, 2)
+del t[0]
+del 'abc'[0]
+n = 5
+del n[0]
+#===
+class P:
+    pass
+
+p = P()
+p.x = 1
+del p.x
+p.x
+del p.y
+#===
+xs = [1, 2, 3, 4, 5]
+xs[1:3] = [9]
+xs
+xs[::2] = ['a', 'b', 'c']
+xs
+xs[::2] = [0]
+xs[5:] = [7]
+xs
+xs[:] = 'ab'
+xs
+xs[1:2] = 5
+ys = [1, 2, 3, 4]
+ys[1:3] = ys
+ys
+ys[-1:] = []
+ys
+ys[0:1] = iter([7, 8])
+ys
+ys[::-1] = [1, 2, 3, 4, 5]
+ys
+ys[::-1] = range(6)
+ys
+zs = [1, 2, 3]
+zs[3:0] = ['x']
+zs
+#===
+def counted(f):
+    def wrapper(*args):
+        wrapper.calls += 1
+        return f(*args)
+    wrapper.calls = 0
+    wrapper.__name__ = f.__name__
+    wrapper.__doc__ = f.__doc__
+    wrapper.__wrapped__ = f
+    return wrapper
+
+@counted
+def area(w, h):
+    """Area of a w by h plate."""
+    return w * h
+
+area(2, 3), area(4, 5)
+area.calls, area.__name__, area.__doc__, area.__wrapped__.__name__
+area.__dict__['calls']
+area.__defaults__
+(lambda x, y=2: 0).__defaults__
+(lambda: 0).__name__
+area.nothing
+area.__name__ = 5
+del area.calls
+area.calls

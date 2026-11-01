@@ -72,6 +72,8 @@ class Evaluator(var env: Environment) {
 
         is IfExp -> if (Py.truthy(eval(node.condition))) eval(node.then) else eval(node.orElse)
 
+        is NamedExpr -> eval(node.value).also { env.assign(node.target.id, it) }
+
         is ListLit -> displayItems(node.items)
         is TupleLit -> BoaTuple(displayItems(node.items))
         is SetLit -> {
@@ -252,6 +254,7 @@ class Evaluator(var env: Environment) {
         is BoaCallable -> f(args, kwargs, callHook)
         is BoaBoundMethod -> f(args, kwargs, callHook)
         is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
+        is BoaStaticMethod -> invokeCallee(f.func, args, kwargs, pos) // callable since Python 3.10
         is BoaClass -> {
             // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
             val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f
