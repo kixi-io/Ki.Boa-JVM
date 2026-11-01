@@ -1,3 +1,16 @@
+# The rest of math (Nov 2026)
+
+- `gamma`, `lgamma`, `erf`, `erfc`, `isqrt`, `cbrt`, `exp2`, `expm1`, `log1p`, `frexp`, `ldexp`,
+  `modf`, `acosh`, `asinh`, `atanh`, `ulp`, `nextafter` (with `steps`), `remainder`, `dist`,
+  `sumprod`; `hypot` is now correctly rounded.
+- `gamma` and `lgamma` port CPython's own code and match it exactly; `asinh`, `acosh` and `atanh`
+  follow fdlibm, as glibc does.
+- Documented deviation: `erf`, `erfc` and `cbrt` come from the platform's C library in CPython, so
+  their last digit varies by platform (glibc's `cbrt(27)` is `3.0000000000000004`). Boa's `erf`
+  and `erfc` are correctly rounded and its `cbrt` is fdlibm's.
+- A float's repr is the shortest that reads back, also for the smallest subnormals (`5e-324`).
+- Test: cross-check corpus `math2_cases.txt`.
+
 # copy, heapq, bisect, textwrap; number methods; methods read from types (Nov 2026)
 
 - `copy.copy` and `copy.deepcopy` (lists, dicts, sets, tuples, instances of your classes, `__copy__`
