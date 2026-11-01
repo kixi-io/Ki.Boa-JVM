@@ -57,6 +57,7 @@ object Py {
         is BoaSet -> "set"
         is BoaRange -> "range"
         is BoaIterator -> v.pyTypeName
+        is io.kixi.boa.BoaHostObject -> v.typeName
         is BoaDictView -> v.kind.typeName
         // ── the class model ─────────────────────────────────────────────────
         // An instance reports its class's plain name: `'Person' object is not
@@ -185,6 +186,8 @@ object Py {
     fun identical(a: Any?, b: Any?): Boolean = when {
         a == null || b == null -> a == null && b == null
         a is Boolean && b is Boolean -> a == b
+        // Two views of one KD tag are the tag itself.
+        a is BoaTag && b is BoaTag -> a.call === b.call
         else -> a === b
     }
 

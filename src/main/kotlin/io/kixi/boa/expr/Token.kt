@@ -10,6 +10,7 @@ enum class TokenType {
     FSTRING,    // f-string             -> FStringTemplate (text unescaped, fields lexed as code)
     QUANTITY,   // Ki quantity literal  -> io.kixi.uom.Quantity (23cm, $8.02) — KI_SYNTAX
     BAG_LITERAL, // Ki type bag literal -> String, the whole literal (.dna("ATG")) — KI_SYNTAX
+    LANG_BLOCK, // an embedded language's block, `lang KQ { ... }` -> LangBlockText (KI_SYNTAX)
     UNIT,       // unit symbol after `as` that is not an identifier (°C, m²) -> String
     NAME,       // identifier
 
@@ -110,6 +111,20 @@ enum class TokenType {
  *                [Double] for FLOAT, [String] for STRING/NAME, an
  *                [FStringTemplate] for FSTRING, otherwise null
  */
+/**
+ * What the lexer read of a `lang Name { ... }` block: the [language], the
+ * block's [text] between its braces and where it starts in the chunk
+ * ([textStart]), and the [interpolations] the language found in it
+ * (positions in the chunk). The language scans its own block
+ * (`io.kixi.lang.EmbeddedLanguage.scan`), so Boa never reads its text.
+ */
+data class LangBlockText(
+    val language: io.kixi.lang.EmbeddedLanguage,
+    val text: String,
+    val textStart: Int,
+    val interpolations: List<io.kixi.lang.EmbeddedInterpolation>
+)
+
 data class Token(
     val type: TokenType,
     val text: String,

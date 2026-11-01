@@ -411,6 +411,11 @@ object Ops {
                     throw IndexError("range object index out of range")
                 target.elementAt(j)
             }
+            is PyObject -> {
+                val v = target.pyGetItem(index)
+                if (v === PyObject.NO_ATTR) throw TypeError("'${Py.typeName(target)}' object is not subscriptable")
+                v
+            }
             else -> throw TypeError("'${Py.typeName(target)}' object is not subscriptable")
         }
     }
@@ -429,7 +434,8 @@ object Ops {
             is BoaDict -> target.setItem(index, value)
             is BoaTuple -> throw TypeError("'tuple' object does not support item assignment")
             is String -> throw TypeError("'str' object does not support item assignment")
-            else -> throw TypeError("'${Py.typeName(target)}' object does not support item assignment")
+            else -> if (!(target is PyObject && target.pySetItem(index, value)))
+                throw TypeError("'${Py.typeName(target)}' object does not support item assignment")
         }
     }
 
@@ -496,7 +502,8 @@ object Ops {
             }
             is BoaTuple -> throw TypeError("'tuple' object doesn't support item deletion")
             is String -> throw TypeError("'str' object doesn't support item deletion")
-            else -> throw TypeError("'${Py.typeName(target)}' object does not support item deletion")
+            else -> if (!(target is PyObject && target.pyDelItem(index)))
+                throw TypeError("'${Py.typeName(target)}' object does not support item deletion")
         }
     }
 

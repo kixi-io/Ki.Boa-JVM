@@ -57,6 +57,18 @@ internal object KiIO {
             using(open(p["target"], "wb", null)) { call(it, "write", data) }
             null
         },
+        "read_kd" to BoaCallable("read_kd", 0, -1, setOf("source")) { a, kw, _ ->
+            val p = Args("read_kd", listOf("source"), 1, a, kw)
+            val text = using(open(p["source"], "r", "utf-8")) { call(it, "read") } as String
+            BoaTag.of(BoaTag.parse { io.kixi.kd.KD.read(text) })
+        },
+        "write_kd" to BoaCallable("write_kd", 0, -1, setOf("tag", "target")) { a, kw, _ ->
+            val p = Args("write_kd", listOf("tag", "target"), 2, a, kw)
+            val tag = p["tag"] as? BoaTag
+                ?: throw TypeError("write_kd() tag must be Tag, not '${Py.typeName(p["tag"])}'")
+            using(open(p["target"], "w", "utf-8")) { call(it, "write", tag.call.toString() + "\n") }
+            null
+        },
         "lines" to BoaCallable("lines", 0, -1, setOf("source", "encoding")) { a, kw, _ ->
             val p = Args("lines", listOf("source", "encoding"), 1, a, kw)
             val f = open(p["source"], "r", p.str("encoding"))

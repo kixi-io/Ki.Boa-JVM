@@ -1,7 +1,9 @@
 package io.kixi.boa
 
 import io.kixi.boa.expr.BoaDict
+import io.kixi.boa.expr.BoaRow
 import io.kixi.boa.expr.BoaSet
+import io.kixi.boa.expr.BoaTag
 import io.kixi.boa.expr.BoaTuple
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -52,8 +54,18 @@ object Interop {
             s
         }
         is List<*> -> v.mapTo(ArrayList()) { toBoa(it) }
+        // A KD tag (or annotation) is seen through Python members; it is still the tag.
+        is io.kixi.Call -> BoaTag.of(v)
         else -> v
     }
+
+    /**
+     * A query result row for Boa ([BoaRow]): `row['name']`, `row[0]`,
+     * `row.name`, unpacking, `dict(row)`. [values] are converted with
+     * [toBoa], one per column.
+     */
+    @JvmStatic
+    fun row(columns: List<String>, values: List<Any?>): Any = BoaRow(columns, values.map { toBoa(it) })
 
     /**
      * Converts a Boa value into idiomatic Kotlin (deeply): ints become [Long]
@@ -75,6 +87,8 @@ object Interop {
             out
         }
         is List<*> -> v.map { toKotlin(it) }
+        is BoaTag -> v.call
+        is BoaRow -> LinkedHashMap<String, Any?>().also { m -> for (i in v.columns.indices) m[v.columns[i]] = toKotlin(v.values[i]) }
         else -> v
     }
 }

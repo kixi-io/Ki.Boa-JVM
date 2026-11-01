@@ -951,6 +951,7 @@ object Methods {
             val a = BoaPath.classAttribute(name)
             if (a !== PyObject.NO_ATTR) return a
         }
+        if (receiver is io.kixi.boa.BoaHostObject) return receiver.attribute(name)
         if (receiver is PyObject) {
             val a = receiver.attr(name)
             if (a !== PyObject.NO_ATTR) return a
@@ -1102,6 +1103,7 @@ object Methods {
                 }
                 else -> receiver.attributes.setItem(name, value)
             }
+            is PyObject -> if (!receiver.pySetAttr(name, value)) builtinAttrError(receiver, name)
             else -> builtinAttrError(receiver, name)
         }
     }

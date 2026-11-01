@@ -81,6 +81,7 @@ object Modules {
         register("os") { OsModule.os() + ("path" to BoaModule("os.path", LinkedHashMap(OsModule.path()))) }
         register("os.path") { OsModule.path() }
         register("ki.io") { KiIO.attributes() }
+        register("ki.kd") { BoaTag.module() }
     }
 
     /**

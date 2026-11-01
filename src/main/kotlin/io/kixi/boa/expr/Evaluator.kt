@@ -74,6 +74,8 @@ class Evaluator(var env: Environment) {
 
         is NamedExpr -> eval(node.value).also { env.assign(node.target.id, it) }
 
+        is LangBlock -> evalLangBlock(node)
+
         is ListLit -> displayItems(node.items)
         is TupleLit -> BoaTuple(displayItems(node.items))
         is SetLit -> {
@@ -177,6 +179,23 @@ class Evaluator(var env: Environment) {
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
         is Starred -> throw SyntaxError("can't use starred expression here") // rejected by the parser
         else -> throw IllegalStateException("unknown node $node")
+    }
+
+    /**
+     * A `lang` block: its interpolations evaluated here, in order, and
+     * handed to the language as Kotlin values with the block's text
+     * ([io.kixi.lang.EmbeddedLanguage.evaluate]); the result comes back as a
+     * Boa value (a KQ query, a KD tag). An error the language reports is a
+     * `KQError` (named after the language) at its place in the block.
+     */
+    private fun evalLangBlock(node: LangBlock): Any? {
+        val values = LinkedHashMap<String, Any?>()
+        for ((key, expr) in node.values) values[key] = io.kixi.boa.Interop.toKotlin(eval(expr))
+        return try {
+            io.kixi.boa.Interop.toBoa(node.language.evaluate(io.kixi.lang.EmbeddedSource(node.text), values))
+        } catch (e: io.kixi.lang.EmbeddedLanguageException) {
+            throw BoaError("${node.language.name}Error", e.message ?: e.reason, node.textStart + maxOf(e.offset, 0))
+        }
     }
 
     /**

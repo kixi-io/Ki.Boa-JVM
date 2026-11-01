@@ -264,6 +264,23 @@ data class Lambda(val def: FunctionDef) : Node
 /** `global n1, n2, ...` — scope directive; a no-op at execution time. */
 data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
 
+/**
+ * `lang KQ { ... }`, `lang KD { ... }` (Ki syntax): a block of an embedded
+ * language (`io.kixi.lang.EmbeddedLanguage`), as KS has them. [text] is the
+ * block as written between its braces, starting at [textStart] in the
+ * chunk; [values] are its interpolations (`$name`, `${expression}`) by key,
+ * each a Boa expression evaluated in the script's scope when the block is.
+ * The language gets the text unchanged and the values, never one spliced
+ * into the other: KQ binds them as query parameters.
+ */
+data class LangBlock(
+    val language: io.kixi.lang.EmbeddedLanguage,
+    val text: String,
+    val textStart: Int,
+    val values: List<Pair<String, Node>>,
+    val pos: Int
+) : Node
+
 /** A type bag literal, `.dna("ATG")`, kept whole for its bag to read when evaluated. */
 data class BagLiteral(val text: String, val pos: Int) : Node
 

@@ -103,7 +103,7 @@ class Parser(
             TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
             TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
-            TokenType.LAMBDA
+            TokenType.LAMBDA, TokenType.LANG_BLOCK
         )
 
         private val MUL_OPS = setOf(
@@ -1898,6 +1898,11 @@ class Parser(
                 next()
                 BagLiteral(tok.value as String, tok.pos)
             }
+            TokenType.LANG_BLOCK -> {
+                if (!kiSyntax) throw SyntaxError("invalid syntax", tok.pos)
+                next()
+                langBlock(tok.value as LangBlockText, tok.pos)
+            }
             TokenType.TRUE -> { next(); Literal(true) }
             TokenType.FALSE -> { next(); Literal(false) }
             TokenType.NONE -> { next(); Literal(null) }
@@ -2193,6 +2198,23 @@ class Parser(
         return Call(Lambda(def), listOf(outermost), pos)
     }
 
+    /**
+     * A `lang` block's node: each interpolation's expression parsed as Boa,
+     * once per key, with a SyntaxError pointing into the block.
+     */
+    private fun langBlock(block: LangBlockText, pos: Int): Node {
+        val values = LinkedHashMap<String, Node>()
+        for (ip in block.interpolations) {
+            if (ip.key in values) continue
+            values[ip.key] = try {
+                Parser(Lexer(ip.expression).tokenize(), kiSyntax).parseExpr()
+            } catch (e: SyntaxError) {
+                throw SyntaxError(e.detail, ip.expressionStart + maxOf(e.pos, 0))
+            }
+        }
+        return LangBlock(block.language, block.text, block.textStart, values.toList(), pos)
+    }
+
     private fun itemList(closer: TokenType, first: Node? = null): List<Node> {
         val items = ArrayList<Node>()
         if (first != null) items.add(first)
@@ -2210,7 +2232,7 @@ class Parser(
 
     private fun startsExpression(t: TokenType): Boolean = when (t) {
         TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.QUANTITY,
-        TokenType.BAG_LITERAL, TokenType.BYTES, TokenType.NAME,
+        TokenType.BAG_LITERAL, TokenType.LANG_BLOCK, TokenType.BYTES, TokenType.NAME,
         TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
         TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true

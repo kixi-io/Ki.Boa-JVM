@@ -221,6 +221,7 @@ object Builtins {
         is BoaModule -> MODULE
         is BoaSuper -> SUPER
         is PyObject -> v.pyType
+        is io.kixi.boa.BoaHostObject -> io.kixi.boa.BoaHostObject.typeFor(v.typeName)
         // An instance's type is its class. A BoaClass itself, being a
         // BoaType, falls through to TYPE below — `type(Person)` is
         // `<class 'type'>`, exactly right until metaclasses exist.
@@ -473,6 +474,8 @@ object Builtins {
         if (args.isNotEmpty()) {
             when (val v = args[0]) {
                 is BoaDict -> for ((k, value) in v.entries()) d.setItem(k, value)
+                // A query row is a mapping of its columns, as sqlite3.Row is.
+                is BoaRow -> for ((k, value) in v.asDict().entries()) d.setItem(k, value)
                 else -> {
                     // An iterable of key/value pairs — dict(zip(ks, vs)) and friends.
                     var i = 0

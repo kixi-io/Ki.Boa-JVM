@@ -31,6 +31,14 @@ object Input {
         private class Text(val quote: Char, val triple: Boolean, val raw: Boolean, val f: Boolean, val start: Int) : Frame()
         /** A field's format spec inside [text]. */
         private class Spec(val text: Text) : Frame()
+        /**
+         * The body of a `lang KQ { ... }` block, read by the generic rules of
+         * embedded languages (`io.kixi.lang.EmbeddedText`): nested braces,
+         * `"..."`, `"""..."""` and backtick strings (which may span lines),
+         * `//` and `/* */` comments and `<scheme://...>` URLs, so a `#` or an
+         * apostrophe in the block never looks like Python to the REPL.
+         */
+        private class LangBody(var depth: Int = 0, var quote: String? = null, var comment: Boolean = false) : Frame()
 
         private val stack = arrayListOf<Frame>(Code())
         private var offset = 0
@@ -77,8 +85,16 @@ object Input {
                                 i += prefix + if (triple) 3 else 1
                             }
                             c.isLetterOrDigit() || c == '_' -> {
+                                val wordStart = i
                                 while (i < n && (line[i].isLetterOrDigit() || line[i] == '_')) i++
                                 if (top) lastSignificant = line[i - 1]
+                                if (i - wordStart == 4 && line.startsWith("lang", wordStart)) {
+                                    val open = langOpen(line, i)
+                                    if (open >= 0) {
+                                        stack.add(LangBody())
+                                        i = open + 1
+                                    }
+                                }
                             }
                             !top && frame.depth == 0 && c == '}' -> { stack.removeAt(stack.size - 1); i++ }
                             !top && frame.depth == 0 && c == ':' -> {
@@ -118,6 +134,7 @@ object Input {
                         frame.f && c == '}' -> i += if (line.getOrNull(i + 1) == '}') 2 else 1
                         else -> i++
                     }
+                    is LangBody -> i = langStep(frame, line, i)
                     is Spec -> when {
                         c == '{' -> { stack.add(Code()); i++ }
                         c == '}' -> { stack.removeAt(stack.size - 1); i++ }
@@ -140,6 +157,50 @@ object Input {
             offset += n + 1
         }
 
+        /** After the word `lang` (ending at [i]): the position of the `{` of `lang Name {`, or -1. */
+        private fun langOpen(line: String, i: Int): Int {
+            var k = i
+            while (k < line.length && (line[k] == ' ' || line[k] == '\t')) k++
+            if (k >= line.length || !(line[k].isLetter() || line[k] == '_')) return -1
+            while (k < line.length && (line[k].isLetterOrDigit() || line[k] == '_')) k++
+            while (k < line.length && (line[k] == ' ' || line[k] == '\t')) k++
+            return if (k < line.length && line[k] == '{') k else -1
+        }
+
+        /** One step through a `lang` block's body at [i]; returns where to continue. */
+        private fun langStep(f: LangBody, line: String, i: Int): Int {
+            val c = line[i]
+            val q = f.quote
+            return when {
+                f.comment -> {
+                    val e = line.indexOf("*/", i)
+                    if (e < 0) line.length else { f.comment = false; e + 2 }
+                }
+                q != null -> when {
+                    q != "`" && c == '\\' -> i + 2
+                    line.startsWith(q, i) -> { f.quote = null; i + q.length }
+                    else -> i + 1
+                }
+                c == '"' -> { f.quote = if (line.startsWith("\"\"\"", i)) "\"\"\"" else "\""; i + f.quote!!.length }
+                c == '`' -> { f.quote = "`"; i + 1 }
+                c == '/' && line.getOrNull(i + 1) == '/' -> line.length
+                c == '/' && line.getOrNull(i + 1) == '*' -> { f.comment = true; i + 2 }
+                c == '<' && URL_START.matchesAt(line, i) -> {
+                    val e = line.indexOf('>', i)
+                    if (e < 0) line.length else e + 1
+                }
+                c == '{' -> { f.depth++; i + 1 }
+                c == '}' -> {
+                    if (f.depth == 0) {
+                        stack.removeAt(stack.size - 1)
+                        if (stack.size == 1) lastSignificant = '}'
+                    } else f.depth--
+                    i + 1
+                }
+                else -> i + 1
+            }
+        }
+
         /** The prefix length of a string literal starting at [i] (0 for a bare quote), or -1. */
         private fun prefixAt(line: String, i: Int): Int {
             if (line[i] == '\'' || line[i] == '"') return 0
@@ -153,6 +214,9 @@ object Input {
 
         private companion object {
             val PREFIXES = setOf("", "r", "u", "b", "br", "rb", "f", "fr", "rf")
+
+            /** A KD URL literal's start, `<https://`, inside a lang block. */
+            val URL_START = Regex("<[A-Za-z][A-Za-z0-9+.-]*://")
         }
     }
 

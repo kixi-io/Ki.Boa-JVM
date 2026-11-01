@@ -216,9 +216,45 @@ class Lexer(private val src: String) {
         val start = i
         while (i < n && (src[i] == '_' || src[i].isLetterOrDigit())) i++
         val text = src.substring(start, i)
+        if (text == "lang") langBlock(start)?.let { return it }
         val kw = KEYWORDS[text]
         return if (kw != null) Token(kw, text, start)
         else Token(TokenType.NAME, text, start, text)
+    }
+
+    // ── embedded languages ──────────────────────────────────────────────────
+
+    /**
+     * At `lang` ([start]; [i] just after it): a `lang Name { ... }` block, as
+     * KS writes one (`lang KQ { from c in compounds select c.name }`), when
+     * the name and an opening brace follow on the same line. The language
+     * (`io.kixi.lang.EmbeddedLanguages`) scans the block itself, so KQ's own
+     * strings and comments decide where it ends and which `$name` and
+     * `${expression}` are interpolations. Python never writes `lang Name {`,
+     * so `lang` stays an ordinary name everywhere else. Null when this is
+     * not a block.
+     */
+    private fun langBlock(start: Int): Token? {
+        var k = i
+        while (k < n && (src[k] == ' ' || src[k] == '\t')) k++
+        if (k >= n || !(src[k].isLetter() || src[k] == '_')) return null
+        val nameStart = k
+        while (k < n && (src[k].isLetterOrDigit() || src[k] == '_')) k++
+        val name = src.substring(nameStart, k)
+        while (k < n && (src[k] == ' ' || src[k] == '\t')) k++
+        if (k >= n || src[k] != '{') return null
+        val language = io.kixi.lang.EmbeddedLanguages.find(name)
+            ?: throw SyntaxError("no embedded language named '$name' (lang blocks: ${io.kixi.lang.EmbeddedLanguages.names().joinToString()})", nameStart)
+        val block = try {
+            language.scan(src, k + 1)
+        } catch (e: io.kixi.lang.EmbeddedLanguageException) {
+            throw SyntaxError("lang $name: ${e.reason}", if (e.offset >= 0) e.offset else k)
+        }
+        i = block.end + 1
+        return Token(
+            TokenType.LANG_BLOCK, src.substring(start, i), start,
+            LangBlockText(language, src.substring(k + 1, block.end), k + 1, block.interpolations)
+        )
     }
 
     // ── type bag literals ───────────────────────────────────────────────────

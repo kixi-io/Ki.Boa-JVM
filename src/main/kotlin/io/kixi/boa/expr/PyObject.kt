@@ -39,6 +39,18 @@ internal interface PyObject {
     /** `item in x`, or null to fall back to iteration. */
     fun pyContains(item: Any?): Boolean? = null
 
+    /** `x[index]`, or [NO_ATTR] when the type is not subscriptable. */
+    fun pyGetItem(index: Any?): Any? = NO_ATTR
+
+    /** `x[index] = value`; false when the type does not support item assignment. */
+    fun pySetItem(index: Any?, value: Any?): Boolean = false
+
+    /** `del x[index]`; false when the type does not support item deletion. */
+    fun pyDelItem(index: Any?): Boolean = false
+
+    /** `x.name = value`; false when the type has no attribute of that name to set. */
+    fun pySetAttr(name: String, value: Any?): Boolean = false
+
     /** A method of this object: [name] bound to it, with keyword arguments. */
     fun method(name: String, body: (List<Any?>, Map<String, Any?>) -> Any?): BoaBoundMethod =
         BoaBoundMethod(name, pyType.name, this) { _, args, kwargs, _ -> body(args, kwargs) }
