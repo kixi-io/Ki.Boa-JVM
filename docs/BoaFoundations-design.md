@@ -140,8 +140,11 @@ host APIs, syntax errors CPython reports before a block is complete).
 
 ## 6. Deviations and deferrals
 
-* No tracebacks: `__exit__`'s third argument is None and there is no
-  `__traceback__`. Errors render as one line (chapter 13 material).
+* Tracebacks since Nov 2026 (`CHANGELOG.md`, "Tracebacks"; `expr/Traceback.kt`):
+  an error records each frame it leaves, `BoaError.renderTraceback` prints
+  CPython's report, and `__traceback__`, `with_traceback` and `add_note` are
+  there. `__exit__`'s third argument is still None. The interactive REPL
+  prints the last line only (chapter 13 material).
 * `__context__` is recorded when an exception is caught or leaves a
   handler or a `with` exit. An exception raised in a `finally` clause
   while another propagates gets none.
@@ -157,7 +160,7 @@ host APIs, syntax errors CPython reports before a block is complete).
 * Zero-argument `super()` works in methods defined directly in a class
   body, not in functions or lambdas nested in them; one-argument `super(C)`
   raises NotImplementedError.
-* Deferred: `except*` and exception groups, warnings, `del`, `__class__`,
-  `add_note`, `with_traceback`, `ImportError.name` / `.path`,
-  subclassing non-exception builtins. (User `.boa` modules came with
+* Deferred: `except*` and exception groups, `ImportError.name` / `.path`,
+  subclassing non-exception builtins (`class Row(list)`). Warnings, `del`,
+  `__class__`, `add_note` and `with_traceback` have landed since. (User `.boa` modules came with
   crates, `docs/BoaCrates-design.md`.)

@@ -1,3 +1,35 @@
+# Tracebacks (Nov 2026)
+
+- An uncaught error reports where it happened, as CPython 3.12 does: `Traceback (most recent call
+  last):`, then each frame the error left, outermost first, with its file, line, function and
+  source line, then the error. A cause or context comes first, chained with CPython's words; a
+  frame repeated more than three times in a row is folded into `[Previous line repeated N more
+  times]`. `boar file.boa` prints it; hosts get it from `BoaError.renderTraceback` (LabNexus's
+  Scripts app shows it, naming files by their path in the scripts folder), and `BoaError.frames`
+  lists the frames (`TraceEntry`).
+- A syntax error in a file names its file, line and column, with the line and a caret, as CPython
+  does. Whole programs check brackets as CPython does: `unmatched ')'`, `closing parenthesis ']'
+  does not match opening parenthesis '('` (with `on line N` when it opened on another line), and
+  `'(' was never closed` at the bracket left open. A block header without its colon says
+  `expected ':'`.
+- Scripts see the frames: `e.__traceback__` and `sys.exc_info()[2]` are traceback objects
+  (`tb_lineno`, `tb_next`, `tb_frame.f_code.co_name` and `co_filename`); `traceback.format_exc`,
+  `print_exc`, `format_exception`, `format_tb`, `print_tb`, `extract_tb`, `walk_tb`,
+  `FrameSummary` and `StackSummary` show them, so `logging.exception` logs them too. A bare
+  `raise` keeps the frames; `raise e` again adds the line it is raised from;
+  `e.with_traceback(tb)` continues `tb`. `e.add_note(text)`, its notes printed after the
+  exception. SyntaxError objects have `filename`, `lineno`, `offset` and `text` when Boa knows
+  where the mistake is.
+- Every statement carries its line (`Stmt.line`; `Stmt` is now a sealed class, the line outside
+  its equality), set by the parser from the chunk's first line in its file.
+- Replaces the "sys.stdout redirection, traceback, importlib" section's deviation: tracebacks
+  have their frame lines now.
+- Documented deviations: no `^^^^` markers under the failing part of a line; a lambda or a
+  comprehension is not a frame of its own (its error shows at the line that called it);
+  `traceback.extract_stack` and `format_stack` give nothing, since Boa keeps no live stack; the
+  interactive REPL still prints only the error's last line, as the guide's transcripts show.
+- Test: `TracebackSpec` (11 tests, CPython 3.12's output for the same files).
+
 # The match statement (Nov 2026)
 
 - Python's `match` statement (PEP 634), as CPython 3.12 runs it, in every mode, `# boa: python`

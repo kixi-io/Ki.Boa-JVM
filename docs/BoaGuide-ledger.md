@@ -98,10 +98,12 @@ pasted.
   leaves-rest-unconsumed), `zip`/`enumerate`/`reversed`/`map`/`filter`
   details, constructor arity messages, `min`/`max` default-restriction
   message.
-- File/REPL error rendering is single-line by design — no traceback,
-  no `File "x.boa", line N` + caret (E1 piece 3; `Input.locatedChunks`
-  already threads start lines for it). Chapter 13 material; appendix B
-  "not yet" entry.
+- Error rendering: since 2026-11-01 a file run (and LabNexus's Scripts
+  app) prints CPython's traceback, with `File "x.boa", line N` frames and,
+  for a syntax error, the line and a caret (`CHANGELOG.md`, "Tracebacks";
+  `TracebackSpec`). The interactive REPL still prints the last line only,
+  so chapters 1-6's transcripts stand. Chapter 13 material; the missing
+  `^^^^` markers are an appendix A entry.
 - Language added outside the guide sessions, needing guide coverage when
   its chapters come up (design notes are the source): units of measure
   and measures (phase A, `BoaUnits-design.md`; chapter 4 or its own);
