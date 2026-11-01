@@ -91,6 +91,9 @@ object Modules {
         register("datetime") { DateTimeModule.attributes() }
         register("random") { RandomModule.attributes() }
         register("statistics") { StatisticsModule.attributes() }
+        register("re") { ReModule.attributes() }
+        register("json") { JsonModule.attributes() }
+        register("csv") { CsvModule.attributes() }
     }
 
     /**

@@ -1,0 +1,183 @@
+=== case 0 ===
+39 'a,"b,c","d""e","f\ng",,,1,2.5,True, x \r\n'
+4 '""\r\n'
+2 '\r\n'
+3 ',\r\n'
+4 '""\r\n'
+62 '1.0,1e+20,nan,-0.0,100000000000000000000,0.30000000000000004\r\n'
+11 '"a","b c"\r\n'
+22 '"a",1,2.5,"",True,""\r\n'
+Error: need to escape, but no escapechar set ''
+11 'a\\,b,c\\"d\r\n'
+Error: single empty field record must be quoted ''
+Error: need to escape, but no escapechar set ''
+6 'a\\"b\r\n'
+8 'a,b\\\\c\r\n'
+4 'a\tb\n'
+9 '"a\rb",c\r\n'
+8 '"a\nb",x\r'
+8 '"a!b",x!'
+8 '"a","b"\n'
+5 'a\tb\r\n'
+7 ' a,b \r\n'
+9 '"a","",\r\n'
+9 '"a","",\r\n'
+Error: single empty field record must be quoted ''
+2 '1\r'
+7 'a,b,c\r\n'
+Error: iterable expected, not int ''
+7 '#x,é😀\r\n'
+9 'a"b,c d\r\n'
+9 'a"b,c d\r\n'
+14 '\'a"b\',\'c\'\'d\'\r\n'
+9 '"x;y";z\r\n'
+=== case 1 ===
+[['a', 'b', 'c'], ['1', '2,3', 'x"y'], [], [' s', ' t']] 4
+[['a', 'b\nc']] 1
+[['a', 'b\nc'], ['d']] 3
+[['a', 'b\n']] 1
+Error | unexpected end of data
+[['ab', 'c']] 1
+Error | ',' expected after '"'
+Error | new-line character seen in unquoted field - do you need to open the file with newline=''?
+[['a,b', 'c']] 1
+[['a"b', 'c']] 1
+[['a\nb', 'c']] 2
+[['a', 'b']] 1
+[[1.0, '', 'a', 2.5]] 1
+ValueError | could not convert string to float: 'x'
+[['1', '', '', 'a']] 1
+[['"a', 'b"', 'c']] 1
+Error | iterator should return strings, not bytes (the file should be opened in text mode)
+Error | iterator should return strings, not int (the file should be opened in text mode)
+[['a'], ['b']] 2
+[['a', 'b']] 1
+[['a', 'b']] 1
+[[]] 1
+[['a', '']] 1
+[['a\x00b']] 1
+[['é', '😀', 'a😀b']] 1
+[['a'], [], ['b']] 3
+[['a'], ['b']] 2
+Error | field larger than field limit (131072)
+=== case 2 ===
+{'delimiter': 'ab'} TypeError | "delimiter" must be a 1-character string
+{'delimiter': 1} TypeError | "delimiter" must be string, not int
+{'delimiter': None} TypeError | "delimiter" must be string, not NoneType
+{'delimiter': ''} TypeError | "delimiter" must be a 1-character string
+{'quotechar': None} ok
+{'quotechar': None, 'quoting': 1} TypeError | quotechar must be set if quoting enabled
+{'quotechar': None, 'quoting': 3} ok
+{'quotechar': 'ab'} TypeError | "quotechar" must be a 1-character string
+{'quotechar': 7} TypeError | "quotechar" must be string or None, not int
+{'quoting': 9} TypeError | bad "quoting" value
+{'quoting': 'x'} TypeError | "quoting" must be an integer
+{'quoting': True} TypeError | "quoting" must be an integer
+{'lineterminator': 1} TypeError | "lineterminator" must be a string
+{'lineterminator': None} TypeError | lineterminator must be set
+{'escapechar': 'ab'} TypeError | "escapechar" must be a 1-character string
+{'escapechar': None} ok
+{'dialect': 'nope'} Error | unknown dialect
+{'foo': 1} TypeError | 'foo' is an invalid keyword argument for this function
+{'doublequote': 0, 'strict': 'x', 'skipinitialspace': []} ok
+=== case 3 ===
+TypeError:  expected at least 1 argument, got 0
+=== case 4 ===
+TypeError:  expected at most 2 arguments, got 3
+=== case 5 ===
+TypeError: 'int' object is not iterable
+=== case 6 ===
+TypeError: argument 1 must have a "write" method
+=== case 7 ===
+TypeError:  expected at least 1 argument, got 0
+=== case 8 ===
+Error: iterable expected, not int
+=== case 9 ===
+Error: single empty field record must be quoted
+=== case 10 ===
+['excel', 'excel-tab', 'unix']
+(0, 1, 2, 3, 4, 5)
+(',', '\'"\'', 0, "'\\r\\n'", True, None, False, False)
+('\t', 1, "'\\n'")
+(<class 'csv.excel'>, ',', '\t', "'\\n'", 1)
+(<class 'csv.Dialect'>, True, True)
+(<class '_csv.Error'>, True, '1.0')
+('reader', 'writer')
+131072
+=== case 11 ===
+Error: unknown dialect
+=== case 12 ===
+Error: unknown dialect
+=== case 13 ===
+AttributeError: attribute 'delimiter' of '_csv.Dialect' objects is not writable
+=== case 14 ===
+['excel', 'excel-tab', 'unix', 'semi']
+(';', 1, '"')
+[['a', 'b;c']]
+[['a', 'b']]
+[['a', 'b\tc']]
+[['x', 'y']]
+True
+['excel', 'excel-tab', 'unix', 'pipes', 'tabbed']
+=== case 15 ===
+Error: "delimiter" must be a 1-character string
+=== case 16 ===
+TypeError: dialect name must be a string
+=== case 17 ===
+(131072, 10)
+[['short', '0123456789']]
+Error: field larger than field limit (10)
+10
+=== case 18 ===
+['name', 'od']
+{'name': 'A1', 'od': '0.5'} 2
+{'name': 'B1', 'od': '0.7', None: ['extra']} 4
+{'name': 'C1', 'od': None} 5
+{'a': '1', 'b': '2', 'more': ['3', '4']}
+{'a': '5', 'b': 'NA'}
+[{'p': 'x', 'q': 'y'}, {'p': '1', 'q': '2'}]
+[{'p': 'x', 'q': 'y'}, {'p': '1', 'q': '2'}]
+([], None)
+(0, 'excel', None, None, 0, 'DictReader')
+[{'a': '1', 'b': '2'}]
+[{'a': '1', 'b': '2'}]
+=== case 19 ===
+9
+8
+5
+"'well,od\\r\\nA1,0.5\\r\\nA2,\\r\\n,1\\r\\nB1,\\r\\n'"
+(['well', 'od'], '', 'raise', 'DictWriter')
+(3, 'ignore')
+'1;-\n-;"x;y"\n'
+=== case 20 ===
+ValueError: dict contains fields not in fieldnames: 'x'
+=== case 21 ===
+ValueError: extrasaction (nope) must be 'raise' or 'ignore'
+=== case 22 ===
+AttributeError: 'list' object has no attribute 'keys'
+=== case 23 ===
+TypeError: DictWriter.__init__() missing 1 required positional argument: 'fieldnames'
+=== case 24 ===
+TypeError: DictReader.__init__() missing 1 required positional argument: 'f'
+=== case 25 ===
+{'Plate': 'P2026-11-01', 'Read': 'OD600'}
+({'Well': 'A2', 'Sample': 'BSA, 1 mg/mL', 'OD': '0.512', 'Flag': ''}, 'lysate "crude"')
+[('A2', 0.464), ('A3', 0.943)]
+=== case 26 ===
+19
+b'well,sample,od600\r\nA1,blank,0.048\r\nA2,"BSA, 1 mg/mL",0.512\r\nA3,"note: ""dilute""",1.25\r\n'
+['well', 'sample', 'od600']
+['A1', 'blank', '0.048']
+['A2', 'BSA, 1 mg/mL', '0.512']
+['A3', 'note: "dilute"', '1.25']
+1.81
+['A2', 'BSA, 1 mg/mL', '0.512']
+=== case 27 ===
+7
+16
+b'id\tmw\r\naspirin\t180.16\r\n'
+[{'id': 'aspirin', 'mw': '180.16'}]
+=== case 28 ===
+[['a', 'b'], ['1', 'x\ny']]
+[['p', 'q'], ['r', 's']]
+(['1', '2'], ['3', '4'], 'end')

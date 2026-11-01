@@ -105,8 +105,23 @@ object Exceptions {
 
     private val builtinClasses: Set<BoaClass> = table.values.toSet() + modular.values
 
-    /** True for one of the shared built-in exception classes (immutable from scripts). */
-    fun isBuiltin(v: Any?): Boolean = v is BoaClass && v in builtinClasses
+    /** The classes built-in modules define in Kotlin ([moduleClass]): `re.error`, `json.JSONDecodeError`, ... */
+    private val moduleClasses: MutableSet<BoaClass> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Makes [cls], a class a built-in module defines in Kotlin (`re.error`,
+     * `json.JSONEncoder`), one of the shared built-in classes: immutable from
+     * scripts, with the Kotlin methods in its dict (`__init__`) bound to an
+     * instance as the built-in exceptions' are, so a script's subclass can
+     * call `super().__init__(...)`. Returns [cls].
+     */
+    fun moduleClass(cls: BoaClass): BoaClass {
+        moduleClasses.add(cls)
+        return cls
+    }
+
+    /** True for one of the shared built-in classes (immutable from scripts). */
+    fun isBuiltin(v: Any?): Boolean = v is BoaClass && (v in builtinClasses || v in moduleClasses)
 
     fun isExceptionClass(v: Any?): Boolean = v is BoaClass && v.isSubclassOf(BASE_EXCEPTION)
 

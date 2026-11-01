@@ -1,0 +1,223 @@
+=== case 0 ===
+'{"a": [1, 2.5, null, true, false], "b": {}, "c": [], "d": "text"}'
+'[1, "two", 3.0, -0.0, 1e+100, 1e+16, 1e-07, 0.1, 1000000000000000000000000000000, -5]'
+'"\\u00e9\\u2028\\ud83d\\ude00\\u007f\\u0000\\"\\\\/\\b\\f\\n\\r\\t"'
+'"é😀"'
+('[1, [2, 3]]', '[]', '{}', '""', 'null', 'true')
+('NaN', 'Infinity', '-Infinity')
+'{"3": 1, "1.5": 2, "true": 3, "false": 4, "null": 5, "x": 6, "-2": 7, "1e+20": 8}'
+=== case 1 ===
+{
+  "a": [
+    1,
+    {
+      "x": []
+    }
+  ],
+  "b": {},
+  "c": {
+    "d": null
+  }
+}
+[
+1,
+[
+2,
+[
+3
+]
+]
+]
+{
+	"k": [
+		1,
+		2
+	]
+}
+[
+1,
+2
+]
+{
+ "a": [
+  1
+ ]
+}
+{
+  "a" = 1,
+  "b" = [
+    1,
+    2
+  ]
+}
+[1,2,{"a":3}]
+[1;2]
+{
+    "a": {
+        "c": 2,
+        "d": 1
+    },
+    "b": 1
+}
+{"Z": 4, "a": 3, "z": 1, "\u00e9": 2}
+=== case 2 ===
+Object of type set is not JSON serializable
+Object of type bytes is not JSON serializable
+Object of type type is not JSON serializable
+Object of type range is not JSON serializable
+Object of type set is not JSON serializable
+keys must be str, int, float, bool or None, not tuple
+'{"a": 1, "b": 2}'
+'{}'
+=== case 3 ===
+ValueError: Out of range float values are not JSON compliant: nan
+=== case 4 ===
+ValueError: Out of range float values are not JSON compliant: inf
+=== case 5 ===
+ValueError: Out of range float values are not JSON compliant: -inf
+=== case 6 ===
+TypeError: '<' not supported between instances of 'str' and 'int'
+=== case 7 ===
+ValueError: Circular reference detected
+=== case 8 ===
+ValueError: Circular reference detected
+=== case 9 ===
+'[[1, 2], [1, 2], {"x": [1, 2]}]'
+=== case 10 ===
+'{"when": [1, 2]}'
+'{"a": 1}'
+'["abc"]'
+'[{"id": "S1", "od": 0.42}, {"id": "S2", "od": 1.5}]'
+TypeError: Object of type Sample is not JSON serializable
+=== case 11 ===
+ValueError: Circular reference detected
+=== case 12 ===
+{'a': [1, 2.5, None, True, False], 'b': {}, 'c': [], 'd': 'text'}
+[1, 0, -0.0, 1500.0, 100.0, 12345678901234567890, 0.1, inf]
+('é😀\n\t"\\/', '\ud83d', '\ud83dx')
+(nan, inf, -inf)
+([1, {'x': None}], {'k': 'v'})
+({'a': 2}, {'b': 1, 'a': 2})
+('é😀 plain', True, None, 7)
+([1, 'x'], [2], 'x', [3])
+=== case 13 ===
+'' -> Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1
+' ' -> Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2
+'{' -> Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2
+'[' -> Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2
+'[1,' -> Expecting value: line 1 column 4 (char 3) | Expecting value 3 1 4
+'[1 2]' -> Expecting ',' delimiter: line 1 column 4 (char 3) | Expecting ',' delimiter 3 1 4
+'{"a" 1}' -> Expecting ':' delimiter: line 1 column 6 (char 5) | Expecting ':' delimiter 5 1 6
+'{"a":1,}' -> Expecting property name enclosed in double quotes: line 1 column 8 (char 7) | Expecting property name enclosed in double quotes 7 1 8
+'[1,]' -> Expecting value: line 1 column 4 (char 3) | Expecting value 3 1 4
+'{1:2}' -> Expecting property name enclosed in double quotes: line 1 column 2 (char 1) | Expecting property name enclosed in double quotes 1 1 2
+'"abc' -> Unterminated string starting at: line 1 column 1 (char 0) | Unterminated string starting at 0 1 1
+'"a\\qb"' -> Invalid \escape: line 1 column 3 (char 2) | Invalid \escape 2 1 3
+'"a\\u12"' -> Invalid \uXXXX escape: line 1 column 4 (char 3) | Invalid \uXXXX escape 3 1 4
+'"a\\u12zz"' -> Invalid \uXXXX escape: line 1 column 4 (char 3) | Invalid \uXXXX escape 3 1 4
+'"a\nb"' -> Invalid control character at: line 1 column 3 (char 2) | Invalid control character at 2 1 3
+'nul' -> Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1
+'tru' -> Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1
+'01' -> Extra data: line 1 column 2 (char 1) | Extra data 1 1 2
+'-' -> Expecting value: line 1 column 1 (char 0) | Expecting value 0 1 1
+'1.' -> Extra data: line 1 column 2 (char 1) | Extra data 1 1 2
+'1e' -> Extra data: line 1 column 2 (char 1) | Extra data 1 1 2
+'1e+' -> Extra data: line 1 column 2 (char 1) | Extra data 1 1 2
+'[1]x' -> Extra data: line 1 column 4 (char 3) | Extra data 3 1 4
+'\ufeff[1]' -> Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0) | Unexpected UTF-8 BOM (decode using utf-8-sig) 0 1 1
+'[\n1,\n2\n,]' -> Expecting value: line 4 column 2 (char 8) | Expecting value 8 4 2
+'{"a":' -> Expecting value: line 1 column 6 (char 5) | Expecting value 5 1 6
+'"\\' -> Unterminated string starting at: line 1 column 1 (char 0) | Unterminated string starting at 0 1 1
+'true false' -> Extra data: line 1 column 6 (char 5) | Extra data 5 1 6
+'[1, 2' -> Expecting ',' delimiter: line 1 column 6 (char 5) | Expecting ',' delimiter 5 1 6
+'{"a": 1' -> Expecting ',' delimiter: line 1 column 8 (char 7) | Expecting ',' delimiter 7 1 8
+'"😀' -> Unterminated string starting at: line 1 column 1 (char 0) | Unterminated string starting at 0 1 1
+'[😀]' -> Expecting value: line 1 column 2 (char 1) | Expecting value 1 1 2
+'{"😀": x}' -> Expecting value: line 1 column 7 (char 6) | Expecting value 6 1 7
+'"a\tb"' -> Invalid control character at: line 1 column 3 (char 2) | Invalid control character at 2 1 3
+(None, None)
+'a\tb'
+=== case 14 ===
+{'a': '1.5', 'b': [20, 30]}
+[('a', [('b', 1)])]
+[('a', 1), ('b', [('c', 2)])]
+['NaN', 'Infinity', '-Infinity']
+['F1.25', 2]
+=== case 15 ===
+TypeError: the JSON object must be str, bytes or bytearray, not int
+=== case 16 ===
+TypeError: JSONDecoder.__init__() got an unexpected keyword argument 'bogus'
+=== case 17 ===
+TypeError: JSONEncoder.__init__() got an unexpected keyword argument 'bogus'
+=== case 18 ===
+TypeError: dumps() missing 1 required positional argument: 'obj'
+=== case 19 ===
+TypeError: dumps() takes 1 positional argument but 2 were given
+=== case 20 ===
+TypeError: loads() missing 1 required positional argument: 's'
+=== case 21 ===
+TypeError: can't multiply sequence by non-int of type 'float'
+=== case 22 ===
+ValueError: not enough values to unpack (expected 2, got 1)
+=== case 23 ===
+TypeError: make_encoder() argument 5 must be str, not int
+=== case 24 ===
+TypeError: dump() missing 1 required positional argument: 'fp'
+=== case 25 ===
+AttributeError: 'int' object has no attribute 'write'
+=== case 26 ===
+(True, 'JSONDecodeError')
+(JSONDecodeError('Bad thing: line 2 column 2 (char 4)'), 'Bad thing: line 2 column 2 (char 4)', ('Bad thing: line 2 column 2 (char 4)',), 'Bad thing', 'ab\ncd', 4, 2, 2)
+JSONDecodeError 6 Expecting value: line 1 column 7 (char 6)
+=== case 27 ===
+{
+  "plate": "P07",
+  "wells": [
+    {
+      "id": "A1",
+      "od": 0.512
+    }
+  ]
+}
+0
+{'plate': 'P07', 'wells': [{'id': 'A1', 'od': 0.512}]}
+{'X': [1, 2]}
+=== case 28 ===
+'[{"id": "S1", "conc_mg_ml": 1.25, "tags": ["BSA", "std"]}, {"id": "S2", "conc_mg_ml": null, "tags": []}]'
+(['BSA', 'std'], ['S1'])
+=== case 29 ===
+{
+  "blank": "A1",
+  "notes": "Lid on; 37 \u00b0C",
+  "plate_id": "P2026-1101-07",
+  "reader": {
+    "model": "SpectraMax",
+    "wavelength_nm": 600
+  },
+  "wells": {
+    "A1": 0.051,
+    "A2": 0.498,
+    "B1": 1.203
+  }
+}
+True
+'{"A2": 0.447, "B1": 1.152}'
+'{"plate_id":"P2026-1101-07","reader":{"model":"SpectraMax","wavelength_nm":600},"wells":{"A1":0.051,"A2":0.498,"B1":1.203},"blank":"A1","notes":"Lid on; 37 °C"}'
+=== case 30 ===
+'{"ids": [1, 2, 3]}'
+'{\n "ids": [\n  1,\n  3\n ]\n}'
+Object of type object is not JSON serializable
+('{"a":null,"b":[1,2]}', ',', ':', True, None)
+'{"k":"v"}'
+('"\\u00e9"', '"é"')
+','
+=== case 31 ===
+{'A': {'B': 1}}
+([1.0, 2.0], ([1.0], 3), (7.0, 4))
+{'😀': 'é'}
+=== case 32 ===
+TypeError: JSONEncoder.__init__() takes 1 positional argument but 2 were given
+=== case 33 ===
+TypeError: JSONEncoder.__init__() got an unexpected keyword argument 'bogus'
+=== case 34 ===
+TypeError: JSONDecoder.__init__() got an unexpected keyword argument 'bogus'

@@ -1,0 +1,416 @@
+#===
+import re
+m = re.match(r'(\w+)-(\d+)', 'BSA-042 in plate 7')
+m
+m.group(), m.group(0), m.group(1), m.group(2), m.group(1, 2)
+m.groups(), m.span(), m.span(1), m.start(2), m.end(2)
+m[0], m[1], m[2]
+m.string, m.pos, m.endpos, m.lastindex, m.lastgroup
+bool(m), type(m).__name__
+re.match(r'\d+', 'BSA-042') is None
+#===
+import re
+re.search(r'\d+', 'BSA-042 in plate 7')
+re.fullmatch(r'[A-H]\d{1,2}', 'H12'), re.fullmatch(r'[A-H]\d{1,2}', 'H123')
+re.search(r'plate (\d+)', 'BSA-042 in plate 7').group(1)
+re.search('x', 'abc')
+#===
+import re
+re.findall(r'\d+', 'A1 B12 C123')
+re.findall(r'([A-H])(\d+)', 'A1 B12 C123')
+re.findall(r'([A-H])\d+', 'A1 B12 C123')
+re.findall(r'(a)|b', 'ab')
+re.findall(r'(a)(x)?', 'aa')
+re.findall('', 'abc')
+re.findall(r'|a', 'a')
+re.findall(r'x*', 'axxb')
+#===
+import re
+for m in re.finditer(r'(?P<row>[A-H])(?P<col>\d{1,2})', 'wells A1, B12 and H7'):
+    print(m.group('row'), int(m.group('col')), m.span(), m.groupdict())
+
+it = re.finditer(r'\d', 'a1b2')
+type(it).__name__
+next(it).group(), next(it).group()
+next(it, 'done')
+#===
+import re
+p = re.compile(r'(?P<plate>P\d+)_(?P<well>[A-H]\d{2})')
+p
+p.pattern, p.flags, p.groups, dict(p.groupindex)
+m = p.search('run 4: P07_C04 ok')
+m.group('plate'), m['well'], m.groupdict(), m.lastindex, m.lastgroup
+m.re is p, m.span('well'), m.start('plate')
+p.match('P07_C04'), p.match('xP07_C04'), p.match('xP07_C04', 1)
+p.search('P07_C04', 1)
+p.fullmatch('ab P07_C04 cd', 3, 10)
+p.findall('P01_A01 P02_B02'), p.findall('P01_A01 P02_B02', 1)
+#===
+import re
+re.sub(r'\s+', ' ', 'too   many\t\tspaces\n here')
+re.sub(r'(\w+)@(\w+)', r'\2 at \1', 'alice@lab bob@core')
+re.sub(r'(?P<first>\w+) (?P<last>\w+)', r'\g<last>, \g<first>', 'Ada Lovelace')
+re.sub(r'(\d+)', r'<\g<1>0>', 'a1b2')
+re.sub(r'(a)|b', r'[\1]', 'ab')
+re.sub('x*', '-', 'abxd')
+re.sub('', '-', 'abc')
+re.sub('a', 'b', 'aaa', count=2)
+re.sub('a', 'b', 'aaa', 0)
+re.sub('a', 'b', 'aaa', count=-1)
+re.subn(r'\d', '#', 'A1 B12')
+re.subn('z', 'y', 'abc')
+re.sub(r'(\d+)', lambda m: str(int(m.group(1)) * 2), 'x3 y21')
+re.sub(r'a', lambda m: None, 'banana')
+re.sub(r'\.', r'\\.', 'a.b')
+re.sub('a', r'\n\t', 'a')
+re.sub('a', r'\.', 'a')
+re.sub(r'(a)', r'\0\101', 'a')
+#===
+import re
+re.split(r'[,;]\s*', 'A1, B2;C3 ,D4')
+re.split(r'([,;])', 'A1,B2;C3')
+re.split(r',', 'a,b,c,d', maxsplit=2)
+re.split(r',', 'a,b,c', 1)
+re.split(r',', 'a,b,c', maxsplit=-1)
+re.split(r'\b', 'ab cd')
+re.split(r'x*', 'axbc')
+re.split(r'(x)|y', 'axbyc')
+re.split(r'\s+', '  lead and trail  ')
+re.split('z', '')
+re.split('', '')
+#===
+import re
+re.escape('5.0 mg/mL (approx) [batch #3] a+b*c?')
+re.escape('tab\there')
+re.escape('é-ü')
+re.match(re.escape('1+1=2?'), '1+1=2?')
+#===
+import re
+re.findall(r'^\w+', 'one\ntwo\nthree')
+re.findall(r'^\w+', 'one\ntwo\nthree', re.MULTILINE)
+re.findall(r'\w+$', 'one\ntwo\nthree', re.M)
+re.findall(r'^', 'a\nb\n', re.M)
+re.findall(r'$', 'a\nb\n', re.M)
+re.findall(r'$', 'a\nb\n')
+re.search(r'a$', 'a\n'), re.search(r'a\Z', 'a\n'), re.search(r'\Aa', 'ba')
+re.findall('.', 'a\nb'), re.findall('.', 'a\nb', re.DOTALL), re.findall('.', 'a\nb', re.S)
+re.findall('(?s).', 'a\nb'), re.findall('(?m)^.', 'a\nb')
+#===
+import re
+re.findall(r'atg', 'ATGcccatgTAG', re.IGNORECASE)
+re.findall(r'[acgt]+', 'ACGTxacgt', re.I)
+re.match('(?i)straße', 'STRASSE'), re.match('(?i)ß', 'ẞ')
+re.findall(r'(?i:a)b', 'ab Ab aB AB')
+re.findall(r'a(?-i:b)', 'ab Ab aB AB', re.I)
+re.match(r'[^a]', 'A', re.I)
+re.match('K', 'K', re.I), re.match('K', 'K', re.I | re.A)
+re.match('s', 'ſ', re.I), re.match('i', 'ı', re.I)
+#===
+import re
+re.findall(r'\w+', 'naïve café Grüße 42 x_y')
+re.findall(r'\w+', 'naïve café Grüße 42 x_y', re.ASCII)
+re.findall(r'\d', '1٢३4'), re.findall(r'\d', '1٢३4', re.A)
+re.findall(r'\s', 'a\x1cb\xa0c d e'), re.findall(r'\s', 'a\x1cb\xa0c d', re.A)
+re.findall(r'\bcat\b', 'cat concat cat.'), re.findall(r'\Bcat', 'cat concat')
+re.findall(r'\b', 'ab'), re.findall(r'\B', 'ab'), re.findall(r'\B', ''), re.findall(r'\b', '')
+re.findall(r'\b\w', 'élan vital'), re.findall(r'\b\w', 'élan vital', re.A)
+re.findall(r'(?a)\w+', 'naïve')
+re.findall(r'[\w-]+', 'anti-CD3 x_y'), re.findall(r'[^\W\d]+', 'ab12cd'), re.findall(r'[\S]+', 'a b')
+#===
+import re
+s = 'x😀y😀z'
+m = re.search('y', s)
+m.span(), m.start(), m.group()
+[m.span() for m in re.finditer('😀', s)]
+re.sub('😀', '!', s), re.split('😀', s)
+re.match('x.y', s), re.findall(r'\w', s)
+re.search(r'(?<=😀)z', s).span()
+re.compile('y').search(s, 2), re.compile('y').search(s, 3)
+re.match(r'.{3}', '😀😀😀😀').span()
+re.findall(r'\b\w', '𝐀𝐁 c 𠀀x'), re.findall(r'(?<=\w)\b', '𝐀𝐁 c'), re.findall(r'(?<=\W)c', '😀c')
+#===
+import re
+re.findall(r'(?<=\$)\d+', 'cost $45, tax $3')
+re.findall(r'(?<!\$)\b\d+', 'cost $45, 12 units')
+re.findall(r'\d+(?= mL)', '5 mL and 10 mg and 20 mL')
+re.findall(r'\d+(?! mL)\b', '5 mL and 10 mg')
+re.match(r'(?>a+)b', 'aaab'), re.match(r'(?>a+)a', 'aaa')
+re.match(r'a++b', 'aab'), re.match(r'a++a', 'aaa'), re.match(r'a*+', 'aa')
+re.match(r'a{2,}?', 'aaaa'), re.match(r'a{,2}', 'aaaa'), re.match(r'a{2}', 'aaaa')
+re.match(r'x{', 'x{'), re.match(r'x{a}', 'x{a}'), re.match(r'x{}', 'x{}'), re.match(r'x{1,2', 'x{1,2')
+#===
+import re
+re.match(r'(a)\1', 'aa'), re.match(r'(a)\1', 'ab')
+re.match(r'(?P<q>[\'"]).*?(?P=q)', '"quoted" rest')
+re.match(r'(a)(?(1)b|c)', 'ab'), re.match(r'(a)?(?(1)b|c)', 'c'), re.match(r'(a)?(?(1)b|c)', 'ac')
+re.match(r'(?P<open><)?\w+(?(open)>)', '<tag>'), re.match(r'(?P<open><)?\w+(?(open)>)', 'tag')
+re.match(r'(?:(a)|b)(?(1)x)', 'bx'), re.match(r'(?:(a)|b)(?(1)x)', 'ax')
+re.match(r'(a)|b', 'b').groups(), re.match(r'(a)(b)?', 'a').groups('-')
+re.match(r'(a)(b)?', 'a').groupdict(), re.match(r'(?P<x>a)(?P<y>b)?', 'a').groupdict('none')
+re.match(r'(a)(b)?', 'a').span(2), re.match(r'(a)(b)?', 'a').regs
+#===
+import re
+re.match(r'((a)b)', 'ab').lastindex, re.match(r'(a)(b)', 'ab').lastindex, re.match(r'(a)()', 'a').lastindex
+re.match(r'(a)(b)?', 'a').lastindex, re.match(r'(?P<x>a)(?P<y>b)', 'ab').lastgroup, re.match(r'(?P<x>(a))', 'a').lastgroup
+re.match(r'(?:(a)|b)*', 'ab').lastindex, re.match(r'((a)|b)+', 'ab').groups(), re.match(r'(a*)*', 'b').groups()
+re.match(r'x', 'x').lastindex, re.match(r'(a?)*', 'aa').groups()
+#===
+import re
+re.findall(r'''(?x)
+    (\d+)      # amount
+    \s*
+    (mg|mL)    # unit
+''', '5 mg, 10mL, 7 g')
+re.findall(r'a b # comment', 'ab', re.VERBOSE), re.findall(r'a\ b', 'a b', re.X), re.findall('[ ]', 'a b', re.X)
+re.findall(r'(?x) a  b | c ', 'ab c')
+#===
+import re
+re.match(r'a.c', 'abc', re.I | re.S)
+re.compile('a', re.I | re.M)
+re.compile('a', re.S | re.X | re.A)
+re.compile('a', re.U), re.compile('(?i)a'), re.compile('(?s)a').flags, re.compile('(?a)a').flags
+re.compile(r'\d+').flags, re.compile('a', re.M).flags
+re.compile('a' * 250)
+re.compile("it's")
+re.compile('a\nb')
+re.compile('a') == re.compile('a'), re.compile('a') == re.compile('a', re.I)
+int(re.I), int(re.M), int(re.S), int(re.X), int(re.A), int(re.U), int(re.L), int(re.I | re.M)
+re.I == re.IGNORECASE, re.NOFLAG == 0
+#===
+import re
+m = re.search(r'(\w+)@(\w+)\.org', 'mail ada@kixi.org now')
+m.expand(r'\2: \1'), m.expand(r'\g<2>/\g<0>')
+m2 = re.match(r'(?P<a>x)(?P<b>y)?', 'x')
+m2.expand(r'[\g<a>][\g<b>]')
+repr(re.match('.*', 'x' * 100))
+repr(re.match(r'.*', 'line"quote\'s'))
+#===
+import re
+def errs(*cases):
+    for c in cases:
+        try:
+            re.compile(c)
+            print(repr(c), 'ok')
+        except re.error as e:
+            print(repr(c), '->', e, '|', e.msg, e.pos, e.lineno, e.colno)
+
+errs('(', ')', 'a**', '*a', 'a|*', '^*', '[a', '[z-a]', r'\q', r'[\B]', r'(?P<1a>x)')
+errs('(?P<a>x)(?P<a>y)', '(?P=b)', r'\2(a)', r'(a\1)', 'a{3,2}', '(?<x>a)', '(?i', 'a(?i)b', '(?z)')
+errs(r'\x1', r'\u12', '(?#abc', '(?(2)a|b)', '(?(1)a|b|c)', r'\N{NOPE}', 'a\nb\n(', '(?P', '(?<')
+errs(r'\8', r'\400', '(?-i)', '(?i-i:a)', '(?a-a:x)', '(?Lx)', '(?au)', r'(?<=a+)b', r'(?<=a|bc)d', r'(?(0)a)')
+errs(r'\N{EM DASH}', r'\08', r'[\d-z]', '[a-]', '[]a]', '[^]a]', r'(?<=ab|cd)e', r'(?P<n>a)(?P=n)', r'(?P<n>a)(?(n)b)')
+#===
+import re
+try:
+    re.compile('a(b')
+except re.error as e:
+    type(e).__name__, isinstance(e, Exception), e.args, e.pattern
+    print(e)
+
+try:
+    re.sub('(a)', r'\2', 'a')
+except re.error as e:
+    print(e, e.pattern, e.pos)
+
+re.error
+issubclass(re.error, Exception), re.error.__name__
+e = re.error('custom', 'ab\ncd', 4)
+e.msg, e.pos, e.lineno, e.colno, str(e)
+re.error('plain').pos, str(re.error('plain'))
+#===
+import re
+re.match(1, 'a')
+#===
+import re
+re.match('a', 1)
+#===
+import re
+re.match('a', b'a')
+#===
+import re
+re.match(b'a', 'a')
+#===
+import re
+re.sub('a', lambda m: 1, 'a')
+#===
+import re
+re.sub('a', 1, 'a')
+#===
+import re
+re.sub('(a)', r'\g<x>', 'a')
+#===
+import re
+re.sub('(a)', r'\g<1', 'a')
+#===
+import re
+re.sub('(a)', r'\q', 'a')
+#===
+import re
+re.sub('a', lambda m: 5, 'xa')
+#===
+import re
+re.compile(re.compile('a'), re.I)
+#===
+import re
+re.compile('a', re.LOCALE)
+#===
+import re
+re.compile('a', re.A | re.U)
+#===
+import re
+re.compile('a', 'x')
+#===
+import re
+re.match('(a)', 'a').group(3)
+#===
+import re
+re.match('(a)', 'a').group('x')
+#===
+import re
+re.match('(a)', 'a').start(1.0)
+#===
+import re
+re.match('(a)', 'a').group(1, x=1)
+#===
+import re
+re.match('a')
+#===
+import re
+re.match()
+#===
+import re
+re.match('a', 'b', 0, 1)
+#===
+import re
+re.match('a', 'b', x=1)
+#===
+import re
+re.match('a', 'b', pattern='a')
+#===
+import re
+re.compile('a').match()
+#===
+import re
+re.compile('a').match('a', x=1)
+#===
+import re
+re.compile('a').match('a', 1, 2, 3)
+#===
+import re
+re.compile('a').match('a', '1')
+#===
+import re
+re.escape(5)
+#===
+import re
+re.split('a', 'bab', 'x')
+#===
+import re
+re.compile('(?<=(a)\\1)b')
+#===
+import re
+re.compile('a{4294967295}')
+#===
+import re
+p = re.compile(b'(\\w+)=(\\d+)')
+p, p.flags, p.pattern
+m = p.search(b'xx od=42 ;')
+m, m.group(1), m.groups(), m.span(), m.string
+p.findall(b'a=1 b=22'), p.sub(rb'\2:\1', b'a=1 b=22'), p.split(b'a=1;b=22')
+re.findall(rb'\w', b'a\xe9b'), re.findall(rb'(?i)A', b'aA\xe0')
+re.escape(b'a.b*c'), re.sub(b'a', lambda m: b'<' + m.group() + b'>', b'banana')
+re.sub(b'a', b'x', b'aaa', count=1), re.subn(b'a', b'x', b'aaa')
+#===
+import re
+re.sub(b'a', 'x', b'a')
+#===
+import re
+re.sub('a', b'x', 'a')
+#===
+import re
+re.compile(b'\\u0041')
+#===
+import re
+re.compile('(?u)a', re.A)
+#===
+import re
+re.compile(b'(?u)a')
+#===
+import re
+samples = ['BSA-001', 'bsa-17', 'HSA-002x', 'IgG-1000', 'BSA001', 'BSA-1234']
+pat = re.compile(r'^(?P<protein>[A-Za-z]{3})-(?P<num>\d{3,4})$')
+for s in samples:
+    m = pat.match(s)
+    print(s, '->', (m['protein'].upper(), int(m['num'])) if m else None)
+
+valid = [s for s in samples if pat.fullmatch(s)]
+valid
+#===
+import re
+seq = 'ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG'
+[m.start() for m in re.finditer('ATG', seq)]
+re.findall(r'ATG(?:[ACGT]{3})*?(?:TAA|TAG|TGA)', seq)
+[m.span() for m in re.finditer(r'(?=(GG))', seq)]
+re.sub(r'([ACGT]{3})', r'\1 ', seq).strip()
+re.findall(r'[^ACGT]', 'ACGTNNACGU')
+re.sub('[^ACGT]', '', 'ac-GT nACGT'.upper())
+gc = len(re.findall('[GC]', seq)) / len(seq)
+round(gc, 4)
+#===
+import re
+log = '''2026-10-31 09:14:02 INFO plate P07 read OD600=0.512
+2026-10-31 09:15:40 WARN plate P08 read OD600=1.95 (saturated)
+2026-10-31 09:17:11 ERROR plate P09 lid missing'''
+for m in re.finditer(r'^(\S+) (\S+) (\w+) plate (P\d+)(?: read OD600=([\d.]+))?', log, re.M):
+    print(m.group(4), m.group(3), m.group(5), m.lastindex)
+
+re.findall(r'OD600=([\d.]+)', log)
+[float(x) for x in re.findall(r'OD600=([\d.]+)', log)]
+dict(re.findall(r'(P\d+) read OD600=([\d.]+)', log))
+re.sub(r'\d{4}-\d{2}-\d{2} ', '', log.splitlines()[0])
+re.split(r'\n', log)[2]
+#===
+import re
+units = re.compile(r'(?P<value>[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(?P<unit>[µu]?[mMnpk]?(?:g|L|mol|M))\b')
+for text in ['5 mg', '2.5mL', '10 µM', '3e-3 mol', '.5 nM', '7 g/L', 'x5 kg']:
+    m = units.search(text)
+    print(text, '->', m.group('value', 'unit') if m else None)
+#===
+import re
+re.findall(r'[à-ÿ]', 'àbçdé'), re.findall(r'\x41B\U00000043\N{DIGIT ONE}', 'ABC1')
+re.findall(r'[\0-\x1f]', 'a\x00b\x1fc'), re.findall(r'\101\0101', 'AA\x081'), re.findall(r'[\101-\103]', 'ABCD')
+re.findall(r'\a\f\v\t', '\a\f\v\t'), re.findall(r'[\b]', 'a\bb')
+re.match(r'\-\#\ \&\~', '-# &~'), re.findall(r'[-a]', '-ab'), re.findall(r'[a-]', '-ab'), re.findall(r'[]]', 'a]')
+re.findall(r'[&&b]', 'a&b'), re.findall(r'[[a]', '[a]'), re.findall(r'[\\]', 'a\\b')
+#===
+import re
+p = re.compile(r'\d+')
+p.search('ab12cd345', 3), p.search('ab12cd345', 3, 5), p.search('ab12cd345', 0, 3)
+p.match('12', -5), p.match('12', 5), p.match('123', 1, 100), re.compile('').match('abc', 2, 1)
+re.compile(r'^a').search('ba', 1), re.compile(r'(?m)^a').search('\na', 1), re.compile(r'a$').search('ab', 0, 1)
+re.compile(r'\bb').search('ab', 1), re.compile(r'(?<=a)b').search('ab', 1)
+p.findall('1 22 333', 2), list(m.group() for m in p.finditer('1 22 333', 0, 4))
+#===
+import re
+p = re.compile(r'(?P<k>\w+)=(?P<v>[^;]*)')
+config = 'temp=37C;co2=5%;rpm=;mode=shake'
+{m['k']: m['v'] for m in p.finditer(config)}
+p.sub(lambda m: m['k'].upper() + ':' + (m['v'] or 'NA'), config)
+p.subn(r'\g<v>=\g<k>', config)
+p.split(config)
+#===
+import re
+m = re.match(r'(\d+)\.(\d+)', '24.05')
+a, b = m.groups()
+a, b, m[1] + m[2]
+m.group(True), m.groups(None)
+len(m.regs), m.regs[0]
+re.Pattern.__name__, re.Match.__name__
+isinstance(m, re.Match), isinstance(re.compile('x'), re.Pattern), isinstance('x', re.Pattern)
+type(re.compile('x')).__name__
+#===
+import re
+re.purge()
+copy_of = re.compile('a').__copy__()
+copy_of, re.match('a', 'a').__copy__()
+re.compile('abc') is re.compile('abc')

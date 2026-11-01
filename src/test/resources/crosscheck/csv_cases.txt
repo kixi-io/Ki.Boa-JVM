@@ -1,0 +1,307 @@
+#===
+import csv, io
+def w(rows, **kw):
+    s = io.StringIO()
+    wr = csv.writer(s, **kw)
+    for r in rows:
+        try:
+            print(repr(wr.writerow(r)), end=' ')
+        except csv.Error as e:
+            print('Error:', e, end=' ')
+    print(repr(s.getvalue()))
+
+w([['a', 'b,c', 'd"e', 'f\ng', '', None, 1, 2.5, True, ' x ']])
+w([['']])
+w([[]])
+w([['', '']])
+w([[None]])
+w([[1.0, 1e20, float('nan'), -0.0, 10**20, 0.1 + 0.2]])
+w([['a', 'b c']], quoting=csv.QUOTE_ALL)
+w([['a', 1, 2.5, None, True, '']], quoting=csv.QUOTE_NONNUMERIC)
+w([['a,b', 'c']], quoting=csv.QUOTE_NONE)
+w([['a,b', 'c"d']], quoting=csv.QUOTE_NONE, escapechar='\\')
+w([['']], quoting=csv.QUOTE_NONE)
+w([['a"b']], doublequote=False)
+w([['a"b']], doublequote=False, escapechar='\\')
+w([['a', 'b\\c']], escapechar='\\')
+w([['a', 'b']], delimiter='\t', lineterminator='\n')
+w([['a\rb', 'c']])
+w([['a\nb', 'x']], lineterminator='\r')
+w([['a!b', 'x']], lineterminator='!')
+w([['a', 'b']], dialect='unix')
+w([['a', 'b']], dialect='excel-tab')
+w([[' a', 'b ']])
+w([['a', '', None]], quoting=csv.QUOTE_STRINGS)
+w([['a', '', None]], quoting=csv.QUOTE_NOTNULL)
+w([[None]], quoting=csv.QUOTE_NOTNULL)
+w([[1]], lineterminator='\r')
+w(['abc'])
+w([5])
+w([('#x', 'é😀')])
+w([['a"b', 'c d']], quotechar=None)
+w([['a"b', 'c d']], quotechar="'")
+w([['a"b', "c'd"]], quotechar="'", quoting=csv.QUOTE_ALL)
+w([['x;y', 'z']], delimiter=';')
+#===
+import csv, io
+def r(lines, **kw):
+    try:
+        rd = csv.reader(lines, **kw)
+        out = [row for row in rd]
+        print(out, rd.line_num)
+    except Exception as e:
+        print(type(e).__name__, '|', e)
+
+r(['a,b,c\r\n', '1,"2,3","x""y"\r\n', '\r\n', ' s, t\r\n'])
+r(['a,"b\nc"\n'])
+r(['a,"b\n', 'c"\n', 'd\n'])
+r(['a,"b\n'])
+r(['a,"b\n'], strict=True)
+r(['"a"b,c'])
+r(['"a"b,c'], strict=True)
+r(['a\rb'])
+r(['a\\,b,c'], escapechar='\\')
+r(['"a\\"b",c'], escapechar='\\', doublequote=False)
+r(['a\\\n', 'b,c\n'], escapechar='\\')
+r([' a, "b"'], skipinitialspace=True)
+r(['1,,"a",2.5'], quoting=csv.QUOTE_NONNUMERIC)
+r(['1,x'], quoting=csv.QUOTE_NONNUMERIC)
+r(['1,,"",a'], quoting=csv.QUOTE_STRINGS)
+r(['"a,b",c'], quoting=csv.QUOTE_NONE)
+r([b'a,b'])
+r([1])
+r('ab')
+r(['a\tb'], dialect='excel-tab')
+r(['a;b'], delimiter=';')
+r([''])
+r(['a,'])
+r(['a\x00b'])
+r(['é,😀,"a😀b"'])
+r(['a\r\n', '\r\n', 'b\r\n'])
+r(['a', 'b'])
+r(['x' * 131073])
+#===
+import csv
+def bad(**kw):
+    try:
+        csv.reader(['a'], **kw)
+        print(kw, 'ok')
+    except Exception as e:
+        print(kw, type(e).__name__, '|', e)
+
+bad(delimiter='ab')
+bad(delimiter=1)
+bad(delimiter=None)
+bad(delimiter='')
+bad(quotechar=None)
+bad(quotechar=None, quoting=csv.QUOTE_ALL)
+bad(quotechar=None, quoting=csv.QUOTE_NONE)
+bad(quotechar='ab')
+bad(quotechar=7)
+bad(quoting=9)
+bad(quoting='x')
+bad(quoting=True)
+bad(lineterminator=1)
+bad(lineterminator=None)
+bad(escapechar='ab')
+bad(escapechar=None)
+bad(dialect='nope')
+bad(foo=1)
+bad(doublequote=0, strict='x', skipinitialspace=[])
+#===
+import csv
+csv.reader()
+#===
+import csv
+csv.reader([], 'excel', 'x')
+#===
+import csv
+csv.reader(5)
+#===
+import csv
+csv.writer(1)
+#===
+import csv
+csv.writer()
+#===
+import csv, io
+w = csv.writer(io.StringIO())
+w.writerow(5)
+#===
+import csv, io
+w = csv.writer(io.StringIO(), quoting=csv.QUOTE_NOTNULL)
+w.writerow([None])
+#===
+import csv
+csv.list_dialects()
+csv.QUOTE_MINIMAL, csv.QUOTE_ALL, csv.QUOTE_NONNUMERIC, csv.QUOTE_NONE, csv.QUOTE_STRINGS, csv.QUOTE_NOTNULL
+d = csv.get_dialect('excel')
+d.delimiter, repr(d.quotechar), d.quoting, repr(d.lineterminator), d.doublequote, d.escapechar, d.skipinitialspace, d.strict
+t = csv.get_dialect('excel-tab')
+t.delimiter, csv.get_dialect('unix').quoting, repr(csv.get_dialect('unix').lineterminator)
+csv.excel, csv.excel.delimiter, csv.excel_tab.delimiter, repr(csv.unix_dialect.lineterminator), csv.unix_dialect.quoting
+csv.Dialect, issubclass(csv.excel_tab, csv.excel), issubclass(csv.excel, csv.Dialect)
+csv.Error, issubclass(csv.Error, Exception), csv.__version__
+import io
+type(csv.reader([])).__name__, type(csv.writer(io.StringIO())).__name__
+csv.field_size_limit()
+#===
+import csv
+csv.get_dialect('nope')
+#===
+import csv
+csv.unregister_dialect('nope')
+#===
+import csv
+d = csv.get_dialect('excel')
+d.delimiter = ';'
+#===
+import csv
+csv.register_dialect('semi', delimiter=';', quoting=csv.QUOTE_ALL)
+csv.list_dialects()
+s = csv.get_dialect('semi')
+s.delimiter, s.quoting, s.quotechar
+list(csv.reader(['a;"b;c"'], 'semi'))
+csv.register_dialect('pipes', csv.excel, delimiter='|')
+list(csv.reader(['a|b'], dialect='pipes'))
+class Tabbed(csv.Dialect):
+    delimiter = '\t'
+    quotechar = "'"
+    doublequote = True
+    skipinitialspace = True
+    lineterminator = '\n'
+    quoting = csv.QUOTE_MINIMAL
+
+csv.register_dialect('tabbed', Tabbed)
+list(csv.reader(["a\t 'b\tc'"], 'tabbed'))
+list(csv.reader(["x\ty"], Tabbed))
+Tabbed()._valid
+csv.unregister_dialect('semi')
+csv.list_dialects()
+csv.unregister_dialect('pipes')
+csv.unregister_dialect('tabbed')
+#===
+import csv
+class Broken(csv.Dialect):
+    delimiter = ',,'
+    quotechar = '"'
+    lineterminator = '\n'
+    quoting = csv.QUOTE_MINIMAL
+
+Broken()
+#===
+import csv
+csv.register_dialect(5)
+#===
+import csv
+old = csv.field_size_limit(10)
+old, csv.field_size_limit()
+list(csv.reader(['short,0123456789']))
+list(csv.reader(['short,01234567890']))
+csv.field_size_limit(old)
+#===
+import csv, io
+s = io.StringIO('name,od\r\nA1,0.5\r\n\r\nB1,0.7,extra\r\nC1\r\n')
+dr = csv.DictReader(s)
+dr.fieldnames
+for row in dr:
+    print(row, dr.line_num)
+
+s = io.StringIO('a,b\n1,2,3,4\n5\n')
+for row in csv.DictReader(s, restkey='more', restval='NA'):
+    print(row)
+
+list(csv.DictReader(['x,y', '1,2'], fieldnames=['p', 'q']))
+list(csv.DictReader(['x,y', '1,2'], fieldnames=iter(['p', 'q'])))
+list(csv.DictReader([])), csv.DictReader([]).fieldnames
+dr = csv.DictReader(['a,b', '1,2'])
+dr.reader.line_num, dr.dialect, dr.restkey, dr.restval, dr.line_num, type(dr).__name__
+list(csv.DictReader(['a;b', '1;2'], delimiter=';'))
+list(csv.DictReader(['a\tb', '1\t2'], dialect='excel-tab'))
+#===
+import csv, io
+s = io.StringIO()
+dw = csv.DictWriter(s, fieldnames=['well', 'od'])
+dw.writeheader()
+dw.writerow({'well': 'A1', 'od': 0.5})
+dw.writerow({'well': 'A2'})
+dw.writerows([{'od': 1}, {'well': 'B1', 'od': None}])
+repr(s.getvalue())
+dw.fieldnames, dw.restval, dw.extrasaction, type(dw).__name__
+dw2 = csv.DictWriter(io.StringIO(), ['a'], extrasaction='IGNORE')
+dw2.writerow({'a': 1, 'b': 2}), dw2.extrasaction
+s3 = io.StringIO()
+csv.DictWriter(s3, ['a', 'b'], restval='-', delimiter=';', lineterminator='\n').writerows([{'a': 1}, {'b': 'x;y'}])
+s3.getvalue()
+#===
+import csv, io
+csv.DictWriter(io.StringIO(), ['well']).writerow({'well': 'A1', 'x': 1})
+#===
+import csv, io
+csv.DictWriter(io.StringIO(), ['a'], extrasaction='nope')
+#===
+import csv, io
+csv.DictWriter(io.StringIO(), ['a']).writerow([1])
+#===
+import csv, io
+csv.DictWriter(io.StringIO())
+#===
+import csv
+csv.DictReader()
+#===
+import csv
+plate_csv = '''Plate,P2026-11-01
+Read,OD600
+Well,Sample,OD,Flag
+A1,blank,0.048,
+A2,"BSA, 1 mg/mL",0.512,
+A3,"BSA, 2 mg/mL",0.991,
+B1,"lysate ""crude""",1.950,sat
+'''
+lines = plate_csv.splitlines(True)
+meta = dict(row for row in csv.reader(lines[:2]))
+meta
+rows = list(csv.DictReader(lines[2:]))
+rows[1], rows[3]['Sample']
+blank = float(rows[0]['OD'])
+[(r['Well'], round(float(r['OD']) - blank, 3)) for r in rows[1:] if not r['Flag']]
+#===
+import csv
+with open('od.csv', 'w', newline='') as f:
+    w = csv.writer(f)
+    w.writerow(['well', 'sample', 'od600'])
+    w.writerows([['A1', 'blank', 0.048], ['A2', 'BSA, 1 mg/mL', 0.512], ['A3', 'note: "dilute"', 1.25]])
+
+open('od.csv', 'rb').read()
+with open('od.csv', newline='') as f:
+    for row in csv.reader(f):
+        print(row)
+
+with open('od.csv', newline='') as f:
+    total = sum(float(r['od600']) for r in csv.DictReader(f))
+
+round(total, 3)
+with open('od.csv') as f:
+    list(csv.reader(f))[2]
+
+#===
+import csv
+with open('tab.tsv', 'w', newline='') as f:
+    w = csv.DictWriter(f, ['id', 'mw'], dialect='excel-tab')
+    w.writeheader()
+    w.writerow({'id': 'aspirin', 'mw': 180.16})
+
+open('tab.tsv', 'rb').read()
+with open('tab.tsv', newline='') as f:
+    list(csv.DictReader(f, dialect='excel-tab'))
+
+#===
+import csv
+def gen():
+    yield 'a,b'
+    yield '1,"x\ny"'
+
+list(csv.reader(gen()))
+list(csv.reader(iter(['p,q', 'r,s'])))
+rd = csv.reader(['1,2', '3,4'])
+next(rd), next(rd), next(rd, 'end')

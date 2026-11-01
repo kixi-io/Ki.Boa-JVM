@@ -1,0 +1,349 @@
+=== case 0 ===
+<re.Match object; span=(0, 7), match='BSA-042'>
+('BSA-042', 'BSA-042', 'BSA', '042', ('BSA', '042'))
+(('BSA', '042'), (0, 7), (0, 3), 4, 7)
+('BSA-042', 'BSA', '042')
+('BSA-042 in plate 7', 0, 18, 2, None)
+(True, 'Match')
+True
+=== case 1 ===
+<re.Match object; span=(4, 7), match='042'>
+(<re.Match object; span=(0, 3), match='H12'>, None)
+'7'
+=== case 2 ===
+['1', '12', '123']
+[('A', '1'), ('B', '12'), ('C', '123')]
+['A', 'B', 'C']
+['a', '']
+[('a', ''), ('a', '')]
+['', '', '', '']
+['', 'a', '']
+['', 'xx', '', '']
+=== case 3 ===
+A 1 (6, 8) {'row': 'A', 'col': '1'}
+B 12 (10, 13) {'row': 'B', 'col': '12'}
+H 7 (18, 20) {'row': 'H', 'col': '7'}
+'callable_iterator'
+('1', '2')
+'done'
+=== case 4 ===
+re.compile('(?P<plate>P\\d+)_(?P<well>[A-H]\\d{2})')
+('(?P<plate>P\\d+)_(?P<well>[A-H]\\d{2})', 32, 2, {'plate': 1, 'well': 2})
+('P07', 'C04', {'plate': 'P07', 'well': 'C04'}, 2, 'well')
+(True, (11, 14), 7)
+(<re.Match object; span=(0, 7), match='P07_C04'>, None, <re.Match object; span=(1, 8), match='P07_C04'>)
+<re.Match object; span=(3, 10), match='P07_C04'>
+([('P01', 'A01'), ('P02', 'B02')], [('P02', 'B02')])
+=== case 5 ===
+'too many spaces here'
+'lab at alice core at bob'
+'Lovelace, Ada'
+'a<10>b<20>'
+'[a][]'
+'-a-b--d-'
+'-a-b-c-'
+'bba'
+'bbb'
+'aaa'
+('A# B##', 3)
+('abc', 0)
+'x6 y42'
+'bnn'
+'a\\.b'
+'\n\t'
+'\\.'
+'\x00A'
+=== case 6 ===
+['A1', 'B2', 'C3 ', 'D4']
+['A1', ',', 'B2', ';', 'C3']
+['a', 'b', 'c,d']
+['a', 'b,c']
+['a,b,c']
+['', 'ab', ' ', 'cd', '']
+['', 'a', '', 'b', 'c', '']
+['a', 'x', 'b', None, 'c']
+['', 'lead', 'and', 'trail', '']
+['']
+['', '']
+=== case 7 ===
+'5\\.0\\ mg/mL\\ \\(approx\\)\\ \\[batch\\ \\#3\\]\\ a\\+b\\*c\\?'
+'tab\\\there'
+'é\\-ü'
+<re.Match object; span=(0, 6), match='1+1=2?'>
+=== case 8 ===
+['one']
+['one', 'two', 'three']
+['one', 'two', 'three']
+['', '', '']
+['', '', '']
+['', '']
+(<re.Match object; span=(0, 1), match='a'>, None, None)
+(['a', 'b'], ['a', '\n', 'b'], ['a', '\n', 'b'])
+(['a', '\n', 'b'], ['a', 'b'])
+=== case 9 ===
+['ATG', 'atg']
+['ACGT', 'acgt']
+(None, <re.Match object; span=(0, 1), match='ẞ'>)
+['ab', 'Ab']
+['ab', 'Ab']
+(<re.Match object; span=(0, 1), match='K'>, None)
+(<re.Match object; span=(0, 1), match='ſ'>, <re.Match object; span=(0, 1), match='ı'>)
+=== case 10 ===
+['naïve', 'café', 'Grüße', '42', 'x_y']
+['na', 've', 'caf', 'Gr', 'e', '42', 'x_y']
+(['1', '٢', '३', '4'], ['1', '4'])
+(['\x1c', '\xa0', ' ', '\u2003'], [' '])
+(['cat', 'cat'], ['cat'])
+(['', ''], [''], [], [])
+(['é', 'v'], ['l', 'v'])
+['na', 've']
+(['anti-CD3', 'x_y'], ['ab', 'cd'], ['a', 'b'])
+=== case 11 ===
+((2, 3), 2, 'y')
+[(1, 2), (3, 4)]
+('x!y!z', ['x', 'y', 'z'])
+(<re.Match object; span=(0, 3), match='x😀y'>, ['x', 'y', 'z'])
+(4, 5)
+(<re.Match object; span=(2, 3), match='y'>, None)
+(0, 3)
+(['𝐀', 'c', '𠀀'], ['', ''], ['c'])
+=== case 12 ===
+['45', '3']
+['12']
+['5', '20']
+['10']
+(<re.Match object; span=(0, 4), match='aaab'>, None)
+(<re.Match object; span=(0, 3), match='aab'>, None, <re.Match object; span=(0, 2), match='aa'>)
+(<re.Match object; span=(0, 2), match='aa'>, <re.Match object; span=(0, 2), match='aa'>, <re.Match object; span=(0, 2), match='aa'>)
+(<re.Match object; span=(0, 2), match='x{'>, <re.Match object; span=(0, 4), match='x{a}'>, <re.Match object; span=(0, 3), match='x{}'>, <re.Match object; span=(0, 5), match='x{1,2'>)
+=== case 13 ===
+(<re.Match object; span=(0, 2), match='aa'>, None)
+<re.Match object; span=(0, 8), match='"quoted"'>
+(<re.Match object; span=(0, 2), match='ab'>, <re.Match object; span=(0, 1), match='c'>, None)
+(<re.Match object; span=(0, 5), match='<tag>'>, <re.Match object; span=(0, 3), match='tag'>)
+(<re.Match object; span=(0, 1), match='b'>, <re.Match object; span=(0, 2), match='ax'>)
+((None,), ('a', '-'))
+({}, {'x': 'a', 'y': 'none'})
+((-1, -1), ((0, 1), (0, 1), (-1, -1)))
+=== case 14 ===
+(1, 2, 2)
+(1, 'y', 'x')
+(1, ('b', 'a'), ('',))
+(None, ('',))
+=== case 15 ===
+[('5', 'mg'), ('10', 'mL')]
+(['ab'], ['a b'], [' '])
+['ab', 'c']
+=== case 16 ===
+<re.Match object; span=(0, 3), match='abc'>
+re.compile('a', re.IGNORECASE|re.MULTILINE)
+re.compile('a', re.DOTALL|re.VERBOSE|re.ASCII)
+(re.compile('a'), re.compile('(?i)a', re.IGNORECASE), 48, 256)
+(32, 40)
+re.compile('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+re.compile("it's")
+re.compile('a\nb')
+(True, False)
+(2, 8, 16, 64, 256, 32, 4, 10)
+(True, True)
+=== case 17 ===
+('kixi: ada', 'kixi/ada@kixi.org')
+'[x][]'
+"<re.Match object; span=(0, 100), match='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx>"
+'<re.Match object; span=(0, 12), match=\'line"quote\\\'s\'>'
+=== case 18 ===
+'(' -> missing ), unterminated subpattern at position 0 | missing ), unterminated subpattern 0 1 1
+')' -> unbalanced parenthesis at position 0 | unbalanced parenthesis 0 1 1
+'a**' -> multiple repeat at position 2 | multiple repeat 2 1 3
+'*a' -> nothing to repeat at position 0 | nothing to repeat 0 1 1
+'a|*' -> nothing to repeat at position 2 | nothing to repeat 2 1 3
+'^*' -> nothing to repeat at position 1 | nothing to repeat 1 1 2
+'[a' -> unterminated character set at position 0 | unterminated character set 0 1 1
+'[z-a]' -> bad character range z-a at position 1 | bad character range z-a 1 1 2
+'\\q' -> bad escape \q at position 0 | bad escape \q 0 1 1
+'[\\B]' -> bad escape \B at position 1 | bad escape \B 1 1 2
+'(?P<1a>x)' -> bad character in group name '1a' at position 4 | bad character in group name '1a' 4 1 5
+'(?P<a>x)(?P<a>y)' -> redefinition of group name 'a' as group 2; was group 1 at position 12 | redefinition of group name 'a' as group 2; was group 1 12 1 13
+'(?P=b)' -> unknown group name 'b' at position 4 | unknown group name 'b' 4 1 5
+'\\2(a)' -> invalid group reference 2 at position 1 | invalid group reference 2 1 1 2
+'(a\\1)' -> cannot refer to an open group at position 2 | cannot refer to an open group 2 1 3
+'a{3,2}' -> min repeat greater than max repeat at position 2 | min repeat greater than max repeat 2 1 3
+'(?<x>a)' -> unknown extension ?<x at position 1 | unknown extension ?<x 1 1 2
+'(?i' -> missing -, : or ) at position 3 | missing -, : or ) 3 1 4
+'a(?i)b' -> global flags not at the start of the expression at position 1 | global flags not at the start of the expression 1 1 2
+'(?z)' -> unknown extension ?z at position 1 | unknown extension ?z 1 1 2
+'\\x1' -> incomplete escape \x1 at position 0 | incomplete escape \x1 0 1 1
+'\\u12' -> incomplete escape \u12 at position 0 | incomplete escape \u12 0 1 1
+'(?#abc' -> missing ), unterminated comment at position 0 | missing ), unterminated comment 0 1 1
+'(?(2)a|b)' -> invalid group reference 2 at position 3 | invalid group reference 2 3 1 4
+'(?(1)a|b|c)' -> conditional backref with more than two branches at position 8 | conditional backref with more than two branches 8 1 9
+'\\N{NOPE}' -> undefined character name 'NOPE' at position 0 | undefined character name 'NOPE' 0 1 1
+'a\nb\n(' -> missing ), unterminated subpattern at position 4 (line 3, column 1) | missing ), unterminated subpattern 4 3 1
+'(?P' -> unexpected end of pattern at position 3 | unexpected end of pattern 3 1 4
+'(?<' -> unexpected end of pattern at position 3 | unexpected end of pattern 3 1 4
+'\\8' -> invalid group reference 8 at position 1 | invalid group reference 8 1 1 2
+'\\400' -> octal escape value \400 outside of range 0-0o377 at position 0 | octal escape value \400 outside of range 0-0o377 0 1 1
+'(?-i)' -> missing : at position 4 | missing : 4 1 5
+'(?i-i:a)' -> bad inline flags: flag turned on and off at position 5 | bad inline flags: flag turned on and off 5 1 6
+'(?a-a:x)' -> bad inline flags: cannot turn off flags 'a', 'u' and 'L' at position 5 | bad inline flags: cannot turn off flags 'a', 'u' and 'L' 5 1 6
+'(?Lx)' -> bad inline flags: cannot use 'L' flag with a str pattern at position 3 | bad inline flags: cannot use 'L' flag with a str pattern 3 1 4
+'(?au)' -> bad inline flags: flags 'a', 'u' and 'L' are incompatible at position 4 | bad inline flags: flags 'a', 'u' and 'L' are incompatible 4 1 5
+'(?<=a+)b' -> look-behind requires fixed-width pattern | look-behind requires fixed-width pattern None None None
+'(?<=a|bc)d' -> look-behind requires fixed-width pattern | look-behind requires fixed-width pattern None None None
+'(?(0)a)' -> bad group number at position 3 | bad group number 3 1 4
+'\\N{EM DASH}' ok
+'\\08' ok
+'[\\d-z]' -> bad character range \d-z at position 1 | bad character range \d-z 1 1 2
+'[a-]' ok
+'[]a]' ok
+'[^]a]' ok
+'(?<=ab|cd)e' ok
+'(?P<n>a)(?P=n)' ok
+'(?P<n>a)(?(n)b)' ok
+=== case 19 ===
+('error', True, ('missing ), unterminated subpattern at position 1',), 'a(b')
+missing ), unterminated subpattern at position 1
+invalid group reference 2 at position 1 \2 1
+<class 're.error'>
+(True, 'error')
+('custom', 4, 2, 2, 'custom at position 4 (line 2, column 2)')
+(None, 'plain')
+=== case 20 ===
+TypeError: first argument must be string or compiled pattern
+=== case 21 ===
+TypeError: expected string or bytes-like object, got 'int'
+=== case 22 ===
+TypeError: cannot use a string pattern on a bytes-like object
+=== case 23 ===
+TypeError: cannot use a bytes pattern on a string-like object
+=== case 24 ===
+TypeError: sequence item 0: expected str instance, int found
+=== case 25 ===
+TypeError: decoding to str: need a bytes-like object, int found
+=== case 26 ===
+IndexError: unknown group name 'x'
+=== case 27 ===
+error: missing >, unterminated name at position 3
+=== case 28 ===
+error: bad escape \q at position 0
+=== case 29 ===
+TypeError: sequence item 1: expected str instance, int found
+=== case 30 ===
+ValueError: cannot process flags argument with a compiled pattern
+=== case 31 ===
+ValueError: cannot use LOCALE flag with a str pattern
+=== case 32 ===
+ValueError: ASCII and UNICODE flags are incompatible
+=== case 33 ===
+TypeError: unsupported operand type(s) for &: 'str' and 'RegexFlag'
+=== case 34 ===
+IndexError: no such group
+=== case 35 ===
+IndexError: no such group
+=== case 36 ===
+IndexError: no such group
+=== case 37 ===
+TypeError: Match.group() takes no keyword arguments
+=== case 38 ===
+TypeError: match() missing 1 required positional argument: 'string'
+=== case 39 ===
+TypeError: match() missing 2 required positional arguments: 'pattern' and 'string'
+=== case 40 ===
+TypeError: match() takes from 2 to 3 positional arguments but 4 were given
+=== case 41 ===
+TypeError: match() got an unexpected keyword argument 'x'
+=== case 42 ===
+TypeError: match() got multiple values for argument 'pattern'
+=== case 43 ===
+TypeError: match() missing required argument 'string' (pos 1)
+=== case 44 ===
+TypeError: 'x' is an invalid keyword argument for match()
+=== case 45 ===
+TypeError: match() takes at most 3 arguments (4 given)
+=== case 46 ===
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 47 ===
+TypeError: decoding to str: need a bytes-like object, int found
+=== case 48 ===
+TypeError: 'str' object cannot be interpreted as an integer
+=== case 49 ===
+error: cannot refer to group defined in the same lookbehind subpattern at position 9
+=== case 50 ===
+OverflowError: the repetition number is too large
+=== case 51 ===
+(re.compile(b'(\\w+)=(\\d+)'), 0, b'(\\w+)=(\\d+)')
+(<re.Match object; span=(3, 8), match=b'od=42'>, b'od', (b'od', b'42'), (3, 8), b'xx od=42 ;')
+([(b'a', b'1'), (b'b', b'22')], b'1:a 22:b', [b'', b'a', b'1', b';', b'b', b'22', b''])
+([b'a', b'b'], [b'a', b'A'])
+(b'a\\.b\\*c', b'b<a>n<a>n<a>')
+(b'xaa', (b'xxx', 3))
+=== case 52 ===
+TypeError: sequence item 0: expected a bytes-like object, str found
+=== case 53 ===
+TypeError: sequence item 0: expected str instance, bytes found
+=== case 54 ===
+error: bad escape \u at position 0
+=== case 55 ===
+ValueError: ASCII and UNICODE flags are incompatible
+=== case 56 ===
+error: bad inline flags: cannot use 'u' flag with a bytes pattern at position 3
+=== case 57 ===
+BSA-001 -> ('BSA', 1)
+bsa-17 -> None
+HSA-002x -> None
+IgG-1000 -> ('IGG', 1000)
+BSA001 -> None
+BSA-1234 -> ('BSA', 1234)
+['BSA-001', 'IgG-1000', 'BSA-1234']
+=== case 58 ===
+[0, 12]
+['ATGGCCATTGTAATGGGCCGCTGA']
+[(2, 2), (14, 14), (15, 15), (26, 26), (27, 27)]
+'ATG GCC ATT GTA ATG GGC CGC TGA AAG GGT GCC CGA TAG'
+['N', 'N', 'U']
+'ACGTACGT'
+0.5641
+=== case 59 ===
+P07 INFO 0.512 5
+P08 WARN 1.95 5
+P09 ERROR None 4
+['0.512', '1.95']
+[0.512, 1.95]
+{'P07': '0.512', 'P08': '1.95'}
+'09:14:02 INFO plate P07 read OD600=0.512'
+'2026-10-31 09:17:11 ERROR plate P09 lid missing'
+=== case 60 ===
+5 mg -> ('5', 'mg')
+2.5mL -> ('2.5', 'mL')
+10 µM -> ('10', 'µM')
+3e-3 mol -> ('3e-3', 'mol')
+.5 nM -> ('.5', 'nM')
+7 g/L -> ('7', 'g')
+x5 kg -> ('5', 'kg')
+=== case 61 ===
+(['à', 'ç', 'é'], ['ABC1'])
+(['\x00', '\x1f'], ['A\x081'], ['A', 'B', 'C'])
+(['\x07\x0c\x0b\t'], ['\x08'])
+(<re.Match object; span=(0, 5), match='-# &~'>, ['-', 'a'], ['-', 'a'], [']'])
+(['&', 'b'], ['[', 'a'], ['\\'])
+=== case 62 ===
+(<re.Match object; span=(3, 4), match='2'>, <re.Match object; span=(3, 4), match='2'>, <re.Match object; span=(2, 3), match='1'>)
+(<re.Match object; span=(0, 2), match='12'>, None, <re.Match object; span=(1, 3), match='23'>, <re.Match object; span=(2, 2), match=''>)
+(None, <re.Match object; span=(1, 2), match='a'>, <re.Match object; span=(0, 1), match='a'>)
+(None, <re.Match object; span=(1, 2), match='b'>)
+(['22', '333'], ['1', '22'])
+=== case 63 ===
+{'temp': '37C', 'co2': '5%', 'rpm': '', 'mode': 'shake'}
+'TEMP:37C;CO2:5%;RPM:NA;MODE:shake'
+('37C=temp;5%=co2;=rpm;shake=mode', 4)
+['', 'temp', '37C', ';', 'co2', '5%', ';', 'rpm', '', ';', 'mode', 'shake', '']
+=== case 64 ===
+('24', '05', '2405')
+('24', ('24', '05'))
+(3, (0, 5))
+('Pattern', 'Match')
+(True, True, False)
+'Pattern'
+=== case 65 ===
+(re.compile('a'), <re.Match object; span=(0, 1), match='a'>)
+True

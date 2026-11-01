@@ -1,0 +1,237 @@
+#===
+import json
+json.dumps({'a': [1, 2.5, None, True, False], 'b': {}, 'c': [], 'd': 'text'})
+json.dumps([1, 'two', 3.0, -0.0, 1e100, 1e16, 1e-7, 0.1, 10**30, -5])
+json.dumps('é 😀\x7f\x00"\\/\b\f\n\r\t')
+json.dumps('é😀', ensure_ascii=False)
+json.dumps((1, (2, 3))), json.dumps([]), json.dumps({}), json.dumps(''), json.dumps(None), json.dumps(True)
+json.dumps(float('nan')), json.dumps(float('inf')), json.dumps(float('-inf'))
+json.dumps({3: 1, 1.5: 2, True: 3, False: 4, None: 5, 'x': 6, -2: 7, 1e20: 8})
+#===
+import json
+print(json.dumps({'a': [1, {'x': []}], 'b': {}, 'c': {'d': None}}, indent=2))
+print(json.dumps([1, [2, [3]]], indent=0))
+print(json.dumps({'k': [1, 2]}, indent='\t'))
+print(json.dumps([1, 2], indent=-1))
+print(json.dumps({'a': (1,)}, indent=1))
+print(json.dumps({'a': 1, 'b': [1, 2]}, indent=2, separators=(',', ' = ')))
+print(json.dumps([1, 2, {'a': 3}], separators=(',', ':')))
+print(json.dumps([1, 2], separators=(';', '=')))
+print(json.dumps({'b': 1, 'a': {'d': 1, 'c': 2}}, sort_keys=True, indent=4))
+print(json.dumps({'z': 1, 'é': 2, 'a': 3, 'Z': 4}, sort_keys=True))
+#===
+import json
+for bad in [{1, 2}, b'x', object, range(3)]:
+    try:
+        json.dumps(bad)
+    except TypeError as e:
+        print(e)
+
+try:
+    json.dumps([1, {'nested': {2, 3}}])
+except TypeError as e:
+    print(e)
+
+try:
+    json.dumps({(1, 2): 3})
+except TypeError as e:
+    print(e)
+
+json.dumps({(1, 2): 3, 'a': 1, (3,): 4, 'b': 2}, skipkeys=True)
+json.dumps({(1, 2): 3}, skipkeys=True)
+#===
+import json
+json.dumps(float('nan'), allow_nan=False)
+#===
+import json
+json.dumps([1, float('inf')], allow_nan=False)
+#===
+import json
+json.dumps({'a': float('-inf')}, allow_nan=False)
+#===
+import json
+json.dumps({1: 1, 'a': 2}, sort_keys=True)
+#===
+import json
+l = [1]
+l.append(l)
+json.dumps(l)
+#===
+import json
+d = {'a': 1}
+d['self'] = d
+json.dumps(d)
+#===
+import json
+shared = [1, 2]
+json.dumps([shared, shared, {'x': shared}])
+#===
+import json
+json.dumps({'when': {1, 2}}, default=sorted)
+json.dumps({'a': 1}, default=str)
+json.dumps([b'abc'], default=lambda b: b.decode())
+class Sample:
+    def __init__(self, sid, od):
+        self.sid = sid
+        self.od = od
+
+json.dumps([Sample('S1', 0.42), Sample('S2', 1.5)], default=lambda o: {'id': o.sid, 'od': o.od})
+json.dumps(Sample('S1', 0.4))
+#===
+import json
+class Weird:
+    pass
+
+json.dumps(Weird(), default=lambda o: o)
+#===
+import json
+json.loads('{"a": [1, 2.5, null, true, false], "b": {}, "c": [], "d": "text"}')
+json.loads('[1, -0, -0.0, 1.5e3, 1E+2, 12345678901234567890, 0.1, 1e400]')
+json.loads('"\\u00e9\\ud83d\\ude00\\n\\t\\"\\\\\\/"'), json.loads('"\\ud83d"'), json.loads('"\\ud83dx"')
+json.loads('NaN'), json.loads('Infinity'), json.loads('-Infinity')
+json.loads('  [ 1 , {"x" : null} ]  '), json.loads('\n\t{"k":\r\n"v"}\n')
+json.loads('{"a": 1, "a": 2}'), json.loads('{"b": 1, "a": 2}')
+json.loads('"é😀 plain"'), json.loads('true'), json.loads('null'), json.loads('7')
+json.loads(b'[1, "x"]'), json.loads(b'\xef\xbb\xbf[2]'), json.loads('"x"'.encode('utf-16')), json.loads('[3]'.encode('utf-16-le'))
+#===
+import json
+def bad(s, **kw):
+    try:
+        json.loads(s, **kw)
+    except json.JSONDecodeError as e:
+        print(repr(s), '->', e, '|', e.msg, e.pos, e.lineno, e.colno)
+
+for s in ['', ' ', '{', '[', '[1,', '[1 2]', '{"a" 1}', '{"a":1,}', '[1,]', '{1:2}', '"abc', '"a\\qb"', '"a\\u12"', '"a\\u12zz"']:
+    bad(s)
+
+for s in ['"a\nb"', 'nul', 'tru', '01', '-', '1.', '1e', '1e+', '[1]x', '﻿[1]', '[\n1,\n2\n,]', '{"a":', '"\\', 'true false', '[1, 2', '{"a": 1', '"😀', '[😀]', '{"😀": x}']:
+    bad(s)
+
+bad('"a\tb"'), bad('"a\tb"', strict=False)
+json.loads('"a\tb"', strict=False)
+#===
+import json
+json.loads('{"a": 1.5, "b": [2, 3]}', parse_float=str, parse_int=lambda x: int(x) * 10)
+json.loads('{"a": {"b": 1}}', object_hook=lambda d: sorted(d.items()))
+json.loads('{"a": 1, "b": {"c": 2}}', object_pairs_hook=list)
+json.loads('[NaN, Infinity, -Infinity]', parse_constant=str)
+json.loads('[1.25, 2]', parse_float=lambda s: 'F' + s)
+#===
+import json
+json.loads(1)
+#===
+import json
+json.loads('1', bogus=2)
+#===
+import json
+json.dumps(1, bogus=2)
+#===
+import json
+json.dumps()
+#===
+import json
+json.dumps(1, 2)
+#===
+import json
+json.loads()
+#===
+import json
+json.dumps([1], indent=2.5)
+#===
+import json
+json.dumps([1], separators=',')
+#===
+import json
+json.dumps([1], separators=(1, 2))
+#===
+import json
+json.dump(1)
+#===
+import json
+json.dump({'a': 1}, 2)
+#===
+import json
+issubclass(json.JSONDecodeError, ValueError), json.JSONDecodeError.__name__
+e = json.JSONDecodeError('Bad thing', 'ab\ncd', 4)
+e, str(e), e.args, e.msg, e.doc, e.pos, e.lineno, e.colno
+try:
+    json.loads('[1, 2,]')
+except ValueError as e:
+    print(type(e).__name__, e.pos, e)
+
+#===
+import io, json
+buf = io.StringIO()
+json.dump({'plate': 'P07', 'wells': [{'id': 'A1', 'od': 0.512}]}, buf, indent=2)
+print(buf.getvalue())
+buf.seek(0)
+json.load(buf)
+buf2 = io.StringIO('{"x": [1, 2]}')
+json.load(buf2, object_hook=lambda d: {k.upper(): v for k, v in d.items()})
+#===
+import json
+with open('samples.json', 'w') as f:
+    json.dump([{'id': 'S1', 'conc_mg_ml': 1.25, 'tags': ['BSA', 'std']}, {'id': 'S2', 'conc_mg_ml': None, 'tags': []}], f)
+
+open('samples.json').read()
+with open('samples.json') as f:
+    samples = json.load(f)
+
+samples[0]['tags'], [s['id'] for s in samples if s['conc_mg_ml'] is not None]
+#===
+import json
+plate = {
+    'plate_id': 'P2026-1101-07',
+    'reader': {'model': 'SpectraMax', 'wavelength_nm': 600},
+    'wells': {'A1': 0.051, 'A2': 0.498, 'B1': 1.203},
+    'blank': 'A1',
+    'notes': 'Lid on; 37 °C',
+}
+text = json.dumps(plate, indent=2, sort_keys=True)
+print(text)
+back = json.loads(text)
+back == plate
+corrected = {w: round(v - back['wells'][back['blank']], 3) for w, v in back['wells'].items() if w != back['blank']}
+json.dumps(corrected)
+json.dumps(plate, ensure_ascii=False, separators=(',', ':'))
+#===
+import json
+class SampleEncoder(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, set):
+            return sorted(o)
+        return super().default(o)
+
+json.dumps({'ids': {3, 1, 2}}, cls=SampleEncoder)
+json.dumps({'ids': {3, 1}}, cls=SampleEncoder, indent=1)
+try:
+    json.dumps({'x': object()}, cls=SampleEncoder)
+except TypeError as e:
+    print(e)
+
+enc = json.JSONEncoder(sort_keys=True, separators=(',', ':'))
+enc.encode({'b': [1, 2], 'a': None}), enc.item_separator, enc.key_separator, enc.sort_keys, enc.indent
+''.join(enc.iterencode({'k': 'v'}))
+json.JSONEncoder().encode('é'), json.JSONEncoder(ensure_ascii=False).encode('é')
+json.JSONEncoder(indent=2).item_separator
+#===
+import json
+class Upper(json.JSONDecoder):
+    def __init__(self):
+        super().__init__(object_hook=self.hook)
+    def hook(self, d):
+        return {k.upper(): v for k, v in d.items()}
+
+json.loads('{"a": {"b": 1}}', cls=Upper)
+dec = json.JSONDecoder(parse_int=float)
+dec.decode('[1, 2]'), dec.raw_decode('[1] trailing'), dec.raw_decode('xx 7 yy', 3)
+json.JSONDecoder().decode('{"😀": "é"}')
+#===
+import json
+json.JSONEncoder(1)
+#===
+import json
+json.JSONEncoder(bogus=True)
+#===
+import json
+json.JSONDecoder(bogus=True)

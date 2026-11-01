@@ -180,6 +180,28 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("statistics_cases.txt")) shouldBe load("statistics_expected.txt")
     }
 
+    test("re suite (matching, groups, sub, split, flags, positions, errors, bytes) matches CPython 3.12") {
+        val actual = boaReplOutput(load("re_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "re.txt").writeText(actual) }
+        actual shouldBe load("re_expected.txt")
+    }
+
+    test("randomized re suite (harness/gen_re_random.py) matches CPython 3.12") {
+        boaReplOutput(load("re_random_cases.txt")) shouldBe load("re_random_expected.txt")
+    }
+
+    test("json suite (dumps, loads, dump, load, hooks, encoder classes, errors) matches CPython 3.12") {
+        val actual = boaReplOutput(load("json_cases.txt"), freshDirs = true)
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "json.txt").writeText(actual) }
+        actual shouldBe load("json_expected.txt")
+    }
+
+    test("csv suite (reader, writer, dialects, DictReader, DictWriter, errors) matches CPython 3.12") {
+        val actual = boaReplOutput(load("csv_cases.txt"), freshDirs = true)
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "csv.txt").writeText(actual) }
+        actual shouldBe load("csv_expected.txt")
+    }
+
     // Quarantined until Boa implements the `complex` type: these cases produce
     // complex results in CPython, where Boa currently raises
     // NotImplementedError by design. When complex lands, flip xtest → test and
