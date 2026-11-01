@@ -195,7 +195,7 @@ class Parser(
         return out
     }
 
-    /** A full statement: compound (`if`/`while`/`for`/`try`/`with`/`when`/`def`/`class`) or a simple-statement line. */
+    /** A full statement: compound (`if`/`while`/`for`/`try`/`with`/`when`/`match`/`def`/`class`) or a simple-statement line. */
     private fun statementKinds(): List<Stmt> = when {
         peek().type == TokenType.AT -> listOf(decorated())
         peek().type == TokenType.DEF -> listOf(funcDef())
@@ -206,6 +206,7 @@ class Parser(
         peek().type == TokenType.TRY -> listOf(tryStmt())
         peek().type == TokenType.WITH -> listOf(withStmt())
         atWhenKeyword() -> listOf(whenStmt())
+        atMatchKeyword() -> listOf(matchStmt())
         else -> simpleLine()
     }
 
@@ -953,6 +954,10 @@ class Parser(
                 for (b in s.branches) collectBindings(b.body, bound, globals, nonlocals)
                 s.orElse?.let { collectBindings(it, bound, globals, nonlocals) }
             }
+            is Match -> for (c in s.cases) {
+                bound.addAll(patternNames(c.pattern))
+                collectBindings(c.body, bound, globals, nonlocals)
+            }
             is Try -> {
                 collectBindings(s.body, bound, globals, nonlocals)
                 for (h in s.handlers) {
@@ -1197,6 +1202,402 @@ class Parser(
             }}' matcher requires a 'when' subject", t.pos
         )
         return WhenMatcher(kind, ternary())
+    }
+
+    // ── match (Python's structural pattern matching, PEP 634) ───────────────
+
+    /**
+     * True at a `match` statement. `match` is a soft keyword, as in CPython,
+     * whose grammar tries `match_stmt` before the simple statements: the
+     * word, a subject, `:` and the end of the line make the statement, and
+     * anything else (`match = 3`, `match(x)`, `match[0]`, `match: int`) is
+     * the name `match`. Python syntax, so recognized in every mode.
+     */
+    private fun atMatchKeyword(): Boolean {
+        val t = peek()
+        if (t.type != TokenType.NAME || t.value != "match") return false
+        val nxt = tokens[pos + 1].type
+        if (nxt !in EXPR_START && nxt != TokenType.STAR) return false
+        val save = pos
+        val walrusMark = walrusLog.size
+        return try {
+            next() // 'match'
+            matchSubject()
+            peek().type == TokenType.COLON &&
+                    (tokens[pos + 1].type == TokenType.NEWLINE || tokens[pos + 1].type == TokenType.EOF)
+        } catch (e: SyntaxError) {
+            false
+        } finally {
+            pos = save
+            walrusLog.subList(walrusMark, walrusLog.size).clear()
+        }
+    }
+
+    /**
+     * A `match` subject, CPython's `subject_expr`: a named expression, or
+     * items with a comma between them, which make a tuple (`match x, y:`,
+     * `match *xs, last:`).
+     */
+    private fun matchSubject(): Node {
+        val first = starNamedExpr()
+        if (peek().type != TokenType.COMMA) return noBareStar(first)
+        return testlistFrom(first, named = true)
+    }
+
+    /** `'match' subject ':' NEWLINE INDENT case_block+ DEDENT`, with CPython's compile-time checks. */
+    private fun matchStmt(): Stmt {
+        val kw = next() // 'match'
+        val subject = matchSubject()
+        expect(TokenType.COLON)
+        if (peek().type == TokenType.NEWLINE) next()
+        if (peek().type != TokenType.INDENT)
+            throw IndentationError("expected an indented block after 'match' statement", kw.pos)
+        next() // INDENT
+        val cases = ArrayList<MatchCase>()
+        while (peek().type != TokenType.DEDENT && peek().type != TokenType.EOF) {
+            cases.add(caseBlock())
+            skipNewlines()
+        }
+        expect(TokenType.DEDENT)
+        // An irrefutable pattern (a capture or `_`, alone or as an or-pattern's
+        // last alternative) is allowed only in the last case, or with a guard.
+        for ((i, c) in cases.withIndex())
+            checkPattern(c.pattern, c.guard != null || i == cases.size - 1, ArrayList())
+        return Match(subject, cases, kw.pos)
+    }
+
+    /** `'case' patterns ['if' named_expression] ':' block`. */
+    private fun caseBlock(): MatchCase {
+        val t = peek()
+        if (t.type != TokenType.NAME || t.value != "case") throw SyntaxError("invalid syntax", t.pos)
+        next()
+        val pattern = casePatterns()
+        val guard = if (peek().type == TokenType.IF) {
+            next()
+            namedExpr()
+        } else null
+        return MatchCase(pattern, guard, suite("'case' statement"))
+    }
+
+    /** `patterns`: a pattern, or items with a comma between them, which make a sequence pattern (`case x, *rest:`). */
+    private fun casePatterns(): Pattern {
+        val first = maybeStarPattern()
+        if (peek().type != TokenType.COMMA) {
+            if (first is MatchStar) throw SyntaxError("invalid syntax", peek().pos)
+            return first
+        }
+        val items = arrayListOf(first)
+        while (peek().type == TokenType.COMMA) {
+            next()
+            if (peek().type == TokenType.COLON || peek().type == TokenType.IF) break
+            items.add(maybeStarPattern())
+        }
+        return MatchSequence(items)
+    }
+
+    /** A sequence pattern's item: `*name`, `*_`, or a pattern. */
+    private fun maybeStarPattern(): Pattern {
+        if (peek().type != TokenType.STAR) return pattern()
+        next()
+        val n = expect(TokenType.NAME).value as String
+        return MatchStar(if (n == "_") null else n)
+    }
+
+    /** `or_pattern ['as' NAME]`. */
+    private fun pattern(): Pattern {
+        val p = orPattern()
+        if (peek().type != TokenType.AS) return p
+        next()
+        val t = peek()
+        if (t.type != TokenType.NAME) throw SyntaxError("invalid pattern target", t.pos)
+        if (t.value == "_") throw SyntaxError("cannot use '_' as a target", t.pos)
+        next()
+        val after = peek().type
+        if (after == TokenType.DOT || after == TokenType.LPAREN || after == TokenType.ASSIGN)
+            throw SyntaxError("invalid pattern target", peek().pos)
+        return MatchAs(p, t.value as String)
+    }
+
+    /** `closed_pattern ('|' closed_pattern)*`. */
+    private fun orPattern(): Pattern {
+        val first = closedPattern()
+        if (peek().type != TokenType.PIPE) return first
+        val alternatives = arrayListOf(first)
+        while (peek().type == TokenType.PIPE) {
+            next()
+            alternatives.add(closedPattern())
+        }
+        return MatchOr(alternatives, patternNames(first))
+    }
+
+    /**
+     * A literal, capture, wildcard, value (dotted name), group, sequence,
+     * mapping or class pattern. In KI_SYNTAX a quantity literal (`case 0mL:`)
+     * is a literal too.
+     */
+    private fun closedPattern(): Pattern {
+        val t = peek()
+        return when (t.type) {
+            TokenType.INT, TokenType.FLOAT, TokenType.MINUS, TokenType.QUANTITY -> MatchValue(Literal(signedNumber()))
+            TokenType.STRING, TokenType.BYTES, TokenType.FSTRING -> MatchValue(patternString())
+            TokenType.NONE -> { next(); MatchSingleton(null) }
+            TokenType.TRUE -> { next(); MatchSingleton(true) }
+            TokenType.FALSE -> { next(); MatchSingleton(false) }
+            TokenType.NAME -> namePattern()
+            TokenType.LPAREN -> {
+                next()
+                if (peek().type == TokenType.RPAREN) {
+                    next()
+                    return MatchSequence(emptyList())
+                }
+                val first = maybeStarPattern()
+                if (peek().type == TokenType.RPAREN && first !is MatchStar) {
+                    next()
+                    return first // a group: `(p)` is p
+                }
+                if (peek().type != TokenType.COMMA) throw SyntaxError("invalid syntax", peek().pos)
+                MatchSequence(patternItems(TokenType.RPAREN, first))
+            }
+            TokenType.LBRACKET -> {
+                next()
+                if (peek().type == TokenType.RBRACKET) {
+                    next()
+                    return MatchSequence(emptyList())
+                }
+                MatchSequence(patternItems(TokenType.RBRACKET, maybeStarPattern()))
+            }
+            TokenType.LBRACE -> mappingPattern()
+            else -> throw SyntaxError("invalid syntax", t.pos)
+        }
+    }
+
+    /** A sequence pattern's items after [first], through [closer]. */
+    private fun patternItems(closer: TokenType, first: Pattern): List<Pattern> {
+        val items = arrayListOf(first)
+        while (peek().type == TokenType.COMMA) {
+            next()
+            if (peek().type == closer) break
+            items.add(maybeStarPattern())
+        }
+        expect(closer)
+        return items
+    }
+
+    /**
+     * `NUMBER` or `-NUMBER` (and a quantity in KI_SYNTAX). A `+` or `-`
+     * after it would make a complex literal, which Boa does not have:
+     * CPython's message for a real part with no imaginary one.
+     */
+    private fun signedNumber(): Any? {
+        val negative = peek().type == TokenType.MINUS
+        if (negative) next()
+        val t = peek()
+        val value = when (t.type) {
+            TokenType.INT, TokenType.FLOAT -> t.value
+            TokenType.QUANTITY -> if (kiSyntax) t.value else throw SyntaxError("invalid syntax", t.pos)
+            else -> throw SyntaxError("invalid syntax", t.pos)
+        }
+        next()
+        if (peek().type == TokenType.PLUS || peek().type == TokenType.MINUS)
+            throw SyntaxError("imaginary number required in complex literal", peek().pos)
+        return if (negative) Ops.unary(TokenType.MINUS, value) else value
+    }
+
+    /** Adjacent string or bytes literals; an f-string is not a literal here (CPython's message, [what] it would be). */
+    private fun patternString(what: String = "patterns"): Node {
+        val t = peek()
+        var i = pos
+        var fString = false
+        while (tokens[i].type == TokenType.STRING || tokens[i].type == TokenType.FSTRING || tokens[i].type == TokenType.BYTES)
+            if (tokens[i++].type == TokenType.FSTRING) fString = true
+        val s = strings()
+        // Even `f'x'`, which has no fields and reads as a plain string.
+        if (fString) throw SyntaxError("$what may only match literals and attribute lookups", t.pos)
+        return s
+    }
+
+    /**
+     * A pattern that starts with a name: the wildcard `_`, a capture `x`, a
+     * value pattern `Color.RED` (a dotted name), or a class pattern
+     * `Point(...)` / `shapes.Point(...)`.
+     */
+    private fun namePattern(): Pattern {
+        val t = next()
+        val name = t.value as String
+        if (peek().type != TokenType.DOT && peek().type != TokenType.LPAREN)
+            return MatchAs(null, if (name == "_") null else name)
+        // `_` is the wildcard whatever follows it: `_.x` and `_()` are invalid syntax in CPython.
+        if (name == "_") throw SyntaxError("invalid syntax", peek().pos)
+        var node: Node = Name(name, t.pos)
+        while (peek().type == TokenType.DOT) {
+            val dot = next()
+            node = Attribute(node, expect(TokenType.NAME).value as String, dot.pos)
+        }
+        return if (peek().type == TokenType.LPAREN) classPattern(node) else MatchValue(node)
+    }
+
+    /** `cls(positional, ..., name=pattern, ...)`, with CPython's checks on the keywords. */
+    private fun classPattern(cls: Node): Pattern {
+        expect(TokenType.LPAREN)
+        val patterns = ArrayList<Pattern>()
+        val kwdAttrs = ArrayList<String>()
+        val kwdPatterns = ArrayList<Pattern>()
+        while (peek().type != TokenType.RPAREN) {
+            if (peek().type == TokenType.NAME && tokens[pos + 1].type == TokenType.ASSIGN) {
+                val n = next()
+                next() // '='
+                val attr = n.value as String
+                if (attr == "__debug__") throw SyntaxError("cannot assign to __debug__", n.pos)
+                if (attr in kwdAttrs) throw SyntaxError("attribute name repeated in class pattern: $attr", n.pos)
+                kwdAttrs.add(attr)
+                kwdPatterns.add(pattern())
+            } else {
+                if (kwdAttrs.isNotEmpty()) throw SyntaxError("positional patterns follow keyword patterns", peek().pos)
+                patterns.add(pattern())
+            }
+            if (peek().type != TokenType.COMMA) break
+            next()
+        }
+        expect(TokenType.RPAREN)
+        return MatchClass(cls, patterns, kwdAttrs, kwdPatterns)
+    }
+
+    /**
+     * `{key: pattern, ..., **rest}`. Keys are literals or dotted names; two
+     * literal keys that are equal (`1` and `True` too, as in a set) are
+     * CPython's compile-time error.
+     */
+    private fun mappingPattern(): Pattern {
+        expect(TokenType.LBRACE)
+        val keys = ArrayList<Node>()
+        val values = ArrayList<Pattern>()
+        var rest: String? = null
+        val literalKeys = ArrayList<Any?>()
+        while (peek().type != TokenType.RBRACE) {
+            if (peek().type == TokenType.DSTAR) {
+                next()
+                val n = expect(TokenType.NAME)
+                if (n.value == "_") throw SyntaxError("invalid syntax", n.pos)
+                rest = n.value as String
+                if (peek().type == TokenType.COMMA) next()
+                if (peek().type != TokenType.RBRACE) throw SyntaxError("invalid syntax", peek().pos)
+                break
+            }
+            val keyTok = peek()
+            val key = mappingKey()
+            if (key is Literal) {
+                if (literalKeys.any { Py.eq(it, key.value) })
+                    throw SyntaxError("mapping pattern checks duplicate key (${Py.repr(key.value)})", keyTok.pos)
+                literalKeys.add(key.value)
+            }
+            keys.add(key)
+            expect(TokenType.COLON)
+            values.add(pattern())
+            if (peek().type != TokenType.COMMA) break
+            next()
+        }
+        expect(TokenType.RBRACE)
+        return MatchMapping(keys, values, rest)
+    }
+
+    /** A mapping pattern's key: a literal or a dotted name (a bare name is a SyntaxError, as in CPython). */
+    private fun mappingKey(): Node {
+        val t = peek()
+        return when (t.type) {
+            TokenType.INT, TokenType.FLOAT, TokenType.MINUS, TokenType.QUANTITY -> Literal(signedNumber())
+            TokenType.STRING, TokenType.BYTES, TokenType.FSTRING -> patternString("mapping pattern keys")
+            TokenType.NONE -> { next(); Literal(null) }
+            TokenType.TRUE -> { next(); Literal(true) }
+            TokenType.FALSE -> { next(); Literal(false) }
+            TokenType.NAME -> {
+                if (tokens[pos + 1].type != TokenType.DOT) throw SyntaxError("invalid syntax", t.pos)
+                next()
+                var node: Node = Name(t.value as String, t.pos)
+                while (peek().type == TokenType.DOT) {
+                    val dot = next()
+                    node = Attribute(node, expect(TokenType.NAME).value as String, dot.pos)
+                }
+                node
+            }
+            else -> throw SyntaxError("invalid syntax", t.pos)
+        }
+    }
+
+    /**
+     * CPython's compile-time checks on a case's pattern, made once the
+     * whole statement is read: each name bound once ([stores], in the order
+     * CPython stores them), every alternative of an or-pattern binding the
+     * same names, and a capture or `_` standing alone only where
+     * [allowIrrefutable] (the last case, a guarded one, or inside a larger
+     * pattern), since anything after it could never be reached.
+     */
+    private fun checkPattern(p: Pattern, allowIrrefutable: Boolean, stores: MutableList<String>) {
+        when (p) {
+            is MatchValue, is MatchSingleton -> {}
+            is MatchAs -> {
+                val inner = p.pattern
+                if (inner != null) checkPattern(inner, allowIrrefutable, stores)
+                else if (!allowIrrefutable) throw SyntaxError(
+                    if (p.name != null) "name capture '${p.name}' makes remaining patterns unreachable"
+                    else "wildcard makes remaining patterns unreachable"
+                )
+                p.name?.let { storeName(it, stores) }
+            }
+            is MatchStar -> p.name?.let { storeName(it, stores) }
+            is MatchSequence -> {
+                if (p.patterns.count { it is MatchStar } > 1)
+                    throw SyntaxError("multiple starred names in sequence pattern")
+                for (sub in p.patterns) checkPattern(sub, true, stores)
+            }
+            is MatchMapping -> {
+                for (sub in p.patterns) checkPattern(sub, true, stores)
+                p.rest?.let { storeName(it, stores) }
+            }
+            is MatchClass -> {
+                for (sub in p.patterns) checkPattern(sub, true, stores)
+                for (sub in p.kwdPatterns) checkPattern(sub, true, stores)
+            }
+            is MatchOr -> {
+                var control: List<String>? = null
+                for ((i, alt) in p.patterns.withIndex()) {
+                    val altStores = ArrayList<String>()
+                    checkPattern(alt, allowIrrefutable && i == p.patterns.size - 1, altStores)
+                    if (control == null) control = altStores
+                    else if (altStores.size != control.size || !altStores.containsAll(control))
+                        throw SyntaxError("alternative patterns bind different names")
+                }
+                for (n in control!!) storeName(n, stores)
+            }
+        }
+    }
+
+    private fun storeName(name: String, stores: MutableList<String>) {
+        if (name == "__debug__") throw SyntaxError("cannot assign to __debug__")
+        if (name in stores) throw SyntaxError("multiple assignments to name '$name' in pattern")
+        stores.add(name)
+    }
+
+    /** The names [p] binds, in the order CPython stores them (an or-pattern: its first alternative's). */
+    private fun patternNames(p: Pattern, out: MutableList<String> = ArrayList()): List<String> {
+        when (p) {
+            is MatchValue, is MatchSingleton -> {}
+            is MatchAs -> {
+                p.pattern?.let { patternNames(it, out) }
+                p.name?.let { out.add(it) }
+            }
+            is MatchStar -> p.name?.let { out.add(it) }
+            is MatchSequence -> for (sub in p.patterns) patternNames(sub, out)
+            is MatchMapping -> {
+                for (sub in p.patterns) patternNames(sub, out)
+                p.rest?.let { out.add(it) }
+            }
+            is MatchClass -> {
+                for (sub in p.patterns) patternNames(sub, out)
+                for (sub in p.kwdPatterns) patternNames(sub, out)
+            }
+            is MatchOr -> out.addAll(p.names)
+        }
+        return out
     }
 
     // ── compound statements ─────────────────────────────────────────────────

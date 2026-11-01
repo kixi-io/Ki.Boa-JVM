@@ -188,6 +188,12 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("builtins_cases.txt")) shouldBe load("builtins_expected.txt")
     }
 
+    test("match statement suite (every pattern kind, guards, soft keywords, compile-time and runtime errors) matches CPython 3.12") {
+        val actual = boaReplOutput(load("match_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "match.txt").writeText(actual) }
+        actual shouldBe load("match_expected.txt")
+    }
+
     test("assignment expressions and tuple subscripts suite matches CPython 3.12") {
         boaReplOutput(load("walrus_cases.txt")) shouldBe load("walrus_expected.txt")
     }

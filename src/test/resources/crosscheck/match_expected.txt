@@ -1,0 +1,371 @@
+=== case 0 ===
+['ok', 'ok', 'gone', 'gone', 'server error 503', 'other', 'other']
+=== case 1 ===
+('A01', 'H12', 'off-plate Z3', 'named blank', None)
+=== case 2 ===
+nothing matched
+captured x
+'x'
+=== case 3 ===
+one and 2
+['subject']
+=== case 4 ===
+small
+5
+half 2.5
+2.5
+six from 3
+=== case 5 ===
+['True', 'False', 'None', 'zero', 'zero', 'one', 'one', 'minus one', 'minus one', 'two and a half', 'textual', 'nul byte', 'sixteen', 'thousand', 'thousand', 'other', 'other']
+=== case 6 ===
+('zero', 'zero', 'zero', 'minus one and a half', 'minus two', 'no')
+=== case 7 ===
+['empty', 'empty', 'one 1', 'one 1', 'two 1 2', 'two 1 2', 'three 0 1 2', 'not a short sequence', 'not a short sequence', 'not a short sequence', 'not a short sequence', 'not a short sequence', 'not a short sequence']
+"two 'a' 'b'"
+=== case 8 ===
+((1, [2, 3], 4), (1, [], 2), [1], [], (0, [1, 2, 3], 4))
+last 3
+head 1
+1 4 5
+at least one
+at least two
+rest [1] list
+=== case 9 ===
+10
+ordered 1 2 3 4
+open 1 2
+open star [2, 3]
+trailing comma
+empty tuple pattern matches an empty list
+=== case 10 ===
+(1, 2, 3) tuple
+tuple subject
+=== case 11 ===
+'OD A1 0.42'
+"temp 37 {'unit': 'C', 'probe': 2}"
+'unknown kind ph'
+'a mapping'
+'a mapping'
+'not a mapping'
+'not a mapping'
+=== case 12 ===
+2 {'a': 1, 'c': 3}
+rest of empty {}
+true two none
+nested 2
+None value is present
+v 1
+=== case 13 ===
+B2 0.9
+ValueError: mapping pattern checks duplicate key ('a')
+TypeError: unhashable type: 'list'
+=== case 14 ===
+counts 2 1
+no z
+{'a': 2, 'b': 1}
+still empty {}
+{'y': 2} dict
+=== case 15 ===
+('origin', 'on the y axis at 5', 'on the x axis at 3', 'somewhere')
+('circle at the origin, r=2', 'big circle at 1,2', 'somewhere')
+'not a shape'
+('x', 'y')
+=== case 16 ===
+sample A1 2.5
+as a tuple A1 2.5
+reading 0.7
+C3 0.0
+tuple A1 2.5
+=== case 17 ===
+y 4 norm2 25
+two positional wildcards
+a pipette
+an object
+=== case 18 ===
+['bool True', 'int 3', 'float 2.5', "str 'ab'", "bytes b'ab'", 'list [1]', 'tuple (1,)', 'dict {1: 2}', 'set [1, 3]', 'frozenset [2]', 'other']
+5 0
+HELLO
+=== case 19 ===
+level 3 Level
+int 3 Level
+str dna Tag
+a plain int is not a Level
+prio 2
+2 == Prio.HIGH
+=== case 20 ===
+TypeError: P() accepts 0 positional sub-patterns (1 given)
+TypeError: L.__match_args__ must be a tuple (got list)
+only the first name is read
+TypeError: __match_args__ elements must be strings (got int)
+TypeError: Q() got multiple sub-patterns for attribute 'x'
+TypeError: Q() accepts 1 positional sub-pattern (2 given)
+TypeError: called match pattern must be a class
+TypeError: int() accepts 1 positional sub-pattern (2 given)
+fine
+=== case 21 ===
+TypeError: typing.Any cannot be used with isinstance()
+TypeError: called match pattern must be a class
+a only 1
+=== case 22 ===
+ValueError: boom
+Eq.__eq__ called
+equal to 42
+TypeError: cannot compare
+=== case 23 ===
+(['warm', 'cool', 'cool'], 'unknown')
+pi
+nested value pattern
+=== case 24 ===
+[3, 4] 3 4
+small 2
+number 2.5
+1 2 3 (2, 3) (1, (2, 3))
+1 1
+=== case 25 ===
+('one zero, other 5', 'one zero, other 7', 'x=1 y=2', 'x=1 y=2', 'no')
+['x', 'y']
+(2, 1)
+['b', 'a']
+=== case 26 ===
+1
+[2, 3]
+'case'
+([1, 2, 3], 'case')
+42
+42
+2
+5
+=== case 27 ===
+captured into case: a
+('a', 'a')
+=== case 28 ===
+1
+2
+wildcard binds nothing
+'kept'
+=== case 29 ===
+1
+UnboundLocalError: cannot access local variable 'a' where it is not associated with a value
+('bound', 3)
+9
+=== case 30 ===
+['pos', 'neg', 'pos']
+'bad item 2.5'
+('origin', 'axis', 'plane', None)
+=== case 31 ===
+[1, 2, 'a', 3, 4]
+'x'
+'sent hi'
+5
+=== case 32 ===
+([1, 'end'], ['end'])
+[1, "caught 'after'", 'finally']
+=== case 33 ===
+'three'
+'qq'
+1
+=== case 34 ===
+['just look', 'going north', "can't go that way", "dropping 3: ['a', 'b', 'c']", '5uL into A1', 'nothing', "unknown: 'fly away now please'"]
+=== case 35 ===
+any sequence
+iter
+[1, 2, 3]
+len
+iter
+1 [2, 3]
+len
+getitem 0
+1
+len
+getitem 0
+len
+getitem 2
+1 3
+len
+three
+len
+=== case 36 ===
+any mapping
+len
+get a object
+1
+keys
+getitem a
+getitem b
+{'a': 1, 'b': 2}
+len
+get a object
+keys
+getitem a
+getitem b
+1 {'b': 2}
+len
+get z object
+len
+=== case 37 ===
+UserDict 1
+UserList 1 2
+ChainMap 2 {'a': 1}
+not a sequence
+<class 'Registered'>
+now a sequence only
+=== case 38 ===
+['positive x', 'x is -1', 'starts with 1 or 2', 'starts with 1 or 2', 'nothing', 'text', 'text', 'nothing']
+=== case 39 ===
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+SyntaxError: <syntax>
+the statements above were refused, so x is unbound
+NameError: name 'x' is not defined
+=== case 40 ===
+SyntaxError | name capture 'y' makes remaining patterns unreachable
+SyntaxError | wildcard makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | wildcard makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | name capture 'x' makes remaining patterns unreachable
+SyntaxError | multiple assignments to name 'a' in pattern
+SyntaxError | multiple assignments to name 'a' in pattern
+SyntaxError | multiple assignments to name 'a' in pattern
+SyntaxError | multiple assignments to name 'a' in pattern
+SyntaxError | multiple assignments to name 'a' in pattern
+SyntaxError | multiple assignments to name 'x' in pattern
+SyntaxError | alternative patterns bind different names
+SyntaxError | alternative patterns bind different names
+SyntaxError | alternative patterns bind different names
+SyntaxError | mapping pattern checks duplicate key ('a')
+SyntaxError | mapping pattern checks duplicate key (True)
+SyntaxError | mapping pattern checks duplicate key (1.0)
+SyntaxError | mapping pattern checks duplicate key (0)
+SyntaxError | mapping pattern checks duplicate key (b'k')
+SyntaxError | attribute name repeated in class pattern: x
+SyntaxError | attribute name repeated in class pattern: a
+SyntaxError | multiple starred names in sequence pattern
+SyntaxError | multiple starred names in sequence pattern
+SyntaxError | patterns may only match literals and attribute lookups
+SyntaxError | patterns may only match literals and attribute lookups
+SyntaxError | mapping pattern keys may only match literals and attribute lookups
+SyntaxError | imaginary number required in complex literal
+SyntaxError | imaginary number required in complex literal
+SyntaxError | cannot use '_' as a target
+SyntaxError | positional patterns follow keyword patterns
+SyntaxError | cannot assign to __debug__
+SyntaxError | cannot assign to __debug__
+SyntaxError | cannot assign to __debug__
+SyntaxError | cannot assign to __debug__
+SyntaxError | cannot mix bytes and nonbytes literals
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+=== case 41 ===
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+NameError: name 'x' is not defined
+SyntaxError
+SyntaxError
+SyntaxError
+IndentationError
+IndentationError
+IndentationError
+IndentationError
+SyntaxError
+SyntaxError
+SyntaxError
+SyntaxError
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+NameError: name 'x' is not defined
+=== case 42 ===
+NameError: name 'x' is not defined
+a capture last is fine 1
+names in another order are the same names
+trailing comma after **rest
+y 2
+=== case 43 ===
+1
+NameError: name 'x' is not defined
+after a NameError in the subject
+=== case 44 ===
+('top row, column 5', 'first column, row C', "dict row B {'col': 2}", 'list D4', 'unknown')
+3
+=== case 45 ===
+(1, 6, 6, 0, 1)
+=== case 46 ===
+'orig'
+second alternative 5
+False
+True == 1
+nan is not equal to itself
+bytes
+keys view
+a Tag is a str
+=== case 47 ===
+matched
+['a', 'b', 'b', 'a']
+[2]
+guard b
+guard c
+third case
+=== case 48 ===
+base pattern on a child 1
+inherited __match_args__ 1 2
+TypeError: Plain() accepts 0 positional sub-patterns (1 given)
+own __match_args__ instead of the subject 7 0
+keywords still work 1
+TypeError: Opaque() accepts 0 positional sub-patterns (1 given)
+('name', 'wells')
+bradford A1 rerun
+=== case 49 ===
+['mapping', 'sequence', 'sequence', 'sized', 'sized', 'iterable', 'callable', 'other']
+GREEN 2
+an enum class is a type
+type named int
+=== case 50 ===
+(6, None, None)
+skipped bubble
+malformed {'od': 'x'}
+0.75
+=== case 51 ===
+['even', 'odd', 'even', 'odd']
+even and big 4

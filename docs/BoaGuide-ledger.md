@@ -147,7 +147,12 @@ pasted.
   the PSF License (`src/main/resources/io/kixi/boa/lib/NOTICE.md`), which
   appendix A can cite: those modules behave as CPython's because they are
   CPython's. Chapter 12 and the appendices are where the guide covers
-  them; `match`/`case` belongs in chapter 7.
+  them.
+- Python's `match` statement (2026-11-01, `CHANGELOG.md`; corpus
+  `match_cases.txt`, `MatchSpec`): chapter 7 material, beside the when
+  structure. The corpus holds lab-flavoured transcripts (well specs,
+  plate readings, a pipetting command parser) the guide can quote;
+  quantity literal patterns (`case 0mL:`) are the Boa addition.
 
 ## Conventions locked
 

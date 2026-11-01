@@ -130,8 +130,9 @@ it exactly.
 ### 1.4 Multi-line input
 
 A statement that opens a block — `for`, `if`, `while`, `def`, `class`,
-and Boa's `when` — switches the REPL into multi-line mode. The prompt
-changes to `... `, and the block ends when you enter a **blank line**:
+`match`, and Boa's `when` — switches the REPL into multi-line mode. The
+prompt changes to `... `, and the block ends when you enter a **blank
+line**:
 
 ```
 >>> for dilution in [1, 10, 100]:

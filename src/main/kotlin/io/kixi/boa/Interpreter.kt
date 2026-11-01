@@ -941,6 +941,8 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                     if (body != null) execStmts(body, echo)
                 }
 
+                is Match -> matchBody(stmt)?.let { execStmts(it, echo) }
+
                 is Say -> execSay(stmt)
 
                 is FunctionDef -> defineFunction(stmt)
@@ -976,6 +978,26 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             if (stmt.line > 0) noteFrame(e, stmt.line)
             throw e
         }
+    }
+
+    /**
+     * The body a `match` statement runs, or null when no case matches: the
+     * subject is evaluated once, then each case's pattern is tried in order
+     * ([Patterns]). A pattern that matches binds its names at once, so a
+     * guard sees them and they stay bound when it fails, as in CPython; the
+     * first case whose guard holds (or that has none) is the one. Shared
+     * with the generator runner, which runs the body itself.
+     */
+    internal fun matchBody(stmt: Match): List<Stmt>? {
+        val subject = evaluator.eval(stmt.subject)
+        val binds = ArrayList<Pair<String, Any?>>()
+        for (case in stmt.cases) {
+            binds.clear()
+            if (!Patterns.match(evaluator, case.pattern, subject, binds)) continue
+            for ((name, value) in binds) env.assign(name, value)
+            if (case.guard == null || Py.truthy(evaluator.eval(case.guard))) return case.body
+        }
+        return null
     }
 
     // ── exceptions ──────────────────────────────────────────────────────────
