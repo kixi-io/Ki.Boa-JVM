@@ -1,3 +1,43 @@
+# Special methods on your classes (Nov 2026)
+
+- A class's special methods work as in CPython 3.12, looked up on the class along its MRO (never
+  the instance dict, never `__getattr__`), inherited and overridable: a `Vector` adds, scales and
+  compares, a `Plate` is indexed, iterated and asked `"B3" in plate`, samples sort by `__lt__`.
+- Operators `+ - * / // % ** << >> & | ^ @` by `__add__` / `__radd__` and friends, with
+  `NotImplemented` (a new builtin, type `NotImplementedType`): the left operand's method, then the
+  right's reflected one when the types differ, a subclass's own reflected method first. Built-in
+  operands meet instances in both orders (`2 * v`, `[0] * n` by `n.__index__`, `sum` from 0);
+  `str % obj` formats. Unary `-`, `+`, `~` and `abs()`; `divmod()` by `__divmod__`.
+- In-place `+=` and the rest: `__iadd__` first, then the binary protocol, then a list's in-place
+  rules; the error names the augmented operator (`for +=:`).
+- Comparisons `== != < <= > >=` by `__eq__` and friends, reflected (`a < b` asks `b.__gt__(a)`);
+  `!=` inverts `__eq__`; `==` falls back to identity. The method's own result is the expression's
+  value. `sorted`, `list.sort`, `min`, `max`, and lists and tuples of objects use them; a list or
+  tuple comparison now names its operator (`'<=' not supported ...`) and treats NaN as CPython.
+  `object` has `__eq__`, `__ne__`, the ordering methods and `__hash__`, for `super().__eq__(x)`
+  and `__hash__ = object.__hash__`.
+- Hashing by `__hash__`, with CPython's values (`hash()` reduces a big int as CPython does); a
+  class that defines `__eq__` without `__hash__` gets `__hash__ = None` and is unhashable. Dicts
+  and sets use `__hash__` and `__eq__`, and containers compare an element to itself as equal
+  (`x in [x]`, `[x].count(x)`), asking the element's `__eq__` first, as CPython does.
+- Truth by `__bool__`, then `__len__`; `len()` by `__len__` with CPython's checks.
+- Containers: `__getitem__` (a slice arrives as a `slice` object), `__setitem__`, `__delitem__`
+  (`Ops.delItem`, which `del` uses), `__contains__` (else a search by iteration), `__iter__` and
+  `__next__` (with StopIteration and `next(x, default)`), the old protocol by `__getitem__`, and
+  `__reversed__`. CPython's messages throughout (`iter() returned non-iterator of type 'list'`).
+- Calls by `__call__` (keywords included; `callable()`); `__index__` wherever an int is needed
+  (subscripts, `range`, `bin`, `hex`, `oct`, `chr`, repetition); `int()` by `__int__`, `float()`
+  by `__float__`, `round()` by `__round__`.
+- `__getattr__` answers when normal lookup fails, an AttributeError from a property's getter
+  included; `hasattr` and `getattr(x, n, default)` now also catch a script's own AttributeError.
+- `slice` keeps its bounds as given (`slice('A', 'C')`), as CPython does; the built-in sequences
+  read them as ints when sliced, so `None[1.5:]` is "not subscriptable". Slices are hashable
+  (3.12): `{}[1:2]` is a KeyError.
+- Not done: `__getattribute__`, `__setattr__`, `__delattr__`, `__trunc__`, `__length_hint__`
+  (`list(x)` does not ask `__len__` for a size), three-argument `pow` and the `math` functions
+  with objects, and `x[1:2, 3]` (the parser takes one slice per subscript).
+- Tests: cross-check corpus `dunders_cases.txt` (37 cases against CPython 3.12.3), `DundersSpec`.
+
 # sys, time, datetime, random and statistics (Nov 2026)
 
 - `sys`: `argv` (the host's `Interpreter.argv`, empty by default), `version` (`3.12.3 (Boa ...)`),
