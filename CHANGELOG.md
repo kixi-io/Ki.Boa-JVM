@@ -1,3 +1,59 @@
+# The match statement (Nov 2026)
+
+- Python's `match` statement (PEP 634), as CPython 3.12 runs it, in every mode, `# boa: python`
+  included. Every pattern kind: literals (numbers, negative numbers, strings and bytes, adjacent
+  literals joined; `None`, `True` and `False` matched with `is`, the rest with `==`), captures,
+  the wildcard `_`, value patterns (`Color.RED`, `math.pi`: a dotted name, looked up each time the
+  pattern is tried), groups, sequences (`[first, *rest]`, `(x, y)`, `case a, b:`), mappings
+  (`{"well": w, **rest}`), classes (`Point(0, y=y)`), or-patterns (`|`), `as` patterns and guards
+  (`if ...`, which may hold `:=`). The subject may be a tuple (`match x, y:`, `match *xs, last:`)
+  or an assignment expression.
+- CPython's semantics. The subject is evaluated once and the cases are tried in order; a pattern
+  binds its names only when the whole of it matches, and they stay bound after the statement, also
+  when the guard then fails; the names a pattern binds are local to the function, as an
+  assignment's are. A sequence is a list, tuple, range or deque, or an instance of a class that
+  derives from (or is registered with) `collections.abc.Sequence`, never a str or bytes; a
+  mapping is a dict (`Counter`, `OrderedDict` and `defaultdict` too), a mappingproxy, or a
+  `collections.abc.Mapping` class (`UserDict`, `ChainMap`). Keys are read with `get`, so a
+  `defaultdict` gains no entry and a `Counter` gives no 0 for a missing key; `**rest` is a new
+  dict. A class pattern checks `isinstance` (a metaclass's `__instancecheck__` and the
+  `collections.abc` classes included), then reads every attribute before matching any; positional
+  sub-patterns go through `__match_args__` (dataclasses and namedtuples set it), and `bool`,
+  `bytes`, `dict`, `float`, `frozenset`, `int`, `list`, `set`, `str`, `tuple` and the classes
+  deriving from them match the subject itself (`case int(n):`) unless they define
+  `__match_args__`. A missing attribute fails the match; any other exception propagates. The
+  subject's `__len__`, `__iter__`, `__getitem__`, `get`, `keys` and attributes are called exactly
+  where CPython calls them. A `match` whose cases hold `yield` works in a generator.
+- CPython's compile-time errors and messages: `wildcard makes remaining patterns unreachable`,
+  `name capture 'x' makes remaining patterns unreachable`, `multiple assignments to name 'x' in
+  pattern`, `alternative patterns bind different names`, `mapping pattern checks duplicate key
+  ('a')` (`1`, `1.0` and `True` are one key), `attribute name repeated in class pattern: x`,
+  `multiple starred names in sequence pattern`, `patterns may only match literals and attribute
+  lookups` (f-strings), `imaginary number required in complex literal`, `positional patterns follow
+  keyword patterns`, `cannot use '_' as a target`, `cannot assign to __debug__`; and the runtime
+  ones: `TypeError: Point() accepts 0 positional sub-patterns (1 given)`, `Point.__match_args__
+  must be a tuple (got list)`, `__match_args__ elements must be strings (got int)`, `Point() got
+  multiple sub-patterns for attribute 'x'`, `called match pattern must be a class`, and
+  `ValueError: mapping pattern checks duplicate key ('a')` for value patterns that turn out equal.
+- `match` and `case` are soft keywords, as in CPython: `match = 3`, `match(x)`, `match[0]`,
+  `match.x`, `match: int = 5` and `case = 1` keep working, and a statement may use them as names
+  (`match match:` / `case case:`).
+- Boa additions. In KI_SYNTAX a quantity literal is a literal pattern (`case 0mL:`, `case -2°C:`),
+  matched with `==`, so `50mm` matches `case 5cm:`; in Python mode it is CPython's `invalid
+  syntax`. In full Boa a name that a pattern binds keeps its declared annotation, as an
+  assignment does (`n: int = 0` refuses `case str() as n:`); Python mode does not enforce it.
+- Documented deviations: no complex literal patterns (`case 1+2j:`), since Boa has no complex
+  numbers; a `yield` in a subject or a guard is refused, as anywhere inside an expression (Boa's
+  generator rule); the IndentationError for a `match` or `case` without a block leaves out
+  CPython's "on line N", as Boa's other block messages do.
+- For hosts and Kotlin code: `Match`, `MatchCase` and the `Pattern` nodes (`MatchValue`,
+  `MatchSingleton`, `MatchSequence`, `MatchStar`, `MatchMapping`, `MatchClass`, `MatchAs`,
+  `MatchOr`) mirror CPython's AST; the parser makes CPython's compile-time checks, `Patterns`
+  matches, and `Interpreter.matchBody` picks the case (shared with the generator runner).
+- Tests: cross-check corpus `match_cases.txt` (52 cases, against CPython 3.12.3; the compile-time
+  errors are compared message for message through `exec`, since CPython's REPL reports some of
+  them as soon as the `case` line is entered), `MatchSpec`.
+
 # decimal, fractions, string, pprint, logging, warnings (Nov 2026)
 
 - `decimal` (CPython's pure-Python `_pydecimal`), `fractions`, `numbers`, `string` (with

@@ -130,6 +130,11 @@ pasted.
   appendix material. The corpora hold lab-flavoured transcripts (sample
   timestamps, a seeded plate layout, replicate statistics) the guide can
   quote.
+- Python's `match` statement (2026-11-01, `CHANGELOG.md`; corpus
+  `match_cases.txt`, `MatchSpec`): chapter 7 material, beside the when
+  structure. The corpus holds lab-flavoured transcripts (well specs,
+  plate readings, a pipetting command parser) the guide can quote;
+  quantity literal patterns (`case 0mL:`) are the Boa addition.
 
 ## Conventions locked
 
