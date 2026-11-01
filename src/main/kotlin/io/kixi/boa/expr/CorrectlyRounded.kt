@@ -46,7 +46,7 @@ internal object CorrectlyRounded {
     }
 
     /** e to the [x], for |x| below about 745. */
-    private fun expBig(x: BigDecimal): BigDecimal {
+    internal fun expBig(x: BigDecimal): BigDecimal {
         val k = x.divide(LN2, MathContext(20)).setScale(0, RoundingMode.HALF_EVEN).toInt()
         val r = x.subtract(LN2.multiply(BigDecimal(k)), MC)
         var term = BigDecimal.ONE

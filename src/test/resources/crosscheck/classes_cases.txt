@@ -647,3 +647,40 @@ class M(int):
     def __new__(cls, v): return super().__new__(cls, v)
 
 object.__new__(M)
+#===
+# tuple as a base, and namedtuple's read-only fields
+from collections import namedtuple
+class Pair(tuple):
+    def swap(self):
+        return Pair((self[1], self[0]))
+
+p = Pair((1, 2))
+print(p, p.swap(), isinstance(p, tuple), Pair.__bases__, len(p), p + (3,), tuple.__new__(Pair, [4, 5]))
+P = namedtuple('P', 'x y')
+q = P(1, 2)
+print(q, P.__bases__[0] is tuple, P.__mro__[1:])
+for stmt in ['q.x = 5', 'q.z = 1', 'del q.x', 'object.__new__(P)']:
+    try:
+        exec(stmt)
+    except Exception as e:
+        print(type(e).__name__, e)
+
+class Q(P):
+    pass
+
+r = Q(3, 4)
+r.extra = 1
+print(r, vars(r))
+#===
+import copy
+from enum import IntEnum
+class Level(int):
+    pass
+
+class Pri(IntEnum):
+    HI = 2
+
+a = Level(5)
+b = copy.copy(a)
+c = copy.deepcopy(a)
+print(b, c, type(c).__name__, b + 1, copy.deepcopy(Pri.HI) is Pri.HI, copy.copy([Pri.HI])[0] is Pri.HI)

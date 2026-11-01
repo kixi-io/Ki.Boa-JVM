@@ -132,12 +132,36 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("typing_cases.txt")) shouldBe load("typing_expected.txt")
     }
 
+    test("copy, int/float methods, unbound methods, heapq, bisect and textwrap suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib2_cases.txt")) shouldBe load("stdlib2_expected.txt")
+    }
+
+    test("math suite (gamma, lgamma, erf, isqrt, frexp, ldexp, modf, hyperbolics, nextafter, dist, hypot, sumprod) matches CPython 3.12") {
+        boaReplOutput(load("math2_cases.txt")) shouldBe load("math2_expected.txt")
+    }
+
+    test("contextlib, types, hashlib, base64, uuid and positional-only parameters suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib3_cases.txt")) shouldBe load("stdlib3_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }
 
     test("functools and operator suite matches CPython 3.12") {
         boaReplOutput(load("functools_cases.txt")) shouldBe load("functools_expected.txt")
+    }
+
+    test("collections suite (Counter, defaultdict, OrderedDict, deque, ChainMap, UserDict, ...) matches CPython 3.12") {
+        boaReplOutput(load("collections_cases.txt")) shouldBe load("collections_expected.txt")
+    }
+
+    test("namedtuple, typing.NamedTuple and TypedDict suite matches CPython 3.12") {
+        boaReplOutput(load("namedtuple_cases.txt")) shouldBe load("namedtuple_expected.txt")
+    }
+
+    test("collections.abc suite (isinstance, issubclass, register, mixin methods) matches CPython 3.12") {
+        boaReplOutput(load("collections_abc_cases.txt")) shouldBe load("collections_abc_expected.txt")
     }
 
     test("builtins suite (pow, divmod, bin/hex/oct, slice, frozenset, vars, dir, globals, locals, eval, exec) matches CPython 3.12") {

@@ -115,12 +115,21 @@ class BoaClass(
      */
     override fun matches(v: Any?): Boolean = when {
         this === OBJECT -> true
-        v is BoaInstance -> this in v.cls.mro
-        v is BoaClass -> this in v.metaclass().mro
+        v is BoaInstance && this in v.cls.mro -> true
+        v is BoaClass && this in v.metaclass().mro -> true
         this === TYPE -> v is BoaType
         isBuiltinBase -> BuiltinBases.typeFor(this)?.matches(v) == true
-        else -> false
+        else -> virtual?.claims(v) == true
     }
+
+    /**
+     * What this class claims beyond its subclasses, as an abstract base
+     * class's `__instancecheck__` and `__subclasscheck__` do: the
+     * `collections.abc` classes claim built-in types and classes with the
+     * right methods (`isinstance([], Sequence)`), and those registered with
+     * them. Null for an ordinary class. Not inherited.
+     */
+    internal var virtual: VirtualSubclasses? = null
 
     /** `issubclass(this, other)`. */
     fun isSubclassOf(other: BoaClass): Boolean = other in mro
@@ -323,9 +332,10 @@ class BoaInstance(cls: BoaClass) {
         internal set
 
     /**
-     * The built-in value an instance of a class deriving from `int`, `str`
-     * or `float` stands for (`class Level(int)`, an `IntEnum` member):
-     * what `int.__new__(cls, 3)` gave it. Null for every other instance.
+     * The built-in value an instance of a class deriving from a built-in
+     * type stands for, set by that type's `__new__`: an int, str or float
+     * (`class Level(int)`, an `IntEnum` member; `BuiltinBases`), or a
+     * namedtuple's tuple ([TupleBase]). Null for every other instance.
      */
     internal var payload: Any? = null
 

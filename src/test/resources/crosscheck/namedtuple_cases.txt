@@ -1,0 +1,228 @@
+#===
+# namedtuple: construction and the generated class
+from collections import namedtuple
+Point = namedtuple('Point', 'x y')
+p = Point(1, 2)
+p, p.x, p.y, p[0], p[-1]
+Point(x=3, y=4), Point(5, y=6), Point(*[7, 8]), Point(**{'x': 9, 'y': 10})
+Point._fields, Point.__doc__, Point.x.__doc__, Point.__new__.__doc__
+Point.x
+type(Point.x).__name__
+Point.__name__, Point.__match_args__, Point._field_defaults
+Point(1)
+Point(1, 2, 3)
+Point(1, y=2, z=3)
+Point(1, x=1)
+Point()
+P3 = namedtuple('P3', 'x y z')
+P3(1, 2, 3, 4, w=1)
+P3(y=1, w=2)
+P3(1, y=2, q=1, x=3)
+namedtuple('Pair', ['left', 'right'])(1, 2), namedtuple('Pair', 'left, right')(1, 2)
+E = namedtuple('E', '')
+E(), len(E()), bool(E())
+#===
+# namedtuple: an instance is a tuple
+from collections import namedtuple
+import json
+P = namedtuple('P', 'x y z')
+p = P(1, 2, 3)
+isinstance(p, tuple), isinstance(p, P), type(p) is P, issubclass(P, tuple)
+p[0], p[-1], p[1:], p[::-1]
+p[5]
+p['a']
+p == (1, 2, 3), (1, 2, 3) == p, p != (1, 2, 3), p < (1, 2, 4), (1, 2, 4) > p, hash(p) == hash((1, 2, 3))
+p + (4,), (0,) + p, p * 2, 2 * p
+x, y, z = p
+x, y, z
+list(p), tuple(p), sorted(P(3, 1, 2)), max(p), sum(p), min(P(5, 4, 6))
+p.count(1), p.index(3)
+p.index(9)
+'%s-%s-%s' % p
+json.dumps(p), json.dumps({'p': P(1, [2], None)})
+{p: 'a'}[(1, 2, 3)], (1, 2, 3) in {p}, 2 in p, 9 in p
+list(reversed(p)), len(p), bool(p)
+f"{p}", str(p), repr(p)
+p.__getnewargs__(), p._fields
+p.w
+p + 1
+p * 'a'
+[P(2, 0, 0), P(1, 5, 5), P(1, 2, 3)] == sorted([P(1, 2, 3), P(2, 0, 0), P(1, 5, 5)], reverse=True)
+sorted([P(2, 0, 0), P(1, 5, 5), P(1, 2, 3)])
+dict([namedtuple('KV', 'k v')('a', 1)])
+#===
+# namedtuple: _make, _replace, _asdict, defaults
+from collections import namedtuple
+Q = namedtuple('Q', ['a', 'b'], defaults=[5])
+Q(1), Q(1, 2), Q(a=3)
+Q()
+Q(1, 2, 3)
+Q.__new__.__defaults__, Q._field_defaults
+Q._make([1, 2]), Q._make(iter('xy'))
+Q._make([1])
+q = Q(1)
+q._replace(b=9), q._replace(), q
+q._replace(a=2, c=3)
+q._replace(1)
+q._asdict(), type(q._asdict()).__name__
+R = namedtuple('R', 'a b c', defaults=(1, 2, 3))
+R(), R(9)
+namedtuple('R', 'a', defaults=[1, 2])
+Node = namedtuple('Node', 'val left right')
+Node.__new__.__defaults__ = (None, None)
+Node(1)
+Node.__new__.__defaults__
+#===
+# namedtuple: field names, renaming and validation
+from collections import namedtuple
+namedtuple('R', 'a def _b a 1x', rename=True)._fields
+namedtuple('R', ['class', 'ok'], rename=True)._fields
+namedtuple('R', 'a def')
+namedtuple('R', 'a _b')
+namedtuple('R', 'a a')
+namedtuple('def', 'a')
+namedtuple('R', 'a 1x')
+namedtuple(1, 'a')
+namedtuple('R', [1, 2])
+namedtuple('R')
+namedtuple('R', 'a', 'b')
+namedtuple('R', 'a', foo=1)
+namedtuple('R', field_names='a b')(1, 2), namedtuple(typename='S', field_names=['c'])(3)
+namedtuple('R', 'a', typename='S')
+#===
+# namedtuple: subclassing, CPython's idiom
+from collections import namedtuple
+class Point(namedtuple('Point', 'x y')):
+    __slots__ = ()
+    @property
+    def hypot(self):
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+    def __str__(self):
+        return 'Point: x=%6.3f  y=%6.3f  hypot=%6.3f' % (self.x, self.y, self.hypot)
+
+for p in Point(3, 4), Point(14, 5/7):
+    print(p)
+
+Point(3, 4), Point(3, 4).hypot, isinstance(Point(3, 4), tuple)
+Point._make([1, 2]), type(Point._make([1, 2])).__name__
+Point(1, 2)._replace(x=5), type(Point(1, 2)._replace(x=5)).__name__
+class Well(namedtuple('Well', 'row col', defaults=[1])):
+    def __new__(cls, row, col=1):
+        return super().__new__(cls, row.upper(), col)
+    @property
+    def label(self):
+        return f"{self.row}{self.col}"
+
+w = Well('b', 3)
+w, w.label, Well('a').label, w == ('B', 3)
+class Vec(namedtuple('Vec', 'x y')):
+    def __add__(self, other):
+        return Vec(self.x + other.x, self.y + other.y)
+    def __abs__(self):
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+
+Vec(1, 2) + Vec(3, 4), abs(Vec(3, 4)), Vec(1, 2) + Vec(0, 0) == (1, 2)
+class Stamped(namedtuple('Stamped', 'value')):
+    def __eq__(self, other):
+        return isinstance(other, Stamped) and self.value == other.value
+
+Stamped(1) == Stamped(1), Stamped(1) == (1,)
+hash(Stamped(1))
+#===
+# typing.NamedTuple: the class form
+from typing import NamedTuple
+class Reading(NamedTuple):
+    well: str
+    od: float = 0.0
+    flag: bool = False
+    def label(self):
+        return f"{self.well}: {self.od}"
+
+r = Reading('A1', 0.42)
+r, r.label(), r.od, r[0], len(r), isinstance(r, tuple)
+Reading('B2'), Reading('C3', flag=True)
+Reading._fields, Reading._field_defaults
+Reading.__annotations__
+r._replace(od=1.0), r._asdict()
+Reading._make(['C3', 0.1, True])
+Reading()
+class Bad(NamedTuple):
+    a: int = 1
+    b: str
+
+class Bad2(NamedTuple):
+    a: int
+    def _replace(self): pass
+
+class Bad3(NamedTuple, foo=1):
+    a: int
+
+class Sub(Reading):
+    def double(self): return self._replace(od=self.od * 2)
+
+Sub('D4', 2.0).double(), type(Sub('D4', 2.0).double()).__name__
+class Pt(NamedTuple):
+    x: int
+    y: int
+    def __repr__(self):
+        return f'<{self.x}, {self.y}>'
+
+Pt(1, 2), [Pt(3, 4)], str(Pt(5, 6))
+class Empty(NamedTuple):
+    pass
+
+Empty(), Empty._fields
+isinstance(r, NamedTuple)
+#===
+# typing.NamedTuple: the functional form
+from typing import NamedTuple, Optional
+Employee = NamedTuple('Employee', [('name', str), ('id', int)])
+Employee('Ann', 3), Employee.__annotations__, Employee._fields
+E2 = NamedTuple('E2', name=str, id=int)
+E2('Bo', 4), E2.__annotations__
+E3 = NamedTuple('E3', [('a', None), ('b', Optional[int])])
+E3.__annotations__
+NamedTuple('X', [('a', int)], b=str)
+NamedTuple('X', [('a', (int, str))])
+NamedTuple()
+NamedTuple('X', [('a', int, 1)])
+#===
+# typing.TypedDict
+from typing import TypedDict, Required, NotRequired, Annotated
+class Movie(TypedDict):
+    title: str
+    year: int
+
+m = Movie(title='Alien', year=1979)
+m, type(m), type(m).__name__, Movie, Movie.__name__
+sorted(Movie.__required_keys__), Movie.__optional_keys__, Movie.__total__
+Movie.__annotations__
+isinstance(m, Movie)
+issubclass(dict, Movie)
+type(Movie)
+class Partial(Movie, total=False):
+    rating: float
+
+sorted(Partial.__required_keys__), sorted(Partial.__optional_keys__), Partial.__total__
+Partial.__annotations__
+class Mixed(TypedDict, total=False):
+    a: Required[int]
+    b: int
+    c: NotRequired[str]
+    d: Annotated[Required[float], 'unit']
+
+sorted(Mixed.__required_keys__), sorted(Mixed.__optional_keys__)
+class Back(Mixed):
+    b: Required[int]
+
+sorted(Back.__required_keys__), sorted(Back.__optional_keys__), Back.__total__
+Point2D = TypedDict('Point2D', {'x': int, 'y': int})
+Point2D(x=1, y=2), sorted(Point2D.__required_keys__)
+Opt = TypedDict('Opt', {'x': int}, total=False)
+Opt.__optional_keys__, Opt.__total__, Opt.__required_keys__
+class BadKw(TypedDict, foo=1):
+    a: int
+
+TypedDict('T', {'a': (int,)})
+TypedDict('T', {'a': int}, b=str)
+Movie(title='x'), Movie({'title': 'x'}, year=2), Movie()

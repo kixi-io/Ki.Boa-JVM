@@ -48,6 +48,9 @@ open class BoaType(
     /** Backs `isinstance(v, this)`. `BoaClass` overrides it to walk the MRO. */
     open fun matches(v: Any?): Boolean = matcher(v)
 
+    /** The name `repr()` shows (`<class 'collections.Counter'>`): [name], or with the type's module. */
+    internal open val reprName: String get() = name
+
     override fun toString(): String = Py.repr(this)
 }
 
@@ -126,7 +129,8 @@ object Builtins {
     })
     val STR = BoaType("str", { it is String || (it is BoaInstance && it.payload is String) }, constructKw = ::ctorStr)
     val LIST = BoaType("list", { it is List<*> && it !is BoaTuple }, ::ctorList)
-    val TUPLE = BoaType("tuple", { it is BoaTuple }, { args ->
+    // An instance of a tuple subclass (a namedtuple) carries its tuple: BoaInstance.payload.
+    val TUPLE = BoaType("tuple", { it is BoaTuple || (it is BoaInstance && it.payload is BoaTuple) }, { args ->
         atMostOne("tuple", args)
         BoaTuple(ctorList(args))
     })
@@ -222,13 +226,13 @@ object Builtins {
         is String -> STR
         is BoaTuple -> TUPLE
         is List<*> -> LIST
-        is BoaDict -> DICT
+        is BoaDict -> if (v is PyObject) v.pyType else DICT
         is BoaSet -> if (v.frozen) FROZENSET else SET
         is BoaRange -> RANGE
         is BoaFunction -> FUNCTION
         is BoaMethod -> METHOD
         is BoaIterator -> iteratorType(v.pyTypeName)
-        is BoaDictView -> iteratorType(v.kind.typeName)
+        is BoaDictView -> iteratorType(v.typeName)
         is BoaCallable, is BoaBoundMethod -> BUILTIN_FUNCTION_OR_METHOD
         is BoaModule -> MODULE
         is BoaSuper -> SUPER
@@ -493,6 +497,8 @@ object Builtins {
                 is BoaDict -> for ((k, value) in v.entries()) d.setItem(k, value)
                 // A query row is a mapping of its columns, as sqlite3.Row is.
                 is BoaRow -> for ((k, value) in v.asDict().entries()) d.setItem(k, value)
+                // A mapping by `keys()` (a `Mapping` subclass, `ChainMap`, `UserDict`): Methods.dictMergeFrom.
+                is BoaInstance -> Methods.dictMergeFrom(d, v)
                 else -> {
                     // An iterable of key/value pairs — dict(zip(ks, vs)) and friends.
                     var i = 0
@@ -725,6 +731,7 @@ object Builtins {
                 is BoaDictView -> reversedSnapshot(v.kind.reversedName, v.elements())
                 is BoaInstance -> SpecialMethods.reversed(v)
                 is BoaClass -> SpecialMethods.classReversed(v)
+                is PyObject -> v.pyReversed() ?: throw TypeError("'${Py.typeName(v)}' object is not reversible")
                 else -> throw TypeError("'${Py.typeName(v)}' object is not reversible")
             }
         }
@@ -814,6 +821,7 @@ object Builtins {
             is BoaInstance -> return Methods.getAttr(v, "__dict__")
             is BoaClass -> return BoaMappingProxy(v)
             is BoaFunction -> return v.attributes
+            is SimpleNamespace -> return v.attrs
             else -> throw TypeError("vars() argument must have __dict__ attribute")
         }
         for ((k, x) in attrs) d.setItem(k, x)
@@ -1152,10 +1160,16 @@ object Builtins {
     private val ISSUBCLASS = BoaCallable("issubclass", 2, 2) { args ->
         val c = args[0] as? BoaType ?: throw TypeError("issubclass() arg 1 must be a class")
         fun sub(t: Any?): Boolean = when (t) {
+            is BoaTypeForm if t.subclassCheckError != null -> throw TypeError(t.subclassCheckError!!)
             is BoaType -> ClassMachinery.subclassHook(c, t) ?: (t === BoaClass.OBJECT || c === t ||
                     (c is BoaClass && t is BoaClass && c.isSubclassOf(t)) ||
                     (c is BoaClass && BuiltinBases.classFor(t)?.let { c.isSubclassOf(it) } == true) ||
                     (c === BOOL && t === INT) ||
+                    // A tuple subclass (namedtuple), a Kotlin dict subclass (Counter),
+                    // an abstract base class's virtual subclasses (`issubclass(list, Sequence)`).
+                    (c is BoaClass && t === TUPLE && TupleBase.CLASS in c.mro) ||
+                    (c is LibraryType && c.isSubtypeOf(t)) ||
+                    (t is BoaClass && t.virtual?.claimsClass(c) == true) ||
                     (c is Bags.BagType && t is Bags.BagType &&
                             t.valueType.kotlinClass.java.isAssignableFrom(c.valueType.kotlinClass.java)))
             else -> throw TypeError("issubclass() arg 2 must be a class, a tuple of classes, or a union")
@@ -1338,7 +1352,7 @@ object Builtins {
     }
 
     /** `callable(v)`: see [CALLABLE]. */
-    private fun isCallable(v: Any?): Boolean = when (v) {
+    internal fun isCallable(v: Any?): Boolean = when (v) {
         is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType, is PyCallable -> true
         is BoaInstance -> SpecialMethods.callable(v)
         else -> false

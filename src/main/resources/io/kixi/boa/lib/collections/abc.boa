@@ -1,0 +1,4 @@
+"""Abstract Base Classes for containers: `_collections_abc`'s, as in CPython."""
+
+from _collections_abc import *
+from _collections_abc import __all__

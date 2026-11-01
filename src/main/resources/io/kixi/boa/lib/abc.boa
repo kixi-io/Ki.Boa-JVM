@@ -83,7 +83,7 @@ class ABCMeta(type):
 
     _abc_invalidation_counter = 0
 
-    def __new__(mcls, name, bases, namespace, **kwargs):
+    def __new__(mcls, name, bases, namespace, /, **kwargs):
         cls = super().__new__(mcls, name, bases, namespace, **kwargs)
         abstracts = {key for key, value in namespace.items() if _is_abstract(value)}
         for base in bases:

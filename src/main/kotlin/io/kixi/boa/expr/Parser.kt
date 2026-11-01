@@ -681,6 +681,7 @@ class Parser(
         var bareStar = false       // saw a bare `*` — must be followed by a named param
         var sawVarKeyword = false
         var sawDefault = false
+        var sawSlash = false
 
         fun addParam(p: Param, pos: Int) {
             if (!seen.add(p.name)) throw SyntaxError(
@@ -708,6 +709,15 @@ class Parser(
                     } else {
                         bareStar = true
                     }
+                }
+                TokenType.SLASH -> {
+                    // `def f(a, b, /, c)`: what comes before is positional-only (PEP 570).
+                    val sl = next()
+                    if (sawSlash) throw SyntaxError("/ may appear only once", sl.pos)
+                    if (afterStar) throw SyntaxError("/ must be ahead of *", sl.pos)
+                    if (params.isEmpty()) throw SyntaxError("at least one argument must precede /", sl.pos)
+                    sawSlash = true
+                    for (i in params.indices) params[i] = params[i].copy(positionalOnly = true)
                 }
                 TokenType.DSTAR -> {
                     next()

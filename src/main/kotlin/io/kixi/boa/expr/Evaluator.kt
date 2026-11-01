@@ -97,8 +97,10 @@ class Evaluator(var env: Environment) {
                 val key = node.keys[i]
                 if (key == null) {
                     val m = eval(node.values[i])
-                    if (m !is BoaDict) throw TypeError("'${Py.typeName(m)}' object is not a mapping")
-                    for ((k, v) in m.entries()) d.setItem(k, v)
+                    // A dict, or a mapping by `keys()` (a `Mapping` subclass, `ChainMap`).
+                    val entries = (m as? BoaDict)?.entries() ?: Methods.mappingEntries(m)
+                        ?: throw TypeError("'${Py.typeName(m)}' object is not a mapping")
+                    for ((k, v) in entries) d.setItem(k, v)
                 } else d.setItem(eval(key), eval(node.values[i]))
             }
             d
@@ -122,10 +124,10 @@ class Evaluator(var env: Environment) {
             for (k in node.keywords) {
                 if (k.name == null) { // **mapping
                     val m = eval(k.value)
-                    if (m !is BoaDict) throw TypeError(
+                    val entries = (m as? BoaDict)?.entries() ?: Methods.mappingEntries(m) ?: throw TypeError(
                         "argument after ** must be a mapping, not ${Py.typeName(m)}"
                     )
-                    for ((key, value) in m.entries()) {
+                    for ((key, value) in entries) {
                         if (key !is String) throw TypeError("keywords must be strings")
                         if (kwargs.containsKey(key)) throw TypeError(
                             "${calleeDesc(f)} got multiple values for keyword argument '$key'"

@@ -109,3 +109,8 @@ W(x=3, y=[1]) 3 [1]
 TypeError: W.__init__() takes 1 positional argument but 2 were given
 === case 39 ===
 False False Q.__init__
+=== case 40 ===
+P(obj=2)
+TypeError: replace() missing 1 required positional argument: 'obj'
+=== case 41 ===
+TypeError: replace() takes 1 positional argument but 2 were given

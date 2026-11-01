@@ -1,0 +1,120 @@
+=== case 0 ===
+(Point(x=1, y=2), 1, 2, 1, 2)
+(Point(x=3, y=4), Point(x=5, y=6), Point(x=7, y=8), Point(x=9, y=10))
+(('x', 'y'), 'Point(x, y)', 'Alias for field number 0', 'Create new instance of Point(x, y)')
+_tuplegetter(0, 'Alias for field number 0')
+'_tuplegetter'
+('Point', ('x', 'y'), {})
+TypeError: Point.__new__() missing 1 required positional argument: 'y'
+TypeError: Point.__new__() takes 3 positional arguments but 4 were given
+TypeError: Point.__new__() got an unexpected keyword argument 'z'
+TypeError: Point.__new__() got multiple values for argument 'x'
+TypeError: Point.__new__() missing 2 required positional arguments: 'x' and 'y'
+TypeError: P3.__new__() got an unexpected keyword argument 'w'
+TypeError: P3.__new__() got an unexpected keyword argument 'w'
+TypeError: P3.__new__() got an unexpected keyword argument 'q'
+(Pair(left=1, right=2), Pair(left=1, right=2))
+(E(), 0, False)
+=== case 1 ===
+(True, True, True, True)
+(1, 3, (2, 3), (3, 2, 1))
+IndexError: tuple index out of range
+TypeError: tuple indices must be integers or slices, not str
+(True, True, False, True, True, True)
+((1, 2, 3, 4), (0, 1, 2, 3), (1, 2, 3, 1, 2, 3), (1, 2, 3, 1, 2, 3))
+(1, 2, 3)
+([1, 2, 3], (1, 2, 3), [1, 2, 3], 3, 6, 4)
+(1, 2)
+ValueError: tuple.index(x): x not in tuple
+'1-2-3'
+('[1, 2, 3]', '{"p": [1, [2], null]}')
+('a', True, True, False)
+([3, 2, 1], 3, True)
+('P(x=1, y=2, z=3)', 'P(x=1, y=2, z=3)', 'P(x=1, y=2, z=3)')
+((1, 2, 3), ('x', 'y', 'z'))
+AttributeError: 'P' object has no attribute 'w'
+TypeError: can only concatenate tuple (not "int") to tuple
+TypeError: can't multiply sequence by non-int of type 'str'
+True
+[P(x=1, y=2, z=3), P(x=1, y=5, z=5), P(x=2, y=0, z=0)]
+{'a': 1}
+=== case 2 ===
+(Q(a=1, b=5), Q(a=1, b=2), Q(a=3, b=5))
+TypeError: Q.__new__() missing 1 required positional argument: 'a'
+TypeError: Q.__new__() takes from 2 to 3 positional arguments but 4 were given
+((5,), {'b': 5})
+(Q(a=1, b=2), Q(a='x', b='y'))
+TypeError: Expected 2 arguments, got 1
+(Q(a=1, b=9), Q(a=1, b=5), Q(a=1, b=5))
+ValueError: Got unexpected field names: ['c']
+TypeError: Q._replace() takes 1 positional argument but 2 were given
+({'a': 1, 'b': 5}, 'dict')
+(R(a=1, b=2, c=3), R(a=9, b=2, c=3))
+TypeError: Got more default values than field names
+Node(val=1, left=None, right=None)
+(None, None)
+=== case 3 ===
+('a', '_1', '_2', '_3', '_4')
+('_0', 'ok')
+ValueError: Type names and field names cannot be a keyword: 'def'
+ValueError: Field names cannot start with an underscore: '_b'
+ValueError: Encountered duplicate field name: 'a'
+ValueError: Type names and field names cannot be a keyword: 'def'
+ValueError: Type names and field names must be valid identifiers: '1x'
+ValueError: Type names and field names must be valid identifiers: '1'
+ValueError: Type names and field names must be valid identifiers: '1'
+TypeError: namedtuple() missing 1 required positional argument: 'field_names'
+TypeError: namedtuple() takes 2 positional arguments but 3 were given
+TypeError: namedtuple() got an unexpected keyword argument 'foo'
+(R(a=1, b=2), S(c=3))
+TypeError: namedtuple() got multiple values for argument 'typename'
+=== case 4 ===
+Point: x= 3.000  y= 4.000  hypot= 5.000
+Point: x=14.000  y= 0.714  hypot=14.018
+(Point(x=3, y=4), 5.0, True)
+(Point(x=1, y=2), 'Point')
+(Point(x=5, y=2), 'Point')
+(Well(row='B', col=3), 'B3', 'A1', True)
+(Vec(x=4, y=6), 5.0, True)
+(True, False)
+TypeError: unhashable type: 'Stamped'
+=== case 5 ===
+(Reading(well='A1', od=0.42, flag=False), 'A1: 0.42', 0.42, 'A1', 3, True)
+(Reading(well='B2', od=0.0, flag=False), Reading(well='C3', od=0.0, flag=True))
+(('well', 'od', 'flag'), {'od': 0.0, 'flag': False})
+{'well': <class 'str'>, 'od': <class 'float'>, 'flag': <class 'bool'>}
+(Reading(well='A1', od=1.0, flag=False), {'well': 'A1', 'od': 0.42, 'flag': False})
+Reading(well='C3', od=0.1, flag=True)
+TypeError: Reading.__new__() missing 1 required positional argument: 'well'
+TypeError: Non-default namedtuple field b cannot follow default field a
+AttributeError: Cannot overwrite NamedTuple attribute _replace
+TypeError: NamedTupleMeta.__new__() got an unexpected keyword argument 'foo'
+(Sub(well='D4', od=4.0, flag=False), 'Sub')
+(<1, 2>, [<3, 4>], '<5, 6>')
+(Empty(), ())
+TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union
+=== case 6 ===
+(Employee(name='Ann', id=3), {'name': <class 'str'>, 'id': <class 'int'>}, ('name', 'id'))
+(E2(name='Bo', id=4), {'name': <class 'str'>, 'id': <class 'int'>})
+{'a': <class 'NoneType'>, 'b': typing.Optional[int]}
+TypeError: Either list of fields or keywords can be provided to NamedTuple, not both
+TypeError: field a annotation must be a type Got (<class 'int'>, <class 'str'>).
+TypeError: NamedTuple() missing 1 required positional argument: 'typename'
+ValueError: too many values to unpack (expected 2)
+=== case 7 ===
+({'title': 'Alien', 'year': 1979}, <class 'dict'>, 'dict', <class 'Movie'>, 'Movie')
+(['title', 'year'], frozenset(), True)
+{'title': <class 'str'>, 'year': <class 'int'>}
+TypeError: TypedDict does not support instance and class checks
+TypeError: TypedDict does not support instance and class checks
+<class 'typing._TypedDictMeta'>
+(['title', 'year'], ['rating'], False)
+{'title': <class 'str'>, 'year': <class 'int'>, 'rating': <class 'float'>}
+(['a', 'd'], ['b', 'c'])
+(['a', 'b', 'd'], ['c'], True)
+({'x': 1, 'y': 2}, ['x', 'y'])
+(frozenset({'x'}), False, frozenset())
+TypeError: _TypedDictMeta.__new__() got an unexpected keyword argument 'foo'
+TypeError: TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type Got (<class 'int'>,).
+TypeError: TypedDict takes either a dict or keyword arguments, but not both
+({'title': 'x'}, {'title': 'x', 'year': 2}, {})

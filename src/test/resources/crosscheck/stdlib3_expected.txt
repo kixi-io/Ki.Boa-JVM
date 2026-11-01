@@ -1,0 +1,64 @@
+=== case 0 ===
+<h1>
+body H1
+</h1>
+caught bad volume
+after
+propagated 'k'
+suppressed
+Res
+closed
+42
+<a>
+'A'
+<b>
+'B'
+<c>
+'C'
+<built-in function print>
+inside stack
+callback ran
+</c>
+</b>
+</a>
+<deco>
+working
+</deco>
+Starting
+The bit in the middle
+Finishing
+generator didn't yield
+=== case 1 ===
+namespace(plate='P1', wells=96)
+(96, 'P1')
+namespace(plate='P1', wells=96, reader='BMG')
+{'plate': 'P1', 'wells': 96, 'reader': 'BMG'}
+True
+namespace()
+TypeError: no positional arguments expected
+AttributeError: 'types.SimpleNamespace' object has no attribute 'missing'
+((1, 2, 3, {}), (1, 2, 0, {'a': 9}))
+TypeError: po2() got some positional-only arguments passed as keyword arguments: 'a'
+(True, True, True)
+(True, True)
+=== case 2 ===
+'5d41402abc4b2a76b9719d911017c592'
+'2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
+('aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d', 'sha1', 20, 64)
+'ddaf35a193617abacc417349ae204131'
+'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a'
+True
+TypeError: Strings must be encoded before hashing
+ValueError: unsupported hash type nope
+(b'Qm9hIGFuZCBLRA==', b'Boa and KD', b'Boa and KD')
+(b'-__-', b'\xfb\xff\xfe', b'-_8=')
+(b'MFRGGZDF', b'ME======', b'abcde', b'a')
+(b'01AB', b'\x01\xab', b'\x01\xab')
+b'eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4\neHh4\n'
+Error: Incorrect padding
+Error: Only base64 data is allowed
+(UUID('12345678-1234-5678-1234-567812345678'), '12345678-1234-5678-1234-567812345678', '12345678123456781234567812345678', 24197857161011715162171839636988778104, None, 'urn:uuid:12345678-1234-5678-1234-567812345678')
+(UUID('077a828b-b722-52b7-a463-98da486b55af'), UUID('ed3bcd2c-3fbd-3ddd-a001-e7c64b3f0c63'))
+(4, 36, True, True)
+(UUID('00000000-0000-0000-0000-000000000000'), UUID('00000000-0000-0000-0000-0000000000ff'))
+ValueError: badly formed hexadecimal UUID string

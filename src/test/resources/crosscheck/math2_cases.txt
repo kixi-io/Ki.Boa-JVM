@@ -1,0 +1,37 @@
+#===
+import math
+[math.gamma(x) for x in (0.5, 1.5, 2.5, 5, 10.1, 25.5, 100.25, 171.5, -0.5, -1.5, -2.25, 1e-21, 0.001)]
+[math.lgamma(x) for x in (0.5, 1.5, 3, 10.1, 100.25, 1000.5, 1e10, -0.5, -2.25, 1e-21)]
+math.gamma(0)
+math.gamma(-3)
+math.gamma(172)
+math.lgamma(0)
+math.gamma(float('inf')), math.lgamma(float('-inf'))
+['%.14g' % math.erf(x) for x in (0.0, 0.1, 0.5, 1.0, 1.5, 2.0, 2.9, 3.0, 3.5, 4.0, 5.5, 7.0, -1.25)]
+['%.14g' % math.erfc(x) for x in (0.0, 0.1, 0.5, 1.0, 2.0, 3.0, 4.5, 6.0, 10.0, 20.0, 26.0, 28.0, -1.0, -3.5)]
+math.erf(float('inf')), math.erfc(float('-inf'))
+#===
+import math
+math.isqrt(10), math.isqrt(0), math.isqrt(10**40 + 1), math.isqrt(True)
+math.isqrt(-1)
+math.isqrt(2.0)
+math.cbrt(8), math.cbrt(-8), '%.14g' % math.cbrt(2), '%.14g' % math.cbrt(27)
+math.exp2(10), math.exp2(0.5), math.exp2(-3)
+math.expm1(1e-10), math.log1p(1e-10), math.expm1(1)
+math.log1p(-1)
+math.frexp(8.0), math.frexp(-0.15625), math.frexp(0.0), math.frexp(5e-324), math.frexp(1e308)
+math.ldexp(0.5, 4), math.ldexp(1.0, -1074), math.ldexp(1.0, -1075), math.ldexp(3, 2)
+math.ldexp(1.0, 1024)
+math.modf(3.25), math.modf(-3.25), math.modf(-3.0), math.modf(float('inf'))
+math.acosh(2.0), math.asinh(1.0), math.atanh(0.5)
+math.acosh(0.5)
+math.atanh(1)
+math.ulp(1.0), math.ulp(0.0), math.ulp(1e300)
+math.remainder(10, 3), math.remainder(11, 3), math.remainder(-5, 2), math.remainder(5, float('inf'))
+math.remainder(1, 0)
+math.nextafter(1.0, 2.0), math.nextafter(1.0, 0.0), math.nextafter(0.0, 1.0), math.nextafter(1.0, 2.0, steps=3), math.nextafter(1.0, 1.0)
+math.dist((1, 2), (4, 6)), math.dist([0, 0, 0], [1, 1, 1]), math.dist((1.5,), (-1.5,))
+math.dist((1, 2), (1,))
+math.hypot(3, 4), math.hypot(1, 1, 1), math.hypot(), math.hypot(-5), math.hypot(1e200, 1e200), math.hypot(float('nan'), float('inf'))
+math.sumprod([1, 2, 3], [4, 5, 6]), math.sumprod([0.1, 0.2], [0.3, 0.4])
+math.sumprod([1], [1, 2])

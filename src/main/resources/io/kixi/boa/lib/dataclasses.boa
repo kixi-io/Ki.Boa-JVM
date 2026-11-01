@@ -10,13 +10,11 @@ Differences from CPython: the generated `__init__` carries its parameters'
 annotations in `__annotations__` but not in its source, so Boa's annotation
 enforcement never applies to it; a string annotation is a `ClassVar` or an
 `InitVar` when it names `ClassVar` / `typing.ClassVar` or `InitVar` /
-`dataclasses.InitVar` (CPython looks the name up in the class's module);
-`asdict` and `astuple` copy values that are not dataclasses, lists, tuples,
-dicts or sets by `__deepcopy__` or by copying the instance's `__dict__`,
-not with the `copy` module.
+`dataclasses.InitVar` (CPython looks the name up in the class's module).
 """
 
 import re
+import copy
 import types
 import abc
 import functools
@@ -1057,7 +1055,7 @@ def _add_slots(cls, is_frozen, weakref_slot):
     return cls
 
 
-def dataclass(cls=None, *, init=True, repr=True, eq=True, order=False,
+def dataclass(cls=None, /, *, init=True, repr=True, eq=True, order=False,
               unsafe_hash=False, frozen=False, match_args=True,
               kw_only=False, slots=False, weakref_slot=False):
     """Add dunder methods based on the fields defined in the class.
@@ -1116,41 +1114,6 @@ def is_dataclass(obj):
     dataclass."""
     cls = obj if isinstance(obj, type) else type(obj)
     return hasattr(cls, _FIELDS)
-
-
-def _deepcopy(obj, memo):
-    # What copy.deepcopy gives for the values asdict and astuple meet:
-    # the containers rebuilt, an object with __deepcopy__ asked, an
-    # instance copied with its __dict__, anything else as it is.
-    key = id(obj)
-    if key in memo:
-        return memo[key]
-    if type(obj) in _ATOMIC_TYPES:
-        return obj
-    if hasattr(obj, '__deepcopy__'):
-        result = obj.__deepcopy__(memo)
-    elif isinstance(obj, list):
-        result = []
-        memo[key] = result
-        result.extend(_deepcopy(v, memo) for v in obj)
-    elif isinstance(obj, tuple):
-        result = type(obj)(_deepcopy(v, memo) for v in obj)
-    elif isinstance(obj, dict):
-        result = type(obj)()
-        memo[key] = result
-        for k, v in obj.items():
-            result[_deepcopy(k, memo)] = _deepcopy(v, memo)
-    elif isinstance(obj, (set, frozenset)):
-        result = type(obj)(_deepcopy(v, memo) for v in obj)
-    elif hasattr(obj, '__dict__') and not isinstance(obj, type):
-        result = object.__new__(type(obj))
-        memo[key] = result
-        for k, v in obj.__dict__.items():
-            object.__setattr__(result, k, _deepcopy(v, memo))
-    else:
-        result = obj
-    memo[key] = result
-    return result
 
 
 def asdict(obj, *, dict_factory=dict):
@@ -1213,7 +1176,7 @@ def _asdict_inner(obj, dict_factory):
                           _asdict_inner(v, dict_factory))
                          for k, v in obj.items())
     else:
-        return _deepcopy(obj, {})
+        return copy.deepcopy(obj)
 
 
 def astuple(obj, *, tuple_factory=tuple):
@@ -1269,7 +1232,7 @@ def _astuple_inner(obj, tuple_factory):
         return obj_type((_astuple_inner(k, tuple_factory), _astuple_inner(v, tuple_factory))
                           for k, v in obj.items())
     else:
-        return _deepcopy(obj, {})
+        return copy.deepcopy(obj)
 
 
 def make_dataclass(cls_name, fields, *, bases=(), namespace=None, init=True,
@@ -1353,7 +1316,7 @@ def make_dataclass(cls_name, fields, *, bases=(), namespace=None, init=True,
                      weakref_slot=weakref_slot)
 
 
-def replace(*args, **changes):
+def replace(obj, /, **changes):
     """Return a new object replacing specified fields with new values.
 
     This is especially useful for frozen classes.  Example usage::
@@ -1367,12 +1330,6 @@ def replace(*args, **changes):
       c1 = replace(c, x=3)
       assert c1.x == 3 and c1.y == 2
     """
-    if not args:
-        raise TypeError("replace() missing 1 required positional argument: 'obj'")
-    if len(args) > 1:
-        raise TypeError(f"replace() takes 1 positional argument but {len(args)} were given")
-    obj = args[0]
-
     # We're going to mutate 'changes', but that's okay because it's a
     # new dict, even if called with 'replace(obj, **my_changes)'.
 

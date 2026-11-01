@@ -454,3 +454,14 @@ class Q:
     x: int
 
 print(hasattr(Q, '__match_args__'), Q(1) == Q(1), Q.__init__.__qualname__)
+#===
+from dataclasses import dataclass, replace
+@dataclass
+class P:
+    obj: int
+
+print(replace(P(1), obj=2))
+replace()
+#===
+from dataclasses import dataclass, replace
+replace(1, 2)

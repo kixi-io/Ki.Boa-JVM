@@ -177,3 +177,13 @@ TypeError: 'mappingproxy' object does not support item deletion
 TypeError: object.__new__(L) is not safe, use L.__new__()
 TypeError: object.__new__(int) is not safe, use int.__new__()
 TypeError: object.__new__(M) is not safe, use int.__new__()
+=== case 42 ===
+(1, 2) (2, 1) True (<class 'tuple'>,) 2 (1, 2, 3) (4, 5)
+P(x=1, y=2) True (<class 'tuple'>, <class 'object'>)
+AttributeError can't set attribute
+AttributeError 'P' object has no attribute 'z'
+AttributeError can't delete attribute
+TypeError object.__new__(P) is not safe, use tuple.__new__()
+Q(x=3, y=4) {'extra': 1}
+=== case 43 ===
+5 5 Level 6 True True

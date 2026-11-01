@@ -510,7 +510,10 @@ internal object ClassMachinery {
         // `int`, `str` and `float` instances carry a value only their own `__new__`
         // gives; CPython names the nearest class whose `__new__` is not a script's.
         if (cls.mro.any { it.isBuiltinBase }) {
-            val base = cls.mro.first { c -> (c.dict["__new__"] as? BoaStaticMethod)?.func !is BoaFunction }
+            val base = cls.mro.first { c ->
+                val own = c.dict["__new__"]
+                (own as? BoaStaticMethod)?.func !is BoaFunction && own !is NamedTupleNew
+            }
             throw TypeError("object.__new__(${cls.name}) is not safe, use ${base.name}.__new__()")
         }
         return BoaInstance(cls)
@@ -651,6 +654,8 @@ internal object ClassMachinery {
         }
         val v = obj.cls.lookup(name)
         if (v is BoaProperty) return v.set(obj, name, value)
+        // A namedtuple field is a read-only data descriptor (CPython's _tuplegetter).
+        if (v is TupleGetter) throw AttributeError("can't set attribute")
         if (v is BoaInstance) {
             if (SpecialMethods.defines(v, "__set__")) {
                 SpecialMethods.callSpecial(v, "__set__", listOf(obj, value))
@@ -674,6 +679,7 @@ internal object ClassMachinery {
     fun genericDelAttr(obj: BoaInstance, name: String) {
         val v = obj.cls.lookup(name)
         if (v is BoaProperty) return v.delete(obj, name)
+        if (v is TupleGetter) throw AttributeError("can't delete attribute")
         if (v is BoaInstance) {
             if (SpecialMethods.defines(v, "__delete__")) {
                 SpecialMethods.callSpecial(v, "__delete__", listOf(obj))

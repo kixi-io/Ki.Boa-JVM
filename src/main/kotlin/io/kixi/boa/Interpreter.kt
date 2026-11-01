@@ -1510,9 +1510,18 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
         // keyword arguments
         val extra = if (varKw != null) BoaDict() else null
+        // A positional-only parameter's name given as a keyword goes to
+        // **kwargs, or is CPython's error naming every such argument.
+        if (extra == null) {
+            val posOnly = kwArgs.keys.filter { k -> d.params.any { it.name == k && it.positionalOnly } }
+            if (posOnly.isNotEmpty()) throw TypeError(
+                "${fn.qualname}() got some positional-only arguments passed as keyword arguments: " +
+                        posOnly.joinToString(", ") { "'$it'" }
+            )
+        }
         for ((k, v) in kwArgs) {
             val matches = d.params.any {
-                it.name == k &&
+                it.name == k && !it.positionalOnly &&
                         (it.kind == ParamKind.POSITIONAL || it.kind == ParamKind.KEYWORD_ONLY)
             }
             when {
@@ -1699,15 +1708,22 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * rest, which go to the metaclass and `__init_subclass__`), the
      * metaclass's `__prepare__`, the body, and the class made by the
      * metaclass ([ClassMachinery]). A metaclass may make something other
-     * than a class, which is bound as it is.
+     * than a class, which is bound as it is. When a base builds the class
+     * itself ([BoaTypeForm.buildClass]: `typing.NamedTuple`, `TypedDict`),
+     * the class is what it builds from the namespace and the keywords
+     * (`total=False`).
      */
     private fun makeClass(stmt: ClassDef): Any? {
         val bases = ArrayList<BoaClass>()
+        val baseValues = ArrayList<Any?>()
+        var builder: BoaTypeForm? = null
         // A typing form among the bases stands for the classes it names
         // (`Stack[int]` is Stack; `Generic[T]` and `Protocol` add none) and
         // may make the class generic, recorded as `__parameters__`.
         var typeParams: MutableList<Any?>? = null
         fun addBase(v: Any?) {
+            baseValues.add(v)
+            if (v is BoaTypeForm && v.buildsClass) builder = builder ?: v
             if (v !is BoaTypeForm) return run { bases.add(asBase(v)) }
             bases.addAll(v.classBases() ?: throw TypeError("Cannot subclass ${v.reprText}"))
             v.typeParameters()?.let { ps ->
@@ -1754,7 +1770,11 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             }
         }
         // The metaclass gets the bases as written (none for `class A:`); `type.__new__` adds `object`.
-        val prepared = ClassMachinery.prepare(metaclass, hasMetaclass, stmt.name, bases, keywords, evaluator.callHook)
+        // A base that builds the class itself takes every keyword, `metaclass` included.
+        val builds = builder
+        if (builds != null && hasMetaclass) keywords["metaclass"] = metaclass
+        val prepared = if (builds != null) ClassMachinery.Prepared(BoaClass.TYPE, null)
+        else ClassMachinery.prepare(metaclass, hasMetaclass, stmt.name, bases, keywords, evaluator.callHook)
 
         val prefix = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
         val frame = Environment(
@@ -1778,6 +1798,10 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             env = saved
         }
 
+        builds?.let { b ->
+            val namespace = LinkedHashMap(ns).also { it.remove("__qualname__") }
+            return b.buildClass(stmt.name, baseValues, namespace, keywords, evaluator.callHook)
+        }
         typeParams?.let { ns.putIfAbsent("__parameters__", BoaTuple(it)) }
         return ClassMachinery.finish(
             prepared, stmt.name, bases, ns, keywords, frame.classBodyFunctions!!, evaluator.callHook
@@ -1839,6 +1863,8 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * error naming the augmented operator (`for +=:`).
      */
     private fun augmented(op: TokenType, current: Any?, value: Any?): Any? {
+        // A Kotlin type's own in-place operator: `deque += iterable`, `Counter |= c`.
+        if (current is PyObject) current.pyInPlace(op, value).let { if (it !== PyObject.NO_ATTR) return it }
         // `list += iterable` extends in place; `list *= n` repeats in place.
         fun listInPlace(list: MutableList<Any?>): Any? {
             if (op == TokenType.PLUS) {

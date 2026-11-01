@@ -6,7 +6,9 @@ import java.math.BigInteger
  * `int`, `str` and `float` as base classes, so a script's class can derive
  * from them (`class Level(int)`, `class Tag(str)`) and the standard library's
  * `IntEnum`, `StrEnum` and `IntFlag` are what CPython makes them: members
- * that are ints and strings.
+ * that are ints and strings. `tuple` is [TupleBase] (namedtuple's), listed
+ * here too, so `class Pair(tuple)` and `tuple.__new__` work and scripts see
+ * `tuple` in `__bases__`.
  *
  * Each built-in type gets a [BoaClass] standing for it in MROs, named as the
  * type (`int`), whose dict holds the type's special methods written in
@@ -33,7 +35,10 @@ internal object BuiltinBases {
     val FLOAT: BoaClass by lazy { make(Builtins.FLOAT, floatMethods()) }
 
     private val byType: Map<BoaType, BoaClass> by lazy {
-        mapOf(Builtins.INT to INT, Builtins.STR to STR, Builtins.FLOAT to FLOAT, Builtins.TYPE to BoaClass.TYPE)
+        mapOf(
+            Builtins.INT to INT, Builtins.STR to STR, Builtins.FLOAT to FLOAT, Builtins.TYPE to BoaClass.TYPE,
+            Builtins.TUPLE to TupleBase.CLASS
+        )
     }
 
     private val byClass: Map<BoaClass, BoaType> by lazy { byType.entries.associate { (t, c) -> c to t } }
@@ -50,8 +55,11 @@ internal object BuiltinBases {
     /** The class standing for a built-in value's type (`super(Level, 3)`), or null. */
     fun classOf(v: Any?): BoaClass? = byType[Builtins.typeOf(v)]
 
-    /** [v]'s payload when it is an instance with one, else [v] itself. */
-    fun unwrap(v: Any?): Any? = if (v is BoaInstance && v.payload != null) v.payload else v
+    /**
+     * [v]'s payload when it is an instance of an `int`, `str` or `float`
+     * subclass, else [v] itself (a namedtuple keeps its own identity here).
+     */
+    fun unwrap(v: Any?): Any? = if (v is BoaInstance && v.payload != null && v.payload !is BoaTuple) v.payload else v
 
     /** An instance of a script's class with no payload: the built-in methods give it NotImplemented. */
     private fun foreign(v: Any?): Boolean = v is BoaInstance && v.payload == null

@@ -54,7 +54,8 @@ object Ops {
         // `datetime` values: `date - date`, `datetime + timedelta`, `timedelta * 2`.
         DateTimeModule.applies(l, r) ->
             DateTimeModule.binary(op, l, r).let { if (it === PyObject.NO_ATTR) pythonBinary(op, l, r) else it }
-        else -> pythonBinary(op, l, r)
+        // A Kotlin type's own operators (`Counter + Counter`, `deque * 2`, `{} | OrderedDict()`).
+        else -> PyObject.binary(op, l, r).let { if (it === PyObject.NO_ATTR) pythonBinary(op, l, r) else it }
     }
 
     private val UNIT_ARITHMETIC = setOf(
@@ -109,9 +110,10 @@ object Ops {
         l is String ->
             if (r is String) l + r
             else throw TypeError("can only concatenate str (not \"${Py.typeName(r)}\") to str")
-        l is BoaTuple ->
-            if (r is BoaTuple) BoaTuple(l.items + r.items)
-            else throw TypeError("can only concatenate tuple (not \"${Py.typeName(r)}\") to tuple")
+        l is BoaTuple -> Py.tupleItems(r)?.let { BoaTuple(l.items + it) }
+            ?: throw TypeError("can only concatenate tuple (not \"${Py.typeName(r)}\") to tuple")
+        // An instance of a tuple subclass (a namedtuple) concatenates as its tuple.
+        l is BoaInstance && l.payload is BoaTuple -> plus(l.payload, r)
         l is List<*> ->
             if (r is List<*> && r !is BoaTuple) ArrayList<Any?>(l).apply { addAll(r) }
             else throw TypeError("can only concatenate list (not \"${Py.typeName(r)}\") to list")
@@ -129,14 +131,19 @@ object Ops {
 
     private fun times(l: Any?, r: Any?): Any? = when {
         Py.isNumber(l) && Py.isNumber(r) -> numeric(TokenType.STAR, l, r)
+        // The left operand repeats when it is a sequence, as in CPython, so
+        // `[1] * 'a'` names the str; an instance of a tuple subclass (a
+        // namedtuple) repeats as its tuple.
         l is String -> l.repeat(repeatCount(r))
-        r is String -> r.repeat(repeatCount(l))
         l is BoaTuple -> BoaTuple(repeatList(l.items, repeatCount(r)))
-        r is BoaTuple -> BoaTuple(repeatList(r.items, repeatCount(l)))
         l is List<*> -> repeatList(l, repeatCount(r))
-        r is List<*> -> repeatList(r, repeatCount(l))
         l is BoaBytes -> repeatBytes(l, repeatCount(r))
+        l is BoaInstance && l.payload is BoaTuple -> times(l.payload, r)
+        r is String -> r.repeat(repeatCount(l))
+        r is BoaTuple -> BoaTuple(repeatList(r.items, repeatCount(l)))
+        r is List<*> -> repeatList(r, repeatCount(l))
         r is BoaBytes -> repeatBytes(r, repeatCount(l))
+        r is BoaInstance && r.payload is BoaTuple -> times(l, r.payload)
         else -> unsupported("*", l, r)
     }
 
@@ -290,6 +297,7 @@ object Ops {
     /** `-v`, `+v`, `~v`; an instance by its class's `__neg__`, `__pos__`, `__invert__`. */
     fun unary(op: TokenType, v: Any?): Any? {
         if (v is BoaInstance) return SpecialMethods.unary(op, v)
+        if (v is PyObject) v.pyUnary(op).let { if (it !== PyObject.NO_ATTR) return it }
         if (Quantities.isUnitValue(v)) Quantities.unary(op, v)?.let { return it }
         DateTimeModule.unary(op, v)?.let { return it }
         return pythonUnary(op, v)
@@ -357,6 +365,8 @@ object Ops {
         if (Py.isNumber(l) && Py.isNumber(r)) {
             if (l is Double && l.isNaN() || r is Double && r.isNaN()) return false
         }
+        // A Kotlin type's own ordering (a deque's, Counter's inclusion).
+        if (l is PyObject) l.pyRichCompare(op, r).let { if (it !== PyObject.NO_ATTR) return it }
         // Sets order by subset relation (a partial order).
         if (l is BoaSet && r is BoaSet) {
             return when (op) {
@@ -586,6 +596,8 @@ object Ops {
                 target.removeAt(j)
             }
             is BoaDict -> {
+                // A dict subclass's own `__delitem__` (Counter's ignores a missing key).
+                if (target is PyObject && target.pyDelItem(index)) return
                 if (!target.contains(index)) throw KeyError(index)
                 target.delItem(index)
             }

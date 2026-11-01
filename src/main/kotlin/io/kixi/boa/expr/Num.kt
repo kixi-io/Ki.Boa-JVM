@@ -215,13 +215,29 @@ object Num {
      * scientific notation when the decimal exponent is `< -4` or `>= 16`.
      * Verified against Python across 200k+ random doubles.
      */
+    /** A one-digit coefficient for [a] (two digits [coeff], exponent [e]) that reads back as [a], or null. */
+    private fun shorter(a: Double, coeff: String, e: Int): Pair<String, Int>? {
+        val n = coeff.toInt()
+        val down = n / 10
+        val near = (n + 5) / 10
+        for (c in listOf(near, if (near == down) down + 1 else down)) {
+            val (digit, exp) = if (c == 10) Pair(1, e + 1) else Pair(c, e)
+            if (digit == 0) continue
+            if ("${digit}E$exp".toDouble() == a) return Pair(digit.toString(), exp)
+        }
+        return null
+    }
+
     private fun floatRepr(d: Double): String {
         if (d.isNaN()) return "nan"
         if (d.isInfinite()) return if (d > 0) "inf" else "-inf"
 
         val neg = d.toRawBits() < 0
-        val (coeff, e) = canonical(Math.abs(d).toString())
+        var (coeff, e) = canonical(Math.abs(d).toString())
         if (coeff == "0") return if (neg) "-0.0" else "0.0"
+        // Java writes at least two digits (`4.9E-324`); Python writes the
+        // shortest that reads back (`5e-324`), the nearer of two when both do.
+        if (coeff.length == 2) shorter(Math.abs(d), coeff, e)?.let { (c, x) -> coeff = c; e = x }
 
         val sci = e < -4 || e >= 16
         val body = if (sci) {

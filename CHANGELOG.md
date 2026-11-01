@@ -58,12 +58,18 @@
   (`Can't instantiate abstract class Shape without an implementation for abstract methods
   'area', 'perimeter'`), raised by `object.__new__` for any class with a non-empty
   `__abstractmethods__`.
-- `types`, in part: `MappingProxyType`, `FunctionType`, `LambdaType`, `MethodType`,
-  `BuiltinFunctionType`, `BuiltinMethodType`, `ModuleType`, `NoneType`, `NotImplementedType`.
+- `types.MappingProxyType`, which `C.__dict__`, `vars(C)` and an enum's `__members__` are.
 - Also: a class body's annotations are recorded in `__annotations__` and never enforced on the
   class attribute (`items: list = field(default_factory=list)`, a descriptor), as CPython does;
   `isinstance(list[int], type)` and the other typing forms are False (`typing.Any` stays a
-  type); ints have `bit_length()` and `bit_count()`; any value answers `__class__`.
+  type); any value answers `__class__`; `copy.copy` and `copy.deepcopy` keep the value an
+  `int`, `str`, `float` or tuple subclass instance stands for.
+- With collections (merged): `tuple` joins the built-in bases (namedtuple's `TupleBase`), so
+  `class Pair(tuple)` works and `Point.__bases__` holds `tuple` itself; a namedtuple's `__slots__
+  = ()` now holds, so its fields and new attributes cannot be assigned (CPython's `can't set
+  attribute`); `typing.NamedTuple` and `TypedDict` class statements take their keywords through
+  the class keyword evaluation above, and `collections.abc` keeps its `virtual` checks beside
+  metaclass hooks.
 - For hosts and Kotlin code: `ClassMachinery` holds class creation, calls and attribute access;
   `BuiltinBases` the `int`, `str` and `float` bases; the evaluator's call hook passes keyword
   arguments (`BoaCall.callKw`); `BoaInstance.attrDict()` is the live `__dict__`.
@@ -83,12 +89,144 @@
   its annotations in `__annotations__` but not in its source, so Boa's annotation enforcement
   never applies to it; a string annotation is a `ClassVar` or `InitVar` when it names
   `ClassVar` / `typing.ClassVar` or `InitVar` / `dataclasses.InitVar` (CPython looks the name up
-  in the class's module); values that are not dataclasses or built-in containers are copied by
-  `asdict` and `astuple` with their `__deepcopy__` or their `__dict__`, not the `copy` module;
-  `make_dataclass` sets `__module__` to `'__main__'` unless given one; `dataclass(cls=...)` is
-  accepted as a keyword. `types` has only the names above.
-- Tests: cross-check corpora `classes_cases.txt` (42 cases), `abc_cases.txt` (10),
-  `enum_cases.txt` (38), `dataclasses_cases.txt` (40), against CPython 3.12.3.
+  in the class's module); `make_dataclass` sets `__module__` to `'__main__'` unless given one.
+- Tests: cross-check corpora `classes_cases.txt` (44 cases), `abc_cases.txt` (10),
+  `enum_cases.txt` (38), `dataclasses_cases.txt` (42), against CPython 3.12.3.
+# collections, collections.abc, typing.NamedTuple and TypedDict (Nov 2026)
+
+- `collections.Counter`: counting from an iterable, a mapping or keywords, missing keys count 0
+  (and are not stored), `most_common` (CPython's order: by count, ties in insertion order),
+  `elements`, `total`, counting `update` and `subtract`, `+ - | &` and unary `+` / `-` (only
+  positive counts kept), their in-place forms, 3.10's equality (a missing element counts as
+  zero) and inclusion comparisons (`<=`, `<`), `del c[missing]` without a KeyError, and the
+  repr `Counter({'a': 5, 'b': 2})`. `Counter.fromkeys` raises CPython's NotImplementedError.
+- `collections.defaultdict`: `default_factory` (readable and writable), `__missing__`, a factory
+  that is any callable (called in the interpreter that made the dict), `defaultdict(list, {...},
+  k=v)`, the repr `defaultdict(<class 'list'>, {...})`, `copy` and `|` keeping the type.
+- `collections.OrderedDict`: `move_to_end(key, last=True)`, `popitem(last=True)`, equality that
+  is order-sensitive between OrderedDicts and not with a dict, `odict_keys` / `odict_values` /
+  `odict_items` views, `fromkeys`, `|` and `|=`, and 3.12's repr `OrderedDict({'a': 1})`.
+- `Counter`, `defaultdict` and `OrderedDict` are dicts (Kotlin subclasses of `BoaDict`), so every
+  dict method, operator and builtin takes them: `isinstance(c, dict)`, `issubclass(Counter,
+  dict)`, `dict(c)`, `len`, `in`, `sorted(c.items())`, `json.dumps(c)`, `{**c}`; a Kotlin host gets
+  a `BoaDict`. Each has its own name in messages (`'Counter'`, `'collections.OrderedDict'`).
+- `collections.deque`: `maxlen` (a full deque drops from the other end), `append` / `appendleft` /
+  `pop` / `popleft` / `extend` / `extendleft` / `rotate` / `insert` / `remove` / `index` / `count` /
+  `reverse` / `clear` / `copy`, indexing (`d[0]`, `d[-1] = x`, `del d[i]`), iteration and
+  `reversed` (changing the deque while iterating raises `RuntimeError: deque mutated during
+  iteration`), comparisons with another deque, `+`, `*`, in-place `+=` (any iterable) and `*=`,
+  `deque[int]`, and CPython's reprs and messages (`'collections.deque' object`).
+- `collections.ChainMap` (`maps`, `new_child`, `parents`, writes to the first mapping, `|`), and
+  `UserDict`, `UserList` and `UserString`, ported from CPython 3.12 into `lib/collections`. These
+  are the way to write your own dict-, list- or str-like class, since Boa cannot subclass the
+  built-in containers.
+- `collections.namedtuple`: CPython 3.12's field validation and messages (`Field names cannot
+  start with an underscore: '_b'`), `rename=`, `defaults=`, `module=`, `__new__` with Python's
+  argument errors (`Point.__new__() missing 1 required positional argument: 'y'`), `_make`,
+  `_replace`, `_asdict`, `_fields`, `_field_defaults`, `__match_args__`, a `_tuplegetter` per field
+  (its `__doc__` replaceable), `Point.__new__.__defaults__`, and the repr `Point(x=1, y=2)`.
+- The namedtuple design. A namedtuple's instances are tuples and its class is an ordinary class:
+  the class derives from a class standing for `tuple` (`TupleBase`, written in Kotlin), and each
+  instance is a `BoaInstance` that carries its tuple (`BoaInstance.payload`), on which that class's
+  methods work. So an instance is a tuple to everything (`isinstance(p, tuple)`, indexing,
+  slicing, unpacking, `==` and ordering with tuples, the same hash, `p + (3,)`, `'%s %s' % p`,
+  `json.dumps` writes a list) and the class is subclassed as CPython's idiom does (`class
+  Point(namedtuple('Point', 'x y')): ...`, with `__new__` overrides and `super().__new__(cls, ...)`).
+  The alternative, a Kotlin `BoaTuple` subclass for instances, would have made them tuples to
+  Kotlin code too, but not subclassable without teaching attribute lookup, `type()`, reprs and
+  every special method about a second kind of instance. The cost of this choice: a namedtuple
+  passed to Kotlin is a `BoaInstance`, and the few built-in paths that need a tuple's items take
+  them through `Py.tupleItems`.
+- `typing.NamedTuple`, as a function and as a class statement (fields with defaults, methods,
+  subclassing the result), and `typing.TypedDict`, as a function and
+  as a class statement, with `total=False`, `Required[...]`, `NotRequired[...]` and TypedDict
+  bases; calling one makes a plain dict, and `__required_keys__`, `__optional_keys__`,
+  `__annotations__` and `__total__` are CPython's. Both build their class through a new hook,
+  `BoaTypeForm.buildsClass` / `buildClass`, which `Interpreter.makeClass` calls after the body runs
+  (class keywords such as `total=False` are accepted only for such a base). `typing.Deque`,
+  `DefaultDict`, `OrderedDict` and `Counter` are the `collections` types.
+- `collections.abc`: `Hashable`, `Iterable`, `Iterator`, `Reversible`, `Generator`, `Sized`,
+  `Container`, `Collection`, `Callable`, `Set`, `MutableSet`, `Mapping`, `MutableMapping`,
+  `MappingView`, `KeysView`, `ItemsView`, `ValuesView`, `Sequence`, `MutableSequence`,
+  `ByteString`, `Buffer` and the async ones, ported from CPython's `_collections_abc` into
+  `lib/_collections_abc.boa`. Subclassing one gives its mixin methods (a `Mapping` that defines
+  `__getitem__`, `__iter__` and `__len__` gets `get`, `keys`, `items`, `values`, `__contains__` and
+  `__eq__`; a `Set` gets the set operators; a `MutableSequence` gets `append`, `extend`, `pop`,
+  `remove`, `+=`). `isinstance` and `issubclass` answer as CPython's do: built-in types by what
+  CPython registers, CPython's `__subclasshook__` for the one-method classes (`__iter__` makes a
+  class `Iterable`, unless set to None), and `register()`. `Mapping[str, int]` is a generic alias
+  and a base. typing's collection forms now share these checks (`Abcs`).
+- A class's own `__new__` makes its instances, CPython's `type.__call__`: `__new__` gets the class
+  and the arguments, and `__init__` runs only when it returns an instance of the class (a
+  singleton, a cache, a namedtuple subclass with defaults); `object.__new__(cls)` is there for
+  `super().__new__(cls)`.
+- The mapping protocol: an object whose class has `keys()` (a `Mapping` subclass, `ChainMap`,
+  `UserDict`) is a mapping to `dict(m)`, `d.update(m)`, `{**m}` and `f(**m)`, read by `keys()` and
+  `__getitem__`, as CPython reads one.
+- A standard library module written in Boa may be a package (`lib/<name>/__init__.boa`, so
+  `collections.abc` imports), and Kotlin types implementing `PyObject` may define operators,
+  in-place operators, unary operators, ordering and `reversed()` (`pyBinary`, `pyInPlace`,
+  `pyUnary`, `pyRichCompare`, `pyReversed`) and their own name in messages (`tpName`).
+- Fixed: a sequence repeated by a non-int names the right operand (`[1] * 'a'` is "non-int of
+  type 'str'"), as CPython checks the left operand first.
+- Documented deviations: `Counter`, `OrderedDict`, `defaultdict` and `deque` cannot be subclassed
+  from Boa (`TypeError: inheriting from builtin type 'Counter' is not supported`; use `UserDict`,
+  or a `collections.abc` base); a namedtuple class and the `collections.abc` classes print without their module
+  (`<class 'Point'>`, as Boa's classes do), and `Point._make` reprs as a built-in method;
+  `Counter.elements()` is an iterator named `itertools.chain` (`type(...).__name__` included), and
+  the deque iterators' names carry their module; the multiset operators compare counts with 0, so
+  quantities count with `update` but not with `+`; the `collections.abc` classes do not enforce
+  abstract methods on instantiation; `typing.Mapping` and the other typing collection forms are
+  not class bases (use `collections.abc`); `super()` in a `typing.NamedTuple` method reaches
+  `tuple` (CPython 3.12 raises RuntimeError); a namedtuple's `__module__` is `__main__` unless
+  `module=` says otherwise, and a class docstring is not its `__doc__` (Boa keeps no class
+  docstrings yet); positional-only markers (`/`) were dropped from the ported
+  `UserDict.__init__` and `MutableMapping.update`, since Boa's parser does not take them, so
+  `UserDict(dict=...)` binds the parameter rather than a key.
+- Tests: cross-check corpora `collections_cases.txt`, `namedtuple_cases.txt`,
+  `collections_abc_cases.txt`; `CollectionsModuleSpec`.
+
+# contextlib, types, hashlib, base64, uuid; positional-only parameters (Nov 2026)
+
+- `contextlib`: `contextmanager`, `ContextDecorator`, `AbstractContextManager`, `suppress`,
+  `closing`, `nullcontext`, `ExitStack`. Not yet: `redirect_stdout` and `redirect_stderr` (Boa's
+  `print` writes to the host's output, not through `sys.stdout`).
+- `types`: `SimpleNamespace`, and the type objects (`FunctionType`, `GeneratorType`, `ModuleType`,
+  `NoneType`, `GenericAlias`, `UnionType`, ...).
+- `hashlib` (`md5`, `sha1`, SHA-2, SHA-3, `new`; no BLAKE2 or SHAKE), `base64` (Base64, URL-safe,
+  Base32, Base16, `encodebytes`; errors are `binascii.Error`), `uuid` (`UUID`, `uuid1`, `uuid3`,
+  `uuid4`, `uuid5`, the `NAMESPACE_*` constants).
+- Positional-only parameters, `def f(a, b, /, c)` (PEP 570), with CPython's errors.
+- Test: cross-check corpus `stdlib3_cases.txt`.
+
+# The rest of math (Nov 2026)
+
+- `gamma`, `lgamma`, `erf`, `erfc`, `isqrt`, `cbrt`, `exp2`, `expm1`, `log1p`, `frexp`, `ldexp`,
+  `modf`, `acosh`, `asinh`, `atanh`, `ulp`, `nextafter` (with `steps`), `remainder`, `dist`,
+  `sumprod`; `hypot` is now correctly rounded.
+- `gamma` and `lgamma` port CPython's own code and match it exactly; `asinh`, `acosh` and `atanh`
+  follow fdlibm, as glibc does.
+- Documented deviation: `erf`, `erfc` and `cbrt` come from the platform's C library in CPython, so
+  their last digit varies by platform (glibc's `cbrt(27)` is `3.0000000000000004`). Boa's `erf`
+  and `erfc` are correctly rounded and its `cbrt` is fdlibm's.
+- A float's repr is the shortest that reads back, also for the smallest subnormals (`5e-324`).
+- Test: cross-check corpus `math2_cases.txt`.
+
+# copy, heapq, bisect, textwrap; number methods; methods read from types (Nov 2026)
+
+- `copy.copy` and `copy.deepcopy` (lists, dicts, sets, tuples, instances of your classes, `__copy__`
+  and `__deepcopy__(memo)`; shared and cyclic references stay shared).
+- `heapq`, `bisect` and `textwrap` are CPython 3.12.3's own modules, unchanged, under the PSF
+  License (Dan, 2026-11-01). `lib/NOTICE.md` records where each library module came from.
+- `int` and `float` methods and attributes: `bit_length`, `bit_count`, `to_bytes`, `from_bytes`,
+  `is_integer`, `as_integer_ratio`, `hex`, `fromhex`, `real`, `imag`, `numerator`, `denominator`.
+- A builtin type's method read from the type: `str.upper`, `list.append`, `dict.get`
+  (`map(str.upper, names)`, `sorted(words, key=str.lower)`), with CPython's messages when misused;
+  `dict.fromkeys`.
+- Builtin iterators have `__next__` and `__iter__`; builtin functions and methods have
+  `__name__`, `__qualname__` and `__self__`.
+- Test: cross-check corpus `stdlib2_cases.txt`.
+
 
 # re, json and csv (Nov 2026)
 
