@@ -118,18 +118,36 @@ pasted.
   f-strings per PEP 701 (any expression in a hole, nested specs, `!a`,
   `ascii()`). §5.2 and §5.6 updated with transcripts the
   `strings_cases.txt` corpus pins; the f-string boundary thread is closed.
-- Carried unchanged: CLASS_SCOPE pins (shelved by choice);
-  `%`-formatting; phase-2 string caching; `__class__`; complex (pending
-  test ready).
+- Carried unchanged: CLASS_SCOPE pins (shelved by choice); phase-2
+  string caching; complex (pending test ready). `%`-formatting and
+  `__class__` landed in Nov 2026 (`CHANGELOG.md`, "str methods and
+  printf-style formatting" and "Classes in full").
 - A class's own `__str__`, `__repr__` and `__format__` (2026-10-30,
   `BoaFoundations-design.md` 6; `dunders_cases.txt`): chapter 9 material.
-  Other dunders are not consulted yet.
+  Since Nov 2026 the other special methods are consulted too (operators,
+  containers, `__eq__`/`__hash__`, `__getattr__`, descriptors,
+  metaclasses; `CHANGELOG.md`, "Special methods on your classes" and
+  "Classes in full").
 - `sys`, `time`, `datetime`, `random` and `statistics` (2026-11-01,
   `CHANGELOG.md`; corpora `sys_time_cases.txt`, `datetime_cases.txt`,
   `random_module_cases.txt`, `statistics_cases.txt`): chapter 12 or
   appendix material. The corpora hold lab-flavoured transcripts (sample
   timestamps, a seeded plate layout, replicate statistics) the guide can
   quote.
+- The MVP push (2026-11-01, `CHANGELOG.md` "Nov 2026" sections, each with
+  its corpus): type hints (`BoaTyping-design.md`; chapters 3, 8, 9),
+  decorators, `del`, slice assignment, `:=`, generators, unpacking,
+  positional-only parameters, and the standard library: itertools,
+  functools, operator, copy, collections and collections.abc, typing,
+  dataclasses, enum, abc, re, json, csv, math in full, the
+  string/textwrap/difflib/shlex/fnmatch group, heapq, bisect, graphlib,
+  decimal, fractions, pprint, logging, warnings, traceback, contextlib,
+  types, hashlib, base64, uuid, os/os.path/glob/shutil/tempfile and
+  importlib. Many of the pure-Python ones are CPython's own source under
+  the PSF License (`src/main/resources/io/kixi/boa/lib/NOTICE.md`), which
+  appendix A can cite: those modules behave as CPython's because they are
+  CPython's. Chapter 12 and the appendices are where the guide covers
+  them; `match`/`case` belongs in chapter 7.
 
 ## Conventions locked
 

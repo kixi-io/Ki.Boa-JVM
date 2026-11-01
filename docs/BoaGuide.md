@@ -852,9 +852,10 @@ the two keeps its meaning.
 (exactly), a fractional exponent raises `NotImplementedError: Dec **
 requires an int exponent`.
 
-Under `# boa: python`, the name `Dec` does not exist (§2.2) — a
-constrained file that needs exact decimals is asking for
-`decimal.Decimal`, which arrives when imports do (Appendix B).
+Under `# boa: python`, the name `Dec` does not exist (§2.2). A
+constrained file that needs exact decimals uses `decimal.Decimal`, which
+Boa runs from CPython's own pure-Python module, so it behaves (and rounds,
+under its context's precision) exactly as CPython's does.
 
 ---
 
