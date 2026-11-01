@@ -1,3 +1,23 @@
+# decimal, fractions, string, pprint, logging, warnings (Nov 2026)
+
+- `decimal` (CPython's pure-Python `_pydecimal`), `fractions`, `numbers`, `string` (with
+  `Formatter` over a Kotlin `_string`) and `pprint`: CPython 3.12.3's modules (`lib/NOTICE.md` says
+  what changed: `pprint` and `numbers` leave out `bytearray` and `complex`).
+- `logging` (loggers, levels, `StreamHandler`, `FileHandler`, `NullHandler`, `%`/`{}`/`$`
+  formatters, `basicConfig`, the module functions) and `warnings` (`warn`, filters,
+  `catch_warnings(record=True)`): Boa's own, with CPython's API and rules. The warning categories
+  (`UserWarning`, `DeprecationWarning`, ...) are builtins.
+- `contextvars` (`ContextVar`, `Token`), `sys.hash_info`.
+- Library modules run in Python's semantics (`# boa: python`), whatever the script's pragmas.
+- `hash()` of numbers is CPython's (modulo 2**61 - 1): `hash(1.5) == hash(Decimal('1.5'))`, and
+  dicts and sets use the same values.
+- `__qualname__` of nested functions and classes is CPython's (`outer.<locals>.inner`); it was
+  the bare name.
+- Documented deviations: a warning's location is the script with line 0, and log records carry no
+  line or function (Boa has no frames to inspect); `decimal`'s error messages are the pure-Python
+  module's, which differ from CPython's C module.
+- Tests: cross-check corpora `stdlib5_cases.txt`, `stdlib6_cases.txt`.
+
 # os.walk, glob, shutil, tempfile (Nov 2026)
 
 - `os.walk` (top-down with pruning through `dirnames`, or bottom-up), `os.scandir` (`DirEntry`,
