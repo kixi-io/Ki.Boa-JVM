@@ -129,6 +129,8 @@ object Exceptions {
     /** `args`, and for an OSError its `errno`, `strerror` and `filename`. */
     private fun setArgs(instance: BoaInstance, args: List<Any?>) {
         instance.dict["args"] = BoaTuple(args)
+        // CPython's StopIteration carries `value`: a generator's return value, else None.
+        if (instance.cls.isSubclassOf(STOP_ITERATION)) instance.dict["value"] = args.firstOrNull()
         if (instance.cls.isSubclassOf(OS_ERROR)) {
             // CPython's OSError: (errno, strerror[, filename]) fill the
             // attributes, and args keep only the first two.

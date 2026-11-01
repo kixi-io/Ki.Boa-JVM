@@ -475,7 +475,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     internal val printBuiltin: BoaCallable = Builtins.printCallable { printOut(it) }
 
     val globals = Environment(this)
-    private val evaluator = Evaluator(globals).also { ev ->
+    internal val evaluator = Evaluator(globals).also { ev ->
         ev.bodyExecutor = { stmts, echo -> execStmts(stmts, echo) }
         ev.functionCaller = { fn, posArgs, kwArgs -> callFunction(fn, posArgs, kwArgs) }
     }
@@ -525,12 +525,12 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     /** The current frame — module globals at top level, a call frame inside one. */
-    private var env: Environment
+    internal var env: Environment
         get() = evaluator.env
         set(value) { evaluator.env = value }
 
     /** Guards against runaway recursion, like CPython's recursion limit. */
-    private var callDepth = 0
+    internal var callDepth = 0
 
     /**
      * Executes one physical line (which may hold several `;`-separated
@@ -599,17 +599,17 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     /** Evaluates a single expression and returns its Boa value. */
     fun evalExpr(src: String): Any? = BoaIO.using(io) { evaluator.eval(Parser.parse(src)) }
 
-    private object BreakSignal : RuntimeException() {
+    internal object BreakSignal : RuntimeException() {
         private fun readResolve(): Any = BreakSignal
         override fun fillInStackTrace(): Throwable = this
     }
 
-    private object ContinueSignal : RuntimeException() {
+    internal object ContinueSignal : RuntimeException() {
         private fun readResolve(): Any = ContinueSignal
         override fun fillInStackTrace(): Throwable = this
     }
 
-    private class ReturnSignal(val value: Any?) : RuntimeException() {
+    internal class ReturnSignal(val value: Any?) : RuntimeException() {
         override fun fillInStackTrace(): Throwable = this
     }
 
@@ -617,7 +617,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         for (stmt in stmts) execStmt(stmt, echo)
     }
 
-    private fun execStmt(stmt: Stmt, echo: (String) -> Unit) {
+    internal fun execStmt(stmt: Stmt, echo: (String) -> Unit) {
         when (stmt) {
             is ExprStmt -> {
                 val value = evaluator.eval(stmt.expr)
@@ -709,13 +709,13 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * innermost last: what a bare `raise` re-raises, and the `__context__`
      * of an exception raised while handling another.
      */
-    private val handling = ArrayList<BoaError>()
+    internal val handling = ArrayList<BoaError>()
 
     /**
      * Runs [body] as the handler of [e]: [e] is the exception being handled
      * meanwhile, and one raised out of [body] gets it as its `__context__`.
      */
-    private inline fun <T> handlingOf(e: BoaError, body: () -> T): T {
+    internal inline fun <T> handlingOf(e: BoaError, body: () -> T): T {
         handling.add(e)
         try {
             return body()
@@ -728,7 +728,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     /** Sets [raised]'s `__context__` to [handled] unless it already has one (or is it). */
-    private fun chain(raised: BoaError, handled: BoaError) {
+    internal fun chain(raised: BoaError, handled: BoaError) {
         val inst = Exceptions.instanceFor(raised)
         val ctx = Exceptions.instanceFor(handled)
         if (inst !== ctx && inst.dict["__context__"] == null) inst.dict["__context__"] = ctx
@@ -828,7 +828,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * or `__enter__` / `__exit__` looked up on an instance's class (never the
      * instance, as CPython does), with CPython's messages when one is missing.
      */
-    private fun contextProtocol(m: Any?): Pair<() -> Any?, (Any?, Any?, Any?) -> Any?> {
+    internal fun contextProtocol(m: Any?): Pair<() -> Any?, (Any?, Any?, Any?) -> Any?> {
         if (m is BoaContextManager) return Pair({ m.enter() }, { t, v, tb -> m.exit(t, v, tb) })
         val unsupported = "'${Py.typeName(m)}' object does not support the context manager protocol"
         if (m !is BoaInstance) throw TypeError(unsupported)
@@ -1323,6 +1323,16 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             )
         }
 
+        // A generator function runs nothing yet: its frame, with the
+        // arguments bound, goes into the generator the call returns.
+        if (d.isGenerator) {
+            val genFrame = Environment(this, fn.closure, d.localNames, d.globalDecls, d.nonlocalDecls)
+            genFrame.function = fn
+            for ((k, v) in slots) genFrame.setRaw(k, v)
+            for ((n, t) in fn.paramTypes) genFrame.declareType(n, t)
+            return BoaGenerator(d.name, fn.qualname, GeneratorRunner(this, genFrame, d.body))
+        }
+
         // run the body in a fresh frame
         if (callDepth >= RECURSION_LIMIT)
             throw RecursionError("maximum recursion depth exceeded")
@@ -1347,6 +1357,33 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         } finally {
             env = saved
             callDepth--
+        }
+    }
+
+    /**
+     * Runs one step of a generator's body ([GeneratorRunner]) in the
+     * generator's [frame], as a call runs a function's body: the recursion
+     * limit counts it, and [handled] (the exceptions whose `except` clauses
+     * the body is paused in) are being handled again while it runs, so a
+     * bare `raise` and `__context__` see them. Everything is restored when
+     * the step ends, at a `yield` or otherwise.
+     */
+    internal fun <T> runGenerator(frame: Environment, handled: List<BoaError>, body: () -> T): T {
+        if (callDepth >= RECURSION_LIMIT)
+            throw RecursionError("maximum recursion depth exceeded")
+        val saved = env
+        val base = handling.size
+        env = frame
+        callDepth++
+        handling.addAll(handled)
+        try {
+            return BoaIO.using(io) { body() }
+        } catch (e: StackOverflowError) {
+            throw RecursionError("maximum recursion depth exceeded")
+        } finally {
+            env = saved
+            callDepth--
+            while (handling.size > base) handling.removeAt(handling.size - 1)
         }
     }
 
@@ -1570,7 +1607,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         else -> null
     }
 
-    private fun assignTo(target: Node, value: Any?) {
+    internal fun assignTo(target: Node, value: Any?) {
         when (target) {
             is Name -> env.assign(target.id, value)
             is Subscript -> {

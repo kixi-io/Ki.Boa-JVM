@@ -58,6 +58,17 @@ class Parser(
     private var pos = 0
 
     companion object {
+        /**
+         * Boa's message for a `yield` where a generator cannot pause: inside
+         * a larger expression (`print((yield x))`, `f(yield)`, `x + (yield)`),
+         * or as the value of `return`, an augmented or annotated assignment.
+         * CPython accepts these; Boa takes a `yield` as a statement or as an
+         * assignment's whole value, which covers what generators are written
+         * with (documented deviation).
+         */
+        private const val YIELD_HERE =
+            "Boa takes 'yield' as a statement or as the whole value of an assignment (got = yield x), not inside an expression"
+
         /** Convenience: lex + parse a source string into a single expression AST. */
         fun parse(src: String): Node = Parser(Lexer(src).tokenize()).parseExpr()
 
@@ -106,6 +117,12 @@ class Parser(
 
     /** How deep inside function bodies we are — validates `return`/`nonlocal`. */
     private var funcDepth = 0
+
+    /** Set when the function body being parsed holds a `yield`, which makes it a generator. */
+    private var yieldSeen = false
+
+    /** Above 0 inside a when expression's branches, where a `yield` cannot pause. */
+    private var whenExprDepth = 0
 
     fun parseStatements(): List<Stmt> {
         val out = ArrayList<Stmt>()
@@ -519,11 +536,15 @@ class Parser(
         // A def opens a fresh control-flow context: `break` in the body isn't
         // "inside" an enclosing loop, and `return` becomes legal.
         val savedLoop = loopDepth
+        val savedYield = yieldSeen
         loopDepth = 0
+        yieldSeen = false
         funcDepth++
         val body = suite("function definition")
         funcDepth--
         loopDepth = savedLoop
+        val isGenerator = yieldSeen
+        yieldSeen = savedYield
 
         // Scope analysis — what CPython's symbol table pass does at compile
         // time: every name bound in the body is local unless declared
@@ -546,7 +567,7 @@ class Parser(
         locals.removeAll(nonlocals)
         return FunctionDef(
             nameTok.value as String, params, returns, body,
-            locals, globals, nonlocals, kw.pos
+            locals, globals, nonlocals, kw.pos, isGenerator
         )
     }
 
@@ -946,7 +967,12 @@ class Parser(
 
     /** Parses a when-expression (RHS position); enforces expression rules. */
     private fun whenExpr(): Node {
-        val parts = whenParts(isExpression = true)
+        whenExprDepth++
+        val parts = try {
+            whenParts(isExpression = true)
+        } finally {
+            whenExprDepth--
+        }
         return WhenExpr(parts.subject, parts.branches, parts.orElse!!)
     }
 
@@ -1185,6 +1211,7 @@ class Parser(
                 if (funcDepth == 0) throw SyntaxError("'return' outside function", t.pos)
                 // assignRhs, not testlist: `return when score:` is natural Boa,
                 // so return-position accepts a when-expression like an assignment RHS.
+                if (atYield()) throw SyntaxError(YIELD_HERE, peek().pos)
                 val value = if (peek().type in EXPR_START || peek().type == TokenType.STAR) assignRhs() else null
                 return Return(value, t.pos)
             }
@@ -1204,6 +1231,7 @@ class Parser(
                 if (loopDepth == 0) throw SyntaxError("'continue' not properly in loop", t.pos)
                 return ContinueStmt(t.pos)
             }
+            TokenType.YIELD -> return ExprStmt(yieldExpr())
             TokenType.RAISE -> return raiseStmt()
             TokenType.IMPORT -> return importStmt()
             TokenType.FROM -> return fromStmt()
@@ -1230,12 +1258,14 @@ class Parser(
                 val annotation = annotationExpr()
                 val value = if (peek().type == TokenType.ASSIGN) {
                     next()
+                    if (atYield()) throw SyntaxError(YIELD_HERE, peek().pos)
                     assignRhs()
                 } else null
                 AnnAssign(target, annotation, value)
             }
             AUG_OPS.containsKey(t.type) -> {
                 next()
+                if (atYield()) throw SyntaxError(YIELD_HERE, peek().pos)
                 AugAssign(asTarget(first), AUG_OPS[t.type]!!, assignRhs(), t.pos)
             }
             else -> ExprStmt(noBareStar(first))
@@ -1284,8 +1314,10 @@ class Parser(
      * `*x` with no comma comes back bare: as an assignment target [asTarget]
      * reports it, anywhere else the caller rejects it with [noBareStar].
      */
-    private fun testlist(): Node {
-        val first = starExpr()
+    private fun testlist(): Node = testlistFrom(starExpr())
+
+    /** [testlist] after its first item, [first], has been parsed. */
+    private fun testlistFrom(first: Node): Node {
         if (peek().type != TokenType.COMMA) return first
         val items = arrayListOf(first)
         while (peek().type == TokenType.COMMA) {
@@ -1589,7 +1621,17 @@ class Parser(
                             else "positional argument follows keyword argument",
                             peek().pos
                         )
-                        args.add(ternary())
+                        val arg = ternary()
+                        if (peek().type == TokenType.FOR) {
+                            // `sum(x * x for x in xs)`: a generator expression
+                            // needs no parentheses of its own as a call's only argument.
+                            val gen = comprehension("<genexpr>", arg, null, null, peek().pos)
+                            if (args.isNotEmpty() || keywords.isNotEmpty() || peek().type != TokenType.RPAREN)
+                                throw SyntaxError("Generator expression must be parenthesized", peek().pos)
+                            args.add(gen)
+                            break
+                        }
+                        args.add(arg)
                     }
                 }
                 if (peek().type != TokenType.COMMA) break
@@ -1751,10 +1793,15 @@ class Parser(
                     next()
                     return TupleLit(emptyList())
                 }
-                val inner = noBareStar(testlist(), "cannot use starred expression here")
+                if (peek().type == TokenType.YIELD) throw SyntaxError(YIELD_HERE, peek().pos)
+                val first = starExpr()
+                if (peek().type == TokenType.FOR)
+                    return comprehension("<genexpr>", noComprehensionStar(first), null, TokenType.RPAREN, tok.pos)
+                val inner = noBareStar(testlistFrom(first), "cannot use starred expression here")
                 expect(TokenType.RPAREN)
                 inner
             }
+            TokenType.YIELD -> throw SyntaxError(YIELD_HERE, tok.pos)
             TokenType.LBRACKET -> withUnitAs(true) {
                 next()
                 if (peek().type == TokenType.RBRACKET) {
@@ -1892,7 +1939,7 @@ class Parser(
         name: String,
         elem: Node,
         elemValue: Node?,
-        closer: TokenType,
+        closer: TokenType?,
         pos: Int
     ): Node {
         class ForClause(val target: Node, val iterable: Node)
@@ -1915,12 +1962,16 @@ class Parser(
                 else -> break
             }
         }
-        expect(closer)
+        if (closer != null) expect(closer)
+
+        val iter = "<iter>"
+        localNames.add(iter)
+        if (name == "<genexpr>") return generatorExpression(elem, clauses.map { c ->
+            if (c is ForClause) Pair(c.target, c.iterable) else Pair(null, c as Node)
+        }, localNames, pos)
 
         val acc = "<acc>"
-        val iter = "<iter>"
         localNames.add(acc)
-        localNames.add(iter)
 
         // The element statements — the innermost loop body.
         var body: List<Stmt> = if (elemValue == null) {
@@ -1970,6 +2021,40 @@ class Parser(
         return Call(Lambda(def), listOf((clauses[0] as ForClause).iterable), pos)
     }
 
+    /**
+     * A generator expression, `(x * x for x in xs if x > 0)`, compiled as
+     * CPython compiles it: a hidden generator function `<genexpr>` whose body
+     * is the clauses' loops and conditions around `yield elem`, called at
+     * once with `iter()` of the outermost iterable. So that iterable is
+     * evaluated, and found iterable, where the expression is written, while
+     * everything else runs lazily, one value per request, in the generator's
+     * own scope ([BoaGenerator]). [clauses] are (target, iterable) for a `for`
+     * clause and (null, condition) for an `if`.
+     */
+    private fun generatorExpression(
+        elem: Node,
+        clauses: List<Pair<Node?, Node>>,
+        localNames: Set<String>,
+        pos: Int
+    ): Node {
+        val iter = "<iter>"
+        var body: List<Stmt> = listOf(ExprStmt(Yield(elem, false, pos)))
+        for (i in clauses.indices.reversed()) {
+            val (target, node) = clauses[i]
+            body = if (target != null) {
+                val iterable = if (i == 0) Name(iter, pos) else node
+                listOf(For(target, iterable, body, emptyList()))
+            } else listOf(If(node, body, emptyList()))
+        }
+        val def = FunctionDef(
+            "<genexpr>",
+            listOf(Param(iter, null, null, ParamKind.POSITIONAL)),
+            null, body, localNames, emptySet(), emptySet(), pos, isGenerator = true
+        )
+        val outermost = Call(Literal(Builtins.ITER), listOf(clauses[0].second), pos)
+        return Call(Lambda(def), listOf(outermost), pos)
+    }
+
     private fun itemList(closer: TokenType, first: Node? = null): List<Node> {
         val items = ArrayList<Node>()
         if (first != null) items.add(first)
@@ -2002,13 +2087,51 @@ class Parser(
      */
     private var rhsBlockClosed = false
 
-    /** An assignment RHS: a when-expression (Boa extension) or a testlist. */
+    /**
+     * An assignment RHS: a when-expression (Boa extension), a `yield`
+     * (`got = yield x`, also written `got = (yield x)`), or a testlist.
+     */
     private fun assignRhs(): Node =
         if (atWhenKeyword()) {
             val e = whenExpr()
             rhsBlockClosed = true
             e
+        } else if (peek().type == TokenType.YIELD) {
+            yieldExpr()
+        } else if (peek().type == TokenType.LPAREN && peekAhead(1).type == TokenType.YIELD) {
+            next()
+            val y = yieldExpr()
+            expect(TokenType.RPAREN)
+            val t = peek().type
+            if (t != TokenType.NEWLINE && t != TokenType.SEMI && t != TokenType.EOF)
+                throw SyntaxError(YIELD_HERE, peek().pos)
+            y
         } else noBareStar(testlist())
+
+    /** Whether a `yield` (bare or parenthesized) starts here. */
+    private fun atYield(): Boolean = peek().type == TokenType.YIELD ||
+            (peek().type == TokenType.LPAREN && peekAhead(1).type == TokenType.YIELD)
+
+    /**
+     * `yield [testlist]` or `yield from expr`, where the parser takes one: a
+     * statement, or an assignment's whole value. It makes the enclosing
+     * function a generator ([yieldSeen]).
+     */
+    private fun yieldExpr(): Yield {
+        val kw = next() // 'yield'
+        if (funcDepth == 0) throw SyntaxError("'yield' outside function", kw.pos)
+        if (whenExprDepth > 0) throw SyntaxError(
+            "Boa can't pause at a 'yield' inside a when expression; use a when statement", kw.pos
+        )
+        yieldSeen = true
+        if (peek().type == TokenType.FROM) {
+            next()
+            return Yield(noBareStar(ternary()), true, kw.pos)
+        }
+        val t = peek().type
+        val value = if (startsExpression(t) || t == TokenType.STAR) noBareStar(testlist()) else null
+        return Yield(value, false, kw.pos)
+    }
 
     // ── token helpers ───────────────────────────────────────────────────────
 

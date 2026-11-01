@@ -207,8 +207,23 @@ data class FunctionDef(
     val localNames: Set<String>,
     val globalDecls: Set<String>,
     val nonlocalDecls: Set<String>,
-    val pos: Int
+    val pos: Int,
+    /**
+     * True when the body holds a `yield` (outside nested functions and
+     * classes), as CPython decides at compile time: calling the function
+     * runs nothing yet and returns a generator over its body.
+     */
+    val isGenerator: Boolean = false
 ) : Stmt
+
+/**
+ * `yield value`, `yield` (None) or `yield from iterable` in a generator
+ * function's body. Boa takes it as a statement (`yield x`) or as the whole
+ * value of an assignment (`got = yield x`), where the generator can pause;
+ * anywhere inside a larger expression the parser rejects it with a message
+ * that says so. [value] is null for a bare `yield`.
+ */
+data class Yield(val value: Node?, val isFrom: Boolean, val pos: Int) : Node
 
 /** `return [value]` — validated by the parser to appear only inside a def. */
 data class Return(val value: Node?, val pos: Int) : Stmt

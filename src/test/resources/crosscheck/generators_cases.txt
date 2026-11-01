@@ -1,0 +1,259 @@
+#===
+def count_up(n):
+    i = 0
+    while i < n:
+        yield i
+        i += 1
+
+list(count_up(3))
+g = count_up(2)
+type(g).__name__, iter(g) is g, repr(g).startswith('<generator object count_up at 0x')
+next(g), next(g)
+next(g)
+next(g)
+next(g, 'done')
+#===
+def wells():
+    for row in 'AB':
+        for col in range(1, 3):
+            if col == 2 and row == 'B':
+                return 'last'
+            yield f'{row}{col}'
+
+g = wells()
+list(g)
+g = wells()
+[next(g) for _ in range(3)]
+try:
+    next(g)
+except StopIteration as e:
+    print('returned', e.value, e.args)
+
+#===
+def gen():
+    print('started')
+    yield 1
+    print('resumed')
+    yield 2
+    print('ending')
+
+g = gen()
+print('created')
+next(g)
+next(g)
+for x in g:
+    print('never', x)
+
+#===
+def echo():
+    received = None
+    while True:
+        received = yield received
+        if received == 'stop':
+            return 'stopped'
+
+g = echo()
+g.send(None)
+g.send('a')
+g.send(5)
+try:
+    g.send('stop')
+except StopIteration as e:
+    e.value
+
+e = echo()
+e.send(1)
+#===
+def guarded():
+    try:
+        yield 1
+        yield 2
+    except ValueError as e:
+        print('caught', e)
+        yield 'recovered'
+    finally:
+        print('cleanup')
+
+g = guarded()
+next(g)
+g.throw(ValueError('bad'))
+next(g)
+g = guarded()
+next(g)
+g.close()
+next(g, 'closed')
+g = guarded()
+g.close()
+g = guarded()
+next(g)
+g.throw(KeyError('k'))
+#===
+def stubborn():
+    try:
+        yield 1
+    except GeneratorExit:
+        yield 2
+
+g = stubborn()
+next(g)
+g.close()
+def tidy():
+    try:
+        yield 1
+    finally:
+        print('tidied')
+
+g = tidy()
+next(g)
+g.close()
+g.close()
+#===
+def inner():
+    x = yield 'i1'
+    print('inner got', x)
+    yield 'i2'
+    return 'inner done'
+
+def outer():
+    result = yield from inner()
+    print('result', result)
+    yield from [10, 20]
+    yield from 'ab'
+
+g = outer()
+next(g)
+g.send('hello')
+list(g)
+#===
+def bad():
+    yield 1
+    raise StopIteration('x')
+
+g = bad()
+next(g)
+next(g)
+def boom():
+    yield 1
+    1 / 0
+
+g = boom()
+next(g)
+next(g)
+next(g)
+#===
+def reentrant():
+    yield next(g)
+
+g = reentrant()
+next(g)
+#===
+def lines():
+    with open_fake() as f:
+        for line in f:
+            yield line.upper()
+
+class open_fake:
+    def __enter__(self):
+        print('enter')
+        return ['a', 'b']
+    def __exit__(self, *args):
+        print('exit', args[0])
+        return False
+
+list(lines())
+g = lines()
+next(g)
+g.close()
+#===
+def retry():
+    for i in range(3):
+        try:
+            yield i
+            if i == 1:
+                raise ValueError(i)
+        except ValueError as e:
+            print('handled', e)
+            continue
+        else:
+            print('ok', i)
+        finally:
+            print('finally', i)
+        if i == 2:
+            break
+    else:
+        print('loop else')
+    yield 'after'
+
+list(retry())
+#===
+def reraise():
+    try:
+        raise KeyError('k')
+    except KeyError:
+        yield 'in handler'
+        raise
+
+g = reraise()
+next(g)
+next(g)
+#===
+sum(x * x for x in range(5))
+list(x for x in 'abc' if x != 'b')
+max(len(w) for w in ['ab', 'abc'])
+','.join(str(i) for i in range(3))
+sorted((x % 3, x) for x in range(5))
+dict((k, len(k)) for k in ['a', 'bb'])
+g = (x for x in [1, 2])
+type(g).__name__, repr(g).startswith('<generator object <genexpr> at 0x')
+list(g), list(g)
+[(i, j) for i, j in ((a, a * 2) for a in range(3))]
+(y for y in 5)
+x = 'outer'
+list(x for x in 'ab')
+x
+#===
+seen = []
+def check(v):
+    seen.append(v)
+    return v > 2
+
+any(check(x) for x in [1, 3, 5, 7])
+seen
+g = (check(x) for x in [10, 0])
+seen
+next(g)
+seen
+def naturals():
+    n = 0
+    while True:
+        yield n
+        n += 1
+
+next(n for n in naturals() if n * n > 50)
+#===
+def pipeline(reads):
+    clean = (r.strip() for r in reads)
+    nonempty = (r for r in clean if r)
+    return (r.upper() for r in nonempty)
+
+list(pipeline([' a ', '', 'b']))
+def pairs(xs):
+    for i, x in enumerate(xs):
+        yield i, x
+
+for i, x in pairs('xy'):
+    print(i, x)
+
+dict(pairs('ab'))
+#===
+def gen():
+    yield 1
+
+g = gen()
+g.send(1)
+g.send()
+g.throw(5)
+next(g)
+g.throw(ValueError)
+g.close()
+next(g)

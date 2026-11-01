@@ -1,0 +1,104 @@
+=== case 0 ===
+[0, 1, 2]
+('generator', True, True)
+(0, 1)
+StopIteration
+StopIteration
+'done'
+=== case 1 ===
+['A1', 'A2', 'B1']
+['A1', 'A2', 'B1']
+returned last ('last',)
+=== case 2 ===
+created
+started
+1
+resumed
+2
+ending
+=== case 3 ===
+'a'
+5
+'stopped'
+TypeError: can't send non-None value to a just-started generator
+=== case 4 ===
+1
+caught bad
+'recovered'
+cleanup
+StopIteration
+1
+cleanup
+'closed'
+1
+cleanup
+KeyError: 'k'
+=== case 5 ===
+1
+RuntimeError: generator ignored GeneratorExit
+1
+tidied
+=== case 6 ===
+'i1'
+inner got hello
+'i2'
+result inner done
+[10, 20, 'a', 'b']
+=== case 7 ===
+1
+RuntimeError: generator raised StopIteration
+1
+ZeroDivisionError: division by zero
+StopIteration
+=== case 8 ===
+ValueError: generator already executing
+=== case 9 ===
+enter
+exit None
+['A', 'B']
+enter
+'A'
+exit <class 'GeneratorExit'>
+=== case 10 ===
+ok 0
+finally 0
+handled 1
+finally 1
+ok 2
+finally 2
+[0, 1, 2, 'after']
+=== case 11 ===
+'in handler'
+KeyError: 'k'
+=== case 12 ===
+30
+['a', 'c']
+3
+'0,1,2'
+[(0, 0), (0, 3), (1, 1), (1, 4), (2, 2)]
+{'a': 1, 'bb': 2}
+('generator', True)
+([1, 2], [])
+[(0, 0), (1, 2), (2, 4)]
+TypeError: 'int' object is not iterable
+['a', 'b']
+'outer'
+=== case 13 ===
+True
+[1, 3]
+[1, 3]
+True
+[1, 3, 10]
+8
+=== case 14 ===
+['A', 'B']
+0 x
+1 y
+{0: 'a', 1: 'b'}
+=== case 15 ===
+TypeError: can't send non-None value to a just-started generator
+TypeError: generator.send() takes exactly one argument (0 given)
+TypeError: exceptions must be classes or instances deriving from BaseException, not int
+1
+ValueError
+StopIteration

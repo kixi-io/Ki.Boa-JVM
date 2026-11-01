@@ -114,6 +114,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("dunders_cases.txt")) shouldBe load("dunders_expected.txt")
     }
 
+    test("generators suite (yield, yield from, send, throw, close, generator expressions) matches CPython 3.12") {
+        boaReplOutput(load("generators_cases.txt")) shouldBe load("generators_expected.txt")
+    }
+
     test("unpacking suite (for targets, starred targets, displays, comprehension targets) matches CPython 3.12") {
         boaReplOutput(load("unpacking_cases.txt")) shouldBe load("unpacking_expected.txt")
     }

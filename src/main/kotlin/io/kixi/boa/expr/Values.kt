@@ -339,6 +339,7 @@ object Py {
                 "<built-in method %s of %s object at 0x%016x>",
                 v.name, v.typeName, System.identityHashCode(v.receiver).toLong()
             )
+        is BoaGenerator -> v.pyRepr()
         is BoaIterator ->
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaClass -> v.toString()
@@ -737,7 +738,7 @@ class BoaFunction(
  * truthy, hashes and compares by identity, and is consumed by iteration —
  * a second `list(it)` yields `[]`.
  */
-class BoaIterator(
+open class BoaIterator(
     val pyTypeName: String,
     private val source: Iterator<Any?>
 ) : Iterator<Any?> {

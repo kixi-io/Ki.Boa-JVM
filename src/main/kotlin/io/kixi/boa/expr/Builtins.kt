@@ -1045,7 +1045,7 @@ object Builtins {
             result
         }
 
-    private val ITER = BoaCallable("iter", 0, -1) { args: List<Any?>, call: BoaCall ->
+    internal val ITER = BoaCallable("iter", 0, -1) { args: List<Any?>, call: BoaCall ->
         if (args.isEmpty()) throw TypeError("iter expected at least 1 argument, got 0")
         if (args.size > 2) throw TypeError("iter expected at most 2 arguments, got ${args.size}")
         if (args.size == 2) {
@@ -1075,6 +1075,10 @@ object Builtins {
         if (args.isEmpty()) throw TypeError("next expected at least 1 argument, got 0")
         if (args.size > 2) throw TypeError("next expected at most 2 arguments, got ${args.size}")
         val target = args[0]
+        if (target is BoaGenerator) {
+            // Resumes the generator; when it returns, StopIteration carries its return value.
+            return@BoaCallable if (args.size == 2) target.nextOr(args[1]) else target.send(null)
+        }
         if (target is PyIterator) {
             // A file is its own iterator: `next(f)` reads its next line.
             val v = target.pyNext()

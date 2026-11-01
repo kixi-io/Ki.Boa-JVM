@@ -24,6 +24,8 @@ enum class TokenType {
     ELIF, WHILE, FOR, BREAK, CONTINUE, PASS,
     DEF, CLASS, RETURN, GLOBAL, NONLOCAL,
     TRY, EXCEPT, FINALLY, RAISE, WITH, IMPORT, FROM, ASSERT,
+    YIELD,      // `yield value`, `yield from iterable` (a generator function's body)
+    DEL,        // `del target, ...`
 
     // Layout (multi-line source structure)
     NEWLINE,    // end of a logical line
