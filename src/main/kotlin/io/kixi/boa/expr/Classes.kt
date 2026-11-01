@@ -81,7 +81,16 @@ class BoaClass(
      * not [BoaInstance]s.
      */
     override fun matches(v: Any?): Boolean =
-        this === OBJECT || (v is BoaInstance && this in v.cls.mro)
+        this === OBJECT || (v is BoaInstance && this in v.cls.mro) || virtual?.claims(v) == true
+
+    /**
+     * What this class claims beyond its subclasses, as an abstract base
+     * class's `__instancecheck__` and `__subclasscheck__` do: the
+     * `collections.abc` classes claim built-in types and classes with the
+     * right methods (`isinstance([], Sequence)`), and those registered with
+     * them. Null for an ordinary class. Not inherited.
+     */
+    internal var virtual: VirtualSubclasses? = null
 
     /** `issubclass(this, other)`. */
     fun isSubclassOf(other: BoaClass): Boolean = other in mro
@@ -138,10 +147,23 @@ class BoaClass(
                 "__eq__" to CmpOp.EQ, "__ne__" to CmpOp.NE, "__lt__" to CmpOp.LT,
                 "__le__" to CmpOp.LE, "__gt__" to CmpOp.GT, "__ge__" to CmpOp.GE
             )) o.dict[name] = BoaCallable(name, 2, 2) { a -> SpecialMethods.objectCompare(a[0], op, a[1]) }
+            // `object.__new__(cls)`: a new instance, which `super().__new__(cls)` reaches.
+            o.dict["__new__"] = BoaCallable("__new__", 0, -1) { a -> objectNew(a) }
             // The identity hash, which an instance of a class without its own `__hash__` has.
             o.dict["__hash__"] = BoaCallable("__hash__", 1, 1) { a ->
                 java.math.BigInteger.valueOf(System.identityHashCode(a[0]).toLong())
             }
+        }
+
+        /** `object.__new__(cls)`, with CPython's checks: the type first, no other arguments. */
+        private fun objectNew(a: List<Any?>): BoaInstance {
+            if (a.isEmpty()) throw TypeError("object.__new__(): not enough arguments")
+            val cls = a[0] as? BoaClass ?: throw TypeError(
+                (a[0] as? BoaType)?.let { "object.__new__(${it.name}) is not safe, use ${it.name}.__new__()" }
+                    ?: "object.__new__(X): X is not a type object (${Py.typeName(a[0])})"
+            )
+            if (a.size > 1) throw TypeError("object.__new__() takes exactly one argument (the type to instantiate)")
+            return BoaInstance(cls)
         }
 
         /**
@@ -217,6 +239,13 @@ class BoaClass(
 class BoaInstance(val cls: BoaClass) {
 
     val dict = LinkedHashMap<String, Any?>()
+
+    /**
+     * The built-in value an instance of a subclass of a built-in type
+     * carries, set by that type's `__new__`: a namedtuple's tuple
+     * ([TupleBase]). Null for an ordinary instance.
+     */
+    internal var payload: Any? = null
 
     /**
      * CPython's default instance repr, minus the module prefix.

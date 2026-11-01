@@ -1,0 +1,111 @@
+=== case 0 ===
+list ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Sequence', 'MutableSequence']
+tuple ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+str ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+bytes ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+dict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+set ['Iterable', 'Sized', 'Container', 'Collection', 'Set', 'MutableSet']
+frozenset ['Iterable', 'Sized', 'Container', 'Collection', 'Hashable', 'Set']
+range ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+dict_keys ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Set', 'KeysView', 'MappingView']
+dict_items ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Set', 'ItemsView', 'MappingView']
+dict_values ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'ValuesView', 'MappingView']
+list_iterator ['Iterable', 'Iterator', 'Hashable']
+generator ['Iterable', 'Iterator', 'Generator', 'Hashable']
+deque ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Sequence', 'MutableSequence']
+Counter ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+OrderedDict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+defaultdict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+P ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+int ['Hashable']
+float ['Hashable']
+NoneType ['Hashable']
+bool ['Hashable']
+builtin_function_or_method ['Callable', 'Hashable']
+function ['Callable', 'Hashable']
+type ['Callable', 'Hashable']
+list ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Sequence', 'MutableSequence']
+tuple ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+str ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+bytes ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+dict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+set ['Iterable', 'Sized', 'Container', 'Collection', 'Set', 'MutableSet']
+frozenset ['Iterable', 'Sized', 'Container', 'Collection', 'Hashable', 'Set']
+range ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+int ['Hashable']
+bool ['Hashable']
+deque ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Sequence', 'MutableSequence']
+Counter ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+OrderedDict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+defaultdict ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Mapping', 'MutableMapping']
+P ['Iterable', 'Reversible', 'Sized', 'Container', 'Collection', 'Hashable', 'Sequence']
+=== case 1 ===
+It ['Iterable', 'Hashable']
+Nx ['Iterable', 'Iterator', 'Hashable']
+Sz ['Sized', 'Hashable']
+Coll ['Iterable', 'Sized', 'Container', 'Collection', 'Hashable']
+NoHash []
+NoIter ['Hashable']
+Rev ['Iterable', 'Reversible', 'Hashable']
+Fn ['Callable', 'Hashable']
+Seq ['Sized', 'Hashable']
+object ['Hashable']
+It ['Iterable', 'Hashable']
+Nx ['Iterable', 'Iterator', 'Hashable']
+Sz ['Sized', 'Hashable']
+Coll ['Iterable', 'Sized', 'Container', 'Collection', 'Hashable']
+NoHash []
+NoIter ['Hashable']
+Rev ['Iterable', 'Reversible', 'Hashable']
+Fn ['Callable', 'Hashable']
+Seq ['Sized', 'Hashable']
+object ['Hashable']
+=== case 2 ===
+False
+True
+(True, True, True, True)
+(False, False)
+(True, True)
+TypeError: Can only register classes
+(True, True)
+(True, True, True, False)
+=== case 3 ===
+(0.5, None, 0, True, False)
+(['A1', 'B2'], [('A1', 0.5), ('B2', 0.7)], [0.5, 0.7])
+['KeysView', 'ItemsView', 'ValuesView']
+(True, False, True)
+({'A1': 0.5, 'B2': 0.7}, ['A1', 'B2'], 2)
+(True, False, True, True, True)
+(2, True, False, True)
+({'A1'}, {'B2'}, ['A1', 'B2', 'C3'], True)
+(True, True, True)
+TypeError: 'Grid' object is not reversible
+(Counter({'B2': 0.7, 'A1': 0.5}), Counter({'A1': 1.5, 'B2': 0.7}))
+[('A1', 0.5), ('B2', 0.7), ('a', 1)]
+({'A1': 0.5, 'B2': 0.7}, ['A1', 'B2'])
+3
+[('a', 1), ('b', 2), ('c', 3), ('z', 0)]
+(1, None, ('b', 2), 2)
+KeyError: 'zz'
+0
+{'A1': 0.5, 'B2': 0.7}
+=== case 4 ===
+([0, 10, 20, 30], True, 3, 1, [30, 20, 10, 0], 1, 3)
+ValueError
+[2, 1, 3]
+(3, 2, [1])
+[1, 9, 8]
+[1, 8]
+[]
+(Span([2, 3]), Span([1, 2, 3, 4]), Span([1]), Span([1, 4]), False, True, True, True)
+(Span([2]), Span([2]), True, False)
+(True, True)
+=== case 5 ===
+(collections.abc.Iterable[int], collections.abc.Mapping[str, int], collections.abc.Sequence[float], collections.abc.Callable[[int], str])
+({'p': 1}, True)
+(True, True, True)
+(True, True, False)
+(True, False, True)
+(True, True)
+(True, True)
+(3, 3)

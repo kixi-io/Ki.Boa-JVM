@@ -225,6 +225,8 @@ internal object JsonModule {
                 is BoaTuple -> list(v, v.items, level)
                 is List<*> -> list(v, v, level)
                 is BoaDict -> dict(v, level)
+                // A namedtuple is a tuple: an array.
+                is BoaInstance if v.payload is BoaTuple -> list(v, (v.payload as BoaTuple).items, level)
                 else -> {
                     mark(v)
                     encode(default(v), level)

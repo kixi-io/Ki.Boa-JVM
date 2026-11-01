@@ -319,11 +319,34 @@ object Methods {
             is BoaDict -> for ((k, v) in source.entries()) d.setItem(k, v)
             is BoaDictView -> for (e in source.elements()) mergePair(d, e, 0)
             else -> {
+                mappingEntries(source)?.let { entries -> for ((k, v) in entries) d.setItem(k, v); return }
                 var i = 0
                 for (elem in Py.iterator(source)) mergePair(d, elem, i++)
             }
         }
     }
+
+    /**
+     * The entries of a mapping that is not a dict, read as CPython's
+     * `PyDict_Merge` reads one: an instance whose class has `keys` (a
+     * `collections.abc.Mapping` subclass, `UserDict`, `ChainMap`), by its
+     * `keys()` and `__getitem__`. Null when [source] is no such mapping.
+     */
+    internal fun mappingEntries(source: Any?): List<Pair<Any?, Any?>>? {
+        if (source !is BoaInstance || source.cls.lookupOwner("keys") == null) return null
+        val call = source.cls.call ?: return null
+        val keys = call(getAttr(source, "keys"), emptyList())
+        val out = ArrayList<Pair<Any?, Any?>>()
+        for (k in Py.iterator(keys)) out.add(k to Ops.getItem(source, k))
+        return out
+    }
+
+    /**
+     * The dict method [name] bound to [d], or null: what a dict subclass
+     * written in Kotlin (`Counter`, `OrderedDict`) inherits from `dict`.
+     */
+    internal fun dictMethod(d: BoaDict, name: String): BoaBoundMethod? =
+        dictMethods[name]?.let { BoaBoundMethod(name, Py.typeName(d), d, it) }
 
     private fun mergePair(d: BoaDict, elem: Any?, i: Int) {
         val pair = try {

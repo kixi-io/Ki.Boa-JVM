@@ -1,0 +1,183 @@
+#===
+# which built-in values and types each ABC claims
+from collections.abc import *
+from collections import deque, Counter, OrderedDict, defaultdict, namedtuple
+checks = [Iterable, Iterator, Reversible, Generator, Sized, Container, Collection, Callable, Hashable, Set, MutableSet, Mapping, MutableMapping, Sequence, MutableSequence, KeysView, ItemsView, ValuesView, MappingView]
+P = namedtuple('P', 'x y')
+def gen():
+    yield 1
+
+values = [[1], (1,), 'ab', b'ab', {1: 2}, {1}, frozenset({1}), range(3), {}.keys(), {}.items(), {}.values(), iter([]), gen(), deque(), Counter(), OrderedDict(), defaultdict(), P(1, 2), 1, 2.5, None, True, len, lambda: 1, int]
+for v in values:
+    print(type(v).__name__, [c.__name__ for c in checks if isinstance(v, c)])
+
+for t in [list, tuple, str, bytes, dict, set, frozenset, range, int, bool, deque, Counter, OrderedDict, defaultdict, P]:
+    print(t.__name__, [c.__name__ for c in checks if issubclass(t, c)])
+
+#===
+# a class with the right methods is an Iterable, Sized, ... (the one-method ABCs)
+from collections.abc import *
+checks = [Iterable, Iterator, Reversible, Generator, Sized, Container, Collection, Callable, Hashable, Set, Mapping, Sequence]
+class It:
+    def __iter__(self): return iter([1, 2])
+
+class Nx(It):
+    def __next__(self): return 1
+
+class Sz:
+    def __len__(self): return 3
+
+class Coll:
+    def __len__(self): return 0
+    def __iter__(self): return iter([])
+    def __contains__(self, x): return False
+
+class NoHash:
+    def __eq__(self, o): return True
+
+class NoIter(It):
+    __iter__ = None
+
+class Rev(It):
+    def __reversed__(self): return iter([2, 1])
+
+class Fn:
+    def __call__(self): return 1
+
+class Seq:
+    def __getitem__(self, i): return i
+    def __len__(self): return 3
+
+for v in [It(), Nx(), Sz(), Coll(), NoHash(), NoIter(), Rev(), Fn(), Seq(), object()]:
+    print(type(v).__name__, [c.__name__ for c in checks if isinstance(v, c)])
+
+for t in [It, Nx, Sz, Coll, NoHash, NoIter, Rev, Fn, Seq, object]:
+    print(t.__name__, [c.__name__ for c in checks if issubclass(t, c)])
+
+#===
+# register()
+from collections.abc import *
+class Seq:
+    def __getitem__(self, i): return i
+    def __len__(self): return 3
+
+isinstance(Seq(), Sequence)
+Sequence.register(Seq) is Seq
+isinstance(Seq(), Sequence), isinstance(Seq(), Iterable), isinstance(Seq(), Reversible), issubclass(Seq, Collection)
+isinstance(Seq(), MutableSequence), issubclass(Seq, Mapping)
+class SubSeq(Seq): pass
+
+isinstance(SubSeq(), Sequence), issubclass(SubSeq, Container)
+Sequence.register(5)
+class Point:
+    pass
+
+Hashable.register(Point) is Point, issubclass(Point, Hashable)
+class MySet(Set):
+    def __init__(self, xs=()): self.xs = list(xs)
+    def __contains__(self, x): return x in self.xs
+    def __iter__(self): return iter(self.xs)
+    def __len__(self): return len(self.xs)
+
+class Special(MySet): pass
+
+MySet.register(tuple) is tuple, isinstance((1,), MySet), isinstance((1,), Set), isinstance([1], MySet)
+#===
+# Mapping and MutableMapping mixins
+from collections.abc import *
+from collections import Counter
+class Grid(Mapping):
+    def __init__(self, d): self._d = d
+    def __getitem__(self, k): return self._d[k]
+    def __iter__(self): return iter(self._d)
+    def __len__(self): return len(self._d)
+
+g = Grid({'A1': 0.5, 'B2': 0.7})
+g.get('A1'), g.get('Z9'), g.get('Z9', 0), 'A1' in g, 'Z' in g
+list(g.keys()), list(g.items()), list(g.values())
+[type(v).__name__ for v in (g.keys(), g.items(), g.values())]
+g == {'A1': 0.5, 'B2': 0.7}, g == {'A1': 0.5}, g != {'A1': 0.5}
+dict(g), sorted(g), len(g)
+isinstance(g, Mapping), isinstance(g, MutableMapping), isinstance(g, Collection), issubclass(Grid, Mapping), issubclass(Grid, Sized)
+len(g.keys()), ('A1', 0.5) in g.items(), ('A1', 0.9) in g.items(), 0.7 in g.values()
+g.keys() & {'A1', 'C3'}, g.keys() - {'A1'}, sorted(g.keys() | {'C3'}), g.keys() ^ {'A1', 'Q'} == {'B2', 'Q'}
+g.keys() == {'A1', 'B2'}, g.keys() <= {'A1', 'B2', 'C'}, g.keys().isdisjoint(['X'])
+reversed(g)
+def show(**kw): return sorted(kw)
+
+Counter(g), Counter(g) + Counter(A1=1)
+c = Counter(a=1); c.update(g); sorted(c.items())
+{**g}, show(**g)
+
+class Bag(MutableMapping):
+    def __init__(self): self.d = {}
+    def __getitem__(self, k): return self.d[k]
+    def __setitem__(self, k, v): self.d[k] = v
+    def __delitem__(self, k): del self.d[k]
+    def __iter__(self): return iter(self.d)
+    def __len__(self): return len(self.d)
+
+b = Bag()
+b.update({'a': 1}, b=2); b.update([('z', 0)]); b.setdefault('c', 3); sorted(b.items())
+b.pop('a'), b.pop('zz', None), b.popitem(), len(b)
+b.pop('zz')
+b.clear(); len(b)
+d = {}; d.update(g); d
+#===
+# Sequence, MutableSequence and Set mixins
+from collections.abc import *
+class MySeq(Sequence):
+    def __init__(self, n): self.n = n
+    def __getitem__(self, i):
+        if i >= self.n: raise IndexError(i)
+        return i * 10
+    def __len__(self): return self.n
+
+s = MySeq(4)
+list(s), 20 in s, s.index(30), s.count(10), list(reversed(s)), s.index(10, 1), s.index(30, -2)
+s.index(99)
+class Ints(MutableSequence):
+    def __init__(self): self.d = []
+    def __getitem__(self, i): return self.d[i]
+    def __setitem__(self, i, v): self.d[i] = v
+    def __delitem__(self, i): del self.d[i]
+    def __len__(self): return len(self.d)
+    def insert(self, i, v): self.d.insert(i, v)
+
+xs = Ints(); xs.append(3); xs.extend([1, 2]); xs.reverse(); xs.d
+xs.pop(), xs.pop(0), xs.d
+xs += [9, 8]; xs.d
+xs.remove(9); xs.d
+xs.clear(); xs.d
+class Span(Set):
+    def __init__(self, xs): self.xs = sorted(set(xs))
+    def __contains__(self, x): return x in self.xs
+    def __iter__(self): return iter(self.xs)
+    def __len__(self): return len(self.xs)
+    def __repr__(self): return f'Span({self.xs})'
+
+a = Span([1, 2, 3]); b = Span([2, 3, 4])
+a & b, a | b, a - b, a ^ b, a <= b, Span([2]) < a, a == Span([3, 2, 1]), a == {1, 2, 3}
+a & [2, 9], [2, 9] & a, a.isdisjoint([7]), a.isdisjoint([1])
+Span([]) == set(), Span([1])._hash() == Span([1])._hash()
+#===
+# the ABCs as types: subscripting, typing's forms, annotations
+from collections.abc import Mapping, Sequence, Iterable, Callable
+import typing
+Iterable[int], Mapping[str, int], Sequence[float], Callable[[int], str]
+class Plates(Mapping[str, int]):
+    def __getitem__(self, k): return 1
+    def __iter__(self): return iter(['p'])
+    def __len__(self): return 1
+
+dict(Plates()), isinstance(Plates(), Mapping)
+isinstance(Plates(), typing.Mapping), isinstance(Plates(), typing.Collection), isinstance({}, typing.Mapping)
+isinstance([], typing.Sequence), isinstance(range(2), typing.Sequence), isinstance({}, typing.Sequence)
+isinstance((1, []), typing.Hashable), isinstance([], typing.Hashable), isinstance({}.values(), typing.Hashable)
+from collections import deque, Counter
+isinstance(deque(), typing.MutableSequence), isinstance(Counter(), typing.MutableMapping)
+isinstance(deque(), typing.Deque), isinstance(Counter(), typing.Counter)
+def total(m: Mapping[str, int]) -> int:
+    return sum(m.values())
+
+total({'a': 1, 'b': 2}), total(Counter('aab'))

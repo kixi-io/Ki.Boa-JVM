@@ -161,16 +161,19 @@ internal class ModuleLoader(private val boa: Interpreter) {
      * Runs a standard library module written in Boa ([Modules.librarySource])
      * as [loadSource] runs a user's module, with every Boa feature on
      * whatever the importing script's pragmas say, and its tracebacks naming
-     * `boa/lib/<name>.boa`. It is built in: no `__file__`, no location.
+     * `boa/lib/<name>.boa`. It is built in: no `__file__`, no location. A
+     * library package (`collections`) imports its submodules as library
+     * modules too (`collections.abc`).
      */
     fun loadLibrary(name: String, source: String, parent: BoaModule?): BoaModule {
-        val where = "boa/lib/${name.replace('.', '/')}.boa"
+        val isPackage = Modules.isLibraryPackage(name)
+        val where = "boa/lib/${name.replace('.', '/')}${if (isPackage) "/__init__" else ""}.boa"
         val program = libraryPrograms.computeIfAbsent(name) { BoaProgram.compileFile(source, Capabilities.FULL, where) }
         val env = Environment(boa)
         env.setRaw("__name__", name)
-        env.setRaw("__package__", name.substringBeforeLast('.', ""))
+        env.setRaw("__package__", if (isPackage) name else name.substringBeforeLast('.', ""))
         env.setRaw("__doc__", docstring(statementsOf(program).map { it.stmt }))
-        val module = BoaModule(name, env.varsMap())
+        val module = BoaModule(name, env.varsMap(), isPackage = isPackage)
         boa.register(name, module, parent)
         try {
             boa.runModule(program, env)

@@ -100,6 +100,7 @@ object Modules {
         register("re") { ReModule.attributes() }
         register("json") { JsonModule.attributes() }
         register("csv") { CsvModule.attributes() }
+        register("_collections") { CollectionsModule.attributes() }
     }
 
     /**
@@ -141,17 +142,26 @@ object Modules {
     /**
      * The source of a standard library module written in Boa itself
      * (`itertools`, `functools`): the resource `io/kixi/boa/lib/<name>.boa`,
-     * or null. These load after the Kotlin modules registered here, so a
+     * or for a package (`collections`, whose submodule is `collections.abc`)
+     * `io/kixi/boa/lib/<name>/__init__.boa`; null when there is neither.
+     * These load after the Kotlin modules registered here, so a
      * name is either one or the other; a Boa-source module may import a
      * Kotlin helper (`_collections`), as CPython's `collections` imports
      * `_collections`. Read once per process; each interpreter runs its own
      * copy, so module state never leaks between interpreters.
      */
     internal fun librarySource(name: String): String? = librarySources.computeIfAbsent(name) {
-        val text = Modules::class.java.getResourceAsStream("/io/kixi/boa/lib/${name.replace('.', '/')}.boa")
+        val path = "/io/kixi/boa/lib/${name.replace('.', '/')}"
+        val text = (Modules::class.java.getResourceAsStream("$path.boa")
+            ?: Modules::class.java.getResourceAsStream("$path/__init__.boa"))
             ?.use { String(it.readAllBytes(), Charsets.UTF_8) }
         java.util.Optional.ofNullable(text)
     }.orElse(null)
+
+    /** True when the library module [name] is a package (`lib/<name>/__init__.boa`), so its submodules import. */
+    internal fun isLibraryPackage(name: String): Boolean =
+        Modules::class.java.getResource("/io/kixi/boa/lib/${name.replace('.', '/')}.boa") == null &&
+            Modules::class.java.getResource("/io/kixi/boa/lib/${name.replace('.', '/')}/__init__.boa") != null
 
     /** A new module object for [name], imported by [interpreter], or null when no module of that name exists. */
     internal fun create(name: String, interpreter: io.kixi.boa.Interpreter): BoaModule? {

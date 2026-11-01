@@ -1683,22 +1683,23 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         env.assign(stmt.name, makeClass(stmt))
     }
 
-    /** A `class` statement's class, made as [execClassDef] describes, not yet bound to its name. */
-    private fun makeClass(stmt: ClassDef): BoaClass {
-        for (k in stmt.keywords) throw BoaUnsupported(
-            when (k.name) {
-                "metaclass" -> "metaclass is not supported"
-                null -> "class keyword arguments are not supported"
-                else -> "class keyword '${k.name}' is not supported"
-            }
-        )
-
+    /**
+     * A `class` statement's class, made as [execClassDef] describes, not yet
+     * bound to its name; or, when a base builds the class itself
+     * ([BoaTypeForm.buildClass]: `typing.NamedTuple`, `TypedDict`), what it
+     * builds from the namespace and the keywords (`total=False`).
+     */
+    private fun makeClass(stmt: ClassDef): Any? {
         val bases = ArrayList<BoaClass>()
+        val baseValues = ArrayList<Any?>()
+        var builder: BoaTypeForm? = null
         // A typing form among the bases stands for the classes it names
         // (`Stack[int]` is Stack; `Generic[T]` and `Protocol` add none) and
         // may make the class generic, recorded as `__parameters__`.
         var typeParams: MutableList<Any?>? = null
         fun addBase(v: Any?) {
+            baseValues.add(v)
+            if (v is BoaTypeForm && v.buildsClass) builder = builder ?: v
             if (v !is BoaTypeForm) return run { bases.add(asBase(v)) }
             bases.addAll(v.classBases() ?: throw TypeError("Cannot subclass ${v.reprText}"))
             v.typeParameters()?.let { ps ->
@@ -1713,6 +1714,17 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             } else {
                 addBase(evaluator.eval(b))
             }
+        }
+        val keywords = LinkedHashMap<String, Any?>()
+        for (k in stmt.keywords) {
+            if (builder != null && k.name != null) { keywords[k.name] = evaluator.eval(k.value); continue }
+            throw BoaUnsupported(
+                when (k.name) {
+                    "metaclass" -> "metaclass is not supported"
+                    null -> "class keyword arguments are not supported"
+                    else -> "class keyword '${k.name}' is not supported"
+                }
+            )
         }
         for (i in bases.indices) for (j in i + 1 until bases.size) {
             if (bases[i] === bases[j])
@@ -1736,6 +1748,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             env = saved
         }
 
+        builder?.let { return it.buildClass(stmt.name, baseValues, frame.varsMap(), keywords, evaluator.callHook) }
         typeParams?.let { frame.varsMap().putIfAbsent("__parameters__", BoaTuple(it)) }
         val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
         cls.call = evaluator.callHook
@@ -1798,6 +1811,8 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * error naming the augmented operator (`for +=:`).
      */
     private fun augmented(op: TokenType, current: Any?, value: Any?): Any? {
+        // A Kotlin type's own in-place operator: `deque += iterable`, `Counter |= c`.
+        if (current is PyObject) current.pyInPlace(op, value).let { if (it !== PyObject.NO_ATTR) return it }
         // `list += iterable` extends in place; `list *= n` repeats in place.
         fun listInPlace(list: MutableList<Any?>): Any? {
             if (op == TokenType.PLUS) {

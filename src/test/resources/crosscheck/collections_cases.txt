@@ -1,0 +1,310 @@
+#===
+# Counter: counting, missing keys, most_common, elements, total
+from collections import Counter
+c = Counter('abracadabra')
+c
+c['a'], c['z'], 'z' in c, len(c)
+c.most_common(3)
+c.most_common()
+c.most_common(0), c.most_common(-1), c.most_common(100)[:2]
+sorted(c.elements())
+list(Counter(a=2, b=0, c=-1, d=1).elements())
+c.total()
+Counter().total(), Counter({'a': 1.5, 'b': 2}).total()
+Counter(['x', 'y', 'x']), Counter({'a': 2}), Counter(a=3, b=1), Counter('ab', x=3)
+Counter()
+c2 = Counter(); c2['x'] += 1; c2['y'] -= 2; c2
+Counter(a=2, b=2, c=3, d=1).most_common(2)
+#===
+# Counter: update and subtract
+from collections import Counter
+c = Counter('abc')
+c.update('aaa'); c
+c.update({'a': 1, 'q': 2}); c
+c.update(b=10); c
+c.subtract({'a': 20}); c
+c.subtract('qq'); c
+c.subtract(c=1, d=2); c
+e = Counter(); e.update({'a': 'x'}); e
+c.update(5)
+c.update('a', 'b')
+c.subtract([1], [2])
+del c['nope']
+del c['a']; 'a' in c
+#===
+# Counter: multiset arithmetic and comparisons
+from collections import Counter
+c = Counter(a=3, b=1)
+d = Counter(a=1, b=-2, c=0)
++d, -d
+c + d, c - d, c | d, c & d
+Counter(a=3) - Counter(a=5), Counter(a=-1) - Counter(b=-2)
+Counter(a=1, b=0) == Counter(a=1), Counter(a=1, b=0) == {'a': 1}, Counter('aab') == {'a': 2, 'b': 1}
+Counter(a=1) <= Counter(a=2), Counter(a=1) < Counter(a=1), Counter(a=2) >= Counter(a=1, b=0), Counter(a=1, b=1) > Counter(a=1)
+Counter() < {}
+Counter() + {}
+Counter() | {}
+Counter() & {}
+{} + Counter()
+x = Counter(a=1); y = x; x += Counter(a=-3, b=2); x, y is x
+x = Counter(a=1); x -= {'a': 1}; x
+x = Counter(a=1, b=5); x |= {'a': 4}; x
+x = Counter(a=1, b=5); x &= Counter(a=4); x
+x = Counter(a=1); x += 5
+#===
+# Counter: a dict to everything that takes one
+from collections import Counter
+import json
+c = Counter('aab')
+isinstance(c, dict), isinstance(c, Counter), type(c), type(c).__name__, Counter
+issubclass(Counter, dict), issubclass(dict, Counter)
+dict(c), json.dumps(c), sorted(c.items()), list(c.keys()), list(c.values())
+c.get('a'), c.get('z'), c.get('z', 0), c.setdefault('q', 7), c.pop('q')
+c.copy(), type(c.copy()).__name__
+Counter.fromkeys('ab')
+c.fromkeys('ab')
+Counter(1)
+Counter('a', 'b')
+hash(Counter())
+Counter().foo
+Counter(a='x', b='y')
+Counter({'a': 1, 'b': 'x'})
+{**Counter(a=1)}
+dict(Counter(a=1), b=2)
+len(Counter('hello')), bool(Counter()), bool(Counter('a'))
+c.keys(), c.items()
+#===
+# defaultdict
+from collections import defaultdict
+import json
+dd = defaultdict(list)
+dd['x'].append(1); dd
+dd['y']
+dd, dd.get('zz'), 'zz' in dd
+dd.default_factory
+dd.default_factory = int; dd['n'] += 1; dd
+defaultdict(None)['k']
+defaultdict(5)
+defaultdict(int, {'a': 1}, b=2)
+defaultdict(int, {}, {})
+defaultdict()
+defaultdict(default_factory=list)
+defaultdict(list).copy(), type(defaultdict(list).copy()).__name__
+defaultdict(int, a=1) | {'b': 2}
+{'b': 2} | defaultdict(int, a=1)
+d = defaultdict(int, a=1); d |= {'c': 3}; d
+defaultdict(int).__missing__('q')
+defaultdict.fromkeys('ab')
+type(dd), isinstance(dd, dict), type(dd).__name__, issubclass(defaultdict, dict)
+dd.foo
+dd.foo = 1
+hash(dd)
+defaultdict(lambda: 'v')['k']
+json.dumps(dd)
+d2 = defaultdict(dict); d2['a']['b'] = 1; d2
+len(dd), list(dd), dict(dd), dd == {'x': [1], 'y': [], 'n': 1}
+words = ['apple', 'avocado', 'banana', 'blueberry', 'cherry']
+by_letter = defaultdict(list)
+for w in words: by_letter[w[0]].append(w)
+
+dict(by_letter)
+counts = defaultdict(int)
+for ch in 'mississippi': counts[ch] += 1
+
+sorted(counts.items())
+#===
+# OrderedDict
+from collections import OrderedDict
+od = OrderedDict(a=1, b=2, c=3)
+od
+od.move_to_end('a'); od
+od.move_to_end('c', last=False); od
+od.move_to_end('zz')
+od.popitem(), od.popitem(last=False), od
+OrderedDict().popitem()
+OrderedDict(a=1, b=2) == OrderedDict(b=2, a=1)
+OrderedDict(a=1, b=2) == {'b': 2, 'a': 1}, {'b': 2, 'a': 1} == OrderedDict(a=1, b=2)
+OrderedDict(a=1).keys(), OrderedDict(a=1).values(), OrderedDict(a=1).items()
+OrderedDict.fromkeys('ab', 0), OrderedDict.fromkeys('ab')
+OrderedDict(a=1) | {'b': 2}
+{'b': 2} | OrderedDict(a=1)
+o = OrderedDict(a=1); o |= {'z': 0}; o
+OrderedDict(a=1).copy()
+OrderedDict(1, 2)
+OrderedDict([('x', 1), ('y', 2)])
+type(od), isinstance(od, dict), type(od).__name__, issubclass(OrderedDict, dict)
+OrderedDict()
+od.foo
+hash(od)
+o = OrderedDict(); o['k'] = o; o
+OrderedDict(a=1, b=2).pop('a'), OrderedDict(a=1).setdefault('b', 5)
+list(reversed(OrderedDict(a=1, b=2)))
+lru = OrderedDict()
+for key in ['a', 'b', 'c', 'a', 'd']:
+    if key in lru: lru.move_to_end(key)
+    lru[key] = True
+    if len(lru) > 3: lru.popitem(last=False)
+
+list(lru)
+#===
+# deque: both ends, maxlen, rotate
+from collections import deque
+d = deque([1, 2, 3])
+d.append(4); d.appendleft(0); d
+d.pop(), d.popleft(), d
+d.extend('ab'); d.extendleft('xy'); d
+d.rotate(2); d
+d.rotate(-3); d
+d.rotate(); d
+d.reverse(); d
+d.insert(1, 'i'); d
+d.remove('i'); d
+d.count('a'), d.index(2), d.index(2, 1), len(d)
+d.clear(); d
+deque('abcde', 3)
+z = deque([1, 2, 3], maxlen=3); z.extendleft('ab'); z
+z.append(9); z
+z.appendleft(8); z
+z.maxlen, deque().maxlen
+deque(maxlen=0)
+h = deque(maxlen=0); h.append(1); h
+window = deque(maxlen=3)
+for x in range(6):
+    window.append(x)
+    print(list(window), sum(window) / len(window))
+
+#===
+# deque: indexing, comparisons, operators, iteration
+from collections import deque
+d = deque([1, 2, 3])
+d[0], d[-1], 2 in d, 9 in d
+d[1] = 20; d
+del d[0]; d
+d[5]
+d['a']
+d[1:2]
+del d[10]
+d[10] = 1
+d == deque([20, 3]), d == [20, 3], d != deque()
+deque([1, 2]) < deque([1, 3]), deque([1]) <= deque([1]), deque([2]) > deque([1, 9]), deque() >= deque()
+d < [1]
+d + d, d * 2, 2 * d, d * 0
+d + [1]
+d * 'a'
+'a' * d
+e = deque([1]); f = e; e += [2, 3]; e, f is e
+e *= 2; e
+list(d), tuple(d), list(reversed(deque([1, 2, 3]))), sorted(deque([3, 1, 2]))
+bool(deque()), bool(deque([0]))
+x = deque(); x.append(x); x
+x = deque([1, 2])
+for v in x: x.append(v)
+
+x
+y = deque([1, 2, 3])
+for v in y: y[0] = 5
+
+y
+deque([1, 2]).copy(), deque([1], 3).copy()
+deque[int]
+type(d), type(d).__name__
+#===
+# deque: messages
+from collections import deque
+d = deque([1, 2, 3])
+d.remove(9)
+d.index(9)
+d.index()
+d.insert(1)
+deque([1, 2], maxlen=2).insert(0, 5)
+deque([1], 2, 3)
+deque(maxlen=-1)
+deque(maxlen='a')
+deque(maxlen=2.0)
+deque(1)
+deque(foo=1)
+deque(iterable=[1, 2], maxlen=1)
+d.maxlen = 3
+hash(d)
+d.foo
+d.foo = 1
+d.append()
+d.pop(1)
+deque().pop()
+deque().popleft()
+d.rotate('a')
+d.rotate(1, 2)
+d.count()
+d.extend(5)
+#===
+# ChainMap
+from collections import ChainMap
+base = {'temp': 37, 'rpm': 200}
+over = {'rpm': 500}
+cm = ChainMap(over, base)
+cm
+cm['rpm'], cm['temp'], len(cm), list(cm), sorted(cm.items())
+cm['x']
+cm.get('x', 0), 'temp' in cm
+dict(cm)
+cm['new'] = 1; over
+del cm['temp']
+child = cm.new_child({'rpm': 1}); child['rpm'], child.parents['rpm']
+cm.maps
+ChainMap(), ChainMap.fromkeys('ab', 0)
+cm.copy()
+cm | {'z': 1}
+{'z': 1} | cm
+cm.pop('rpm'), cm.pop('nope', 5)
+cm.pop('nope')
+cm.popitem()
+ChainMap({}).popitem()
+bool(ChainMap()), bool(ChainMap({}, {'a': 1}))
+defaults = {'color': 'red', 'user': 'guest'}
+args = {'user': 'dan'}
+settings = ChainMap(args, defaults)
+settings['user'], settings['color']
+#===
+# UserDict, UserList, UserString: containers a script subclasses
+from collections import UserDict, UserList, UserString
+class Upper(UserDict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k.upper(), v)
+
+u = Upper(a=1)
+u['b'] = 2
+u, len(u), 'A' in u, u.get('B'), dict(u), u.data
+UserDict({'x': 1}) == {'x': 1}
+UserDict(a=1) | {'b': 2}
+ud = UserDict(a=1); ud.copy()
+UserDict.fromkeys('ab')
+class D(UserDict):
+    def __missing__(self, key): return key * 2
+
+D()['ha']
+ul = UserList([3, 1, 2])
+ul.sort(); ul
+ul + [4], [0] + ul, ul * 2, ul[1:], ul[0], len(ul)
+ul.append(9); ul.pop(), ul.index(2), ul.count(1)
+ul == [1, 2, 3], ul < [2], 2 in ul
+class Stack(UserList):
+    def push(self, x): self.append(x)
+
+st = Stack(); st.push(1); st.push(2); st, type(st[0:1]).__name__
+us = UserString('Hello')
+us.upper(), us.lower(), us[1:3], us + '!', len(us), 'ell' in us, us == 'Hello'
+str(us), repr(us), us.split('l'), us.replace('l', 'L'), us.startswith('He')
+type(us.upper()).__name__
+hash(us) == hash('Hello'), us * 2, '%s!' % us
+#===
+# the collections module itself
+import collections
+sorted(collections.__all__)
+collections.deque, collections.Counter, collections.OrderedDict, collections.defaultdict
+from collections import *
+Counter('ab'), deque([1])
+import collections.abc
+collections.abc.Mapping.__name__
+from typing import Deque, DefaultDict, OrderedDict as OD, Counter as C
+Deque[int], DefaultDict[str, int], OD[str, int], C[str]
+Deque([1, 2]), C('aab')

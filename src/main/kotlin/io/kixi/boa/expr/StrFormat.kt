@@ -368,13 +368,17 @@ internal object StrFormat {
 
     /** `template % values` for a str [template]. */
     fun printf(template: String, values: Any?): String =
-        Printf(template, values, bytes = false).run()
+        Printf(template, tupleOf(values), bytes = false).run()
 
     /** `template % values` for a bytes [template] (PEP 461). */
     fun printf(template: BoaBytes, values: Any?): BoaBytes {
         val text = String(template.data, Charsets.ISO_8859_1)
-        return BoaBytes(Printf(text, values, bytes = true).run().toByteArray(Charsets.ISO_8859_1))
+        return BoaBytes(Printf(text, tupleOf(values), bytes = true).run().toByteArray(Charsets.ISO_8859_1))
     }
+
+    /** A namedtuple supplies its items as a tuple does (`'%s, %s' % point`). */
+    private fun tupleOf(values: Any?): Any? =
+        if (values is BoaInstance && values.payload is BoaTuple) values.payload else values
 
     /**
      * True for what CPython's `PyMapping_Check` accepts as the right operand

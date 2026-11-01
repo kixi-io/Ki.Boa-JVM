@@ -1,0 +1,234 @@
+=== case 0 ===
+Counter({'a': 5, 'b': 2, 'r': 2, 'c': 1, 'd': 1})
+(5, 0, False, 5)
+[('a', 5), ('b', 2), ('r', 2)]
+[('a', 5), ('b', 2), ('r', 2), ('c', 1), ('d', 1)]
+([], [], [('a', 5), ('b', 2)])
+['a', 'a', 'a', 'a', 'a', 'b', 'b', 'c', 'd', 'r', 'r']
+['a', 'a', 'd']
+11
+(0, 3.5)
+(Counter({'x': 2, 'y': 1}), Counter({'a': 2}), Counter({'a': 3, 'b': 1}), Counter({'x': 3, 'a': 1, 'b': 1}))
+Counter()
+Counter({'x': 1, 'y': -2})
+[('c', 3), ('a', 2)]
+=== case 1 ===
+Counter({'a': 4, 'b': 1, 'c': 1})
+Counter({'a': 5, 'q': 2, 'b': 1, 'c': 1})
+Counter({'b': 11, 'a': 5, 'q': 2, 'c': 1})
+Counter({'b': 11, 'q': 2, 'c': 1, 'a': -15})
+Counter({'b': 11, 'c': 1, 'q': 0, 'a': -15})
+Counter({'b': 11, 'c': 0, 'q': 0, 'd': -2, 'a': -15})
+Counter({'a': 'x'})
+TypeError: 'int' object is not iterable
+TypeError: Counter.update() takes from 1 to 2 positional arguments but 3 were given
+TypeError: Counter.subtract() takes from 1 to 2 positional arguments but 3 were given
+False
+=== case 2 ===
+(Counter({'a': 1}), Counter({'b': 2}))
+(Counter({'a': 4}), Counter({'b': 3, 'a': 2}), Counter({'a': 3, 'b': 1}), Counter({'a': 1}))
+(Counter(), Counter({'b': 2}))
+(True, False, True)
+(True, False, True, True)
+TypeError: '<' not supported between instances of 'Counter' and 'dict'
+TypeError: unsupported operand type(s) for +: 'Counter' and 'dict'
+{}
+TypeError: unsupported operand type(s) for &: 'Counter' and 'dict'
+TypeError: unsupported operand type(s) for +: 'dict' and 'Counter'
+(Counter({'b': 2}), True)
+Counter()
+Counter({'b': 5, 'a': 4})
+Counter({'a': 1})
+AttributeError: 'int' object has no attribute 'items'
+=== case 3 ===
+(True, True, <class 'collections.Counter'>, 'Counter', <class 'collections.Counter'>)
+(True, False)
+({'a': 2, 'b': 1}, '{"a": 2, "b": 1}', [('a', 2), ('b', 1)], ['a', 'b'], [2, 1])
+(2, None, 0, 7, 7)
+(Counter({'a': 2, 'b': 1}), 'Counter')
+NotImplementedError: Counter.fromkeys() is undefined.  Use Counter(iterable) instead.
+NotImplementedError: Counter.fromkeys() is undefined.  Use Counter(iterable) instead.
+TypeError: 'int' object is not iterable
+TypeError: Counter.__init__() takes from 1 to 2 positional arguments but 3 were given
+TypeError: unhashable type: 'Counter'
+AttributeError: 'Counter' object has no attribute 'foo'
+Counter({'b': 'y', 'a': 'x'})
+Counter({'a': 1, 'b': 'x'})
+{'a': 1}
+{'a': 1, 'b': 2}
+(4, False, True)
+(dict_keys(['a', 'b']), dict_items([('a', 2), ('b', 1)]))
+=== case 4 ===
+defaultdict(<class 'list'>, {'x': [1]})
+[]
+(defaultdict(<class 'list'>, {'x': [1], 'y': []}), None, False)
+<class 'list'>
+defaultdict(<class 'int'>, {'x': [1], 'y': [], 'n': 1})
+KeyError: 'k'
+TypeError: first argument must be callable or None
+defaultdict(<class 'int'>, {'a': 1, 'b': 2})
+TypeError: dict expected at most 1 argument, got 2
+defaultdict(None, {})
+defaultdict(None, {'default_factory': <class 'list'>})
+(defaultdict(<class 'list'>, {}), 'defaultdict')
+defaultdict(<class 'int'>, {'a': 1, 'b': 2})
+defaultdict(<class 'int'>, {'b': 2, 'a': 1})
+defaultdict(<class 'int'>, {'a': 1, 'c': 3})
+0
+defaultdict(None, {'a': None, 'b': None})
+(<class 'collections.defaultdict'>, True, 'defaultdict', True)
+AttributeError: 'collections.defaultdict' object has no attribute 'foo'
+AttributeError: 'collections.defaultdict' object has no attribute 'foo'
+TypeError: unhashable type: 'collections.defaultdict'
+'v'
+'{"x": [1], "y": [], "n": 1}'
+defaultdict(<class 'dict'>, {'a': {'b': 1}})
+(3, ['x', 'y', 'n'], {'x': [1], 'y': [], 'n': 1}, True)
+{'a': ['apple', 'avocado'], 'b': ['banana', 'blueberry'], 'c': ['cherry']}
+[('i', 4), ('m', 1), ('p', 2), ('s', 4)]
+=== case 5 ===
+OrderedDict({'a': 1, 'b': 2, 'c': 3})
+OrderedDict({'b': 2, 'c': 3, 'a': 1})
+OrderedDict({'c': 3, 'b': 2, 'a': 1})
+KeyError: 'zz'
+(('a', 1), ('c', 3), OrderedDict({'b': 2}))
+KeyError: 'dictionary is empty'
+False
+(True, True)
+(odict_keys(['a']), odict_values([1]), odict_items([('a', 1)]))
+(OrderedDict({'a': 0, 'b': 0}), OrderedDict({'a': None, 'b': None}))
+OrderedDict({'a': 1, 'b': 2})
+OrderedDict({'b': 2, 'a': 1})
+OrderedDict({'a': 1, 'z': 0})
+OrderedDict({'a': 1})
+TypeError: expected at most 1 arguments, got 2
+OrderedDict({'x': 1, 'y': 2})
+(<class 'collections.OrderedDict'>, True, 'OrderedDict', True)
+OrderedDict()
+AttributeError: 'collections.OrderedDict' object has no attribute 'foo'
+TypeError: unhashable type: 'collections.OrderedDict'
+OrderedDict({'k': ...})
+(1, 5)
+['b', 'a']
+('b', True)
+['c', 'a', 'd']
+=== case 6 ===
+deque([0, 1, 2, 3, 4])
+(4, 0, deque([1, 2, 3]))
+deque(['y', 'x', 1, 2, 3, 'a', 'b'])
+deque(['a', 'b', 'y', 'x', 1, 2, 3])
+deque(['x', 1, 2, 3, 'a', 'b', 'y'])
+deque(['y', 'x', 1, 2, 3, 'a', 'b'])
+deque(['b', 'a', 3, 2, 1, 'x', 'y'])
+deque(['b', 'i', 'a', 3, 2, 1, 'x', 'y'])
+deque(['b', 'a', 3, 2, 1, 'x', 'y'])
+(1, 3, 3, 7)
+deque([])
+deque(['c', 'd', 'e'], maxlen=3)
+deque(['b', 'a', 1], maxlen=3)
+deque(['a', 1, 9], maxlen=3)
+deque([8, 'a', 1], maxlen=3)
+(3, None)
+deque([], maxlen=0)
+deque([], maxlen=0)
+[0] 0.0
+[0, 1] 0.5
+[0, 1, 2] 1.0
+[1, 2, 3] 2.0
+[2, 3, 4] 3.0
+[3, 4, 5] 4.0
+=== case 7 ===
+(1, 3, True, False)
+deque([1, 20, 3])
+deque([20, 3])
+IndexError: deque index out of range
+TypeError: sequence index must be integer, not 'str'
+TypeError: sequence index must be integer, not 'slice'
+IndexError: deque index out of range
+IndexError: deque index out of range
+(True, False, True)
+(True, True, True, True)
+TypeError: '<' not supported between instances of 'collections.deque' and 'list'
+(deque([20, 3, 20, 3]), deque([20, 3, 20, 3]), deque([20, 3, 20, 3]), deque([]))
+TypeError: can only concatenate deque (not "list") to deque
+TypeError: can't multiply sequence by non-int of type 'str'
+TypeError: can't multiply sequence by non-int of type 'collections.deque'
+(deque([1, 2, 3]), True)
+deque([1, 2, 3, 1, 2, 3])
+([20, 3], (20, 3), [3, 2, 1], [1, 2, 3])
+(False, True)
+deque([[...]])
+RuntimeError: deque mutated during iteration
+deque([1, 2, 1])
+deque([5, 2, 3])
+(deque([1, 2]), deque([1], maxlen=3))
+collections.deque[int]
+(<class 'collections.deque'>, 'deque')
+=== case 8 ===
+ValueError: 9 is not in deque
+ValueError: 9 is not in deque
+TypeError: index() takes at least 1 argument (0 given)
+TypeError: insert() takes exactly 2 arguments (1 given)
+IndexError: deque already at its maximum size
+TypeError: deque() takes at most 2 arguments (3 given)
+ValueError: maxlen must be non-negative
+TypeError: an integer is required
+TypeError: an integer is required
+TypeError: 'int' object is not iterable
+TypeError: 'foo' is an invalid keyword argument for deque()
+deque([2], maxlen=1)
+AttributeError: attribute 'maxlen' of 'collections.deque' objects is not writable
+TypeError: unhashable type: 'collections.deque'
+AttributeError: 'collections.deque' object has no attribute 'foo'
+AttributeError: 'collections.deque' object has no attribute 'foo'
+TypeError: deque.append() takes exactly one argument (0 given)
+TypeError: deque.pop() takes no arguments (1 given)
+IndexError: pop from an empty deque
+IndexError: pop from an empty deque
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: deque.rotate expected at most 1 argument, got 2
+TypeError: deque.count() takes exactly one argument (0 given)
+TypeError: 'int' object is not iterable
+=== case 9 ===
+ChainMap({'rpm': 500}, {'temp': 37, 'rpm': 200})
+(500, 37, 2, ['temp', 'rpm'], [('rpm', 500), ('temp', 37)])
+KeyError: 'x'
+(0, True)
+{'temp': 37, 'rpm': 500}
+{'rpm': 500, 'new': 1}
+KeyError: "Key not found in the first mapping: 'temp'"
+(1, 500)
+[{'rpm': 500, 'new': 1}, {'temp': 37, 'rpm': 200}]
+(ChainMap({}), ChainMap({'a': 0, 'b': 0}))
+ChainMap({'rpm': 500, 'new': 1}, {'temp': 37, 'rpm': 200})
+ChainMap({'rpm': 500, 'new': 1, 'z': 1}, {'temp': 37, 'rpm': 200})
+ChainMap({'z': 1, 'temp': 37, 'rpm': 500, 'new': 1})
+(500, 5)
+KeyError: "Key not found in the first mapping: 'nope'"
+('new', 1)
+KeyError: 'No keys found in the first mapping.'
+(False, True)
+('dan', 'red')
+=== case 10 ===
+({'A': 1, 'B': 2}, 2, True, 2, {'A': 1, 'B': 2}, {'A': 1, 'B': 2})
+True
+{'a': 1, 'b': 2}
+{'a': 1}
+{'a': None, 'b': None}
+'haha'
+[1, 2, 3]
+([1, 2, 3, 4], [0, 1, 2, 3], [1, 2, 3, 1, 2, 3], [2, 3], 1, 3)
+(9, 1, 1)
+(True, True, True)
+([1, 2], 'Stack')
+('HELLO', 'hello', 'el', 'Hello!', 5, True, True)
+('Hello', "'Hello'", ['He', '', 'o'], 'HeLLo', True)
+'UserString'
+(True, 'HelloHello', 'Hello!')
+=== case 11 ===
+['ChainMap', 'Counter', 'OrderedDict', 'UserDict', 'UserList', 'UserString', 'defaultdict', 'deque', 'namedtuple']
+(<class 'collections.deque'>, <class 'collections.Counter'>, <class 'collections.OrderedDict'>, <class 'collections.defaultdict'>)
+(Counter({'a': 1, 'b': 1}), deque([1]))
+'Mapping'
+(typing.Deque[int], typing.DefaultDict[str, int], typing.OrderedDict[str, int], typing.Counter[str])
+(deque([1, 2]), Counter({'a': 2, 'b': 1}))

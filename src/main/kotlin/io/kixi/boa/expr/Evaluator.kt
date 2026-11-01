@@ -97,8 +97,10 @@ class Evaluator(var env: Environment) {
                 val key = node.keys[i]
                 if (key == null) {
                     val m = eval(node.values[i])
-                    if (m !is BoaDict) throw TypeError("'${Py.typeName(m)}' object is not a mapping")
-                    for ((k, v) in m.entries()) d.setItem(k, v)
+                    // A dict, or a mapping by `keys()` (a `Mapping` subclass, `ChainMap`).
+                    val entries = (m as? BoaDict)?.entries() ?: Methods.mappingEntries(m)
+                        ?: throw TypeError("'${Py.typeName(m)}' object is not a mapping")
+                    for ((k, v) in entries) d.setItem(k, v)
                 } else d.setItem(eval(key), eval(node.values[i]))
             }
             d
@@ -122,10 +124,10 @@ class Evaluator(var env: Environment) {
             for (k in node.keywords) {
                 if (k.name == null) { // **mapping
                     val m = eval(k.value)
-                    if (m !is BoaDict) throw TypeError(
+                    val entries = (m as? BoaDict)?.entries() ?: Methods.mappingEntries(m) ?: throw TypeError(
                         "argument after ** must be a mapping, not ${Py.typeName(m)}"
                     )
-                    for ((key, value) in m.entries()) {
+                    for ((key, value) in entries) {
                         if (key !is String) throw TypeError("keywords must be strings")
                         if (kwargs.containsKey(key)) throw TypeError(
                             "${calleeDesc(f)} got multiple values for keyword argument '$key'"
@@ -248,7 +250,7 @@ class Evaluator(var env: Environment) {
      *
      * `is BoaClass` must precede `is BoaType` — a class *is* a type, and a
      * `when` matches in order. Construction allocates the instance directly
-     * (`__new__` is not consulted in C1, documented) and runs `__init__`
+     * (a class with its own `__new__` goes through [newInstance]) and runs `__init__`
      * found across the MRO with the instance prepended and the full keyword
      * map passed through. A class with no `__init__` anywhere gets CPython's
      * `Person() takes no arguments` when arguments are supplied, and
@@ -281,6 +283,9 @@ class Evaluator(var env: Environment) {
             if (target === PyObject.NO_ATTR) throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
             invokeCallee(target, args, kwargs, pos)
         }
+        // A class with a `__new__` of its own (a namedtuple's, a script's) makes the object with it.
+        is BoaClass if f.lookupOwner("__new__").let { it != null && it !== BoaClass.OBJECT } ->
+            newInstance(f, args, kwargs, pos)
         is BoaClass -> {
             // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
             val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f
@@ -319,6 +324,23 @@ class Evaluator(var env: Environment) {
             }
         }
         else -> throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
+    }
+
+    /**
+     * `C(...)` for a class whose `__new__` is its own, CPython's
+     * `type.__call__`: `__new__` (a static method, given the class) makes the
+     * object; `__init__` then runs with the same arguments only when the
+     * object is an instance of the class. `object`'s `__init__` takes any
+     * arguments here, since `__new__` has had them.
+     */
+    private fun newInstance(f: BoaClass, args: List<Any?>, kwargs: Map<String, Any?>, pos: Int): Any? {
+        val new = f.lookup("__new__").let { (it as? BoaStaticMethod)?.func ?: it }
+        val made = invokeCallee(new, listOf(f) + args, kwargs, pos)
+        if (made !is BoaInstance || !made.cls.isSubclassOf(f)) return made
+        val owner = made.cls.lookupOwner("__init__") ?: return made
+        val result = invokeCallee(owner.dict["__init__"], listOf(made) + args, kwargs, pos)
+        if (result != null) throw TypeError("__init__() should return None, not '${Py.typeName(result)}'")
+        return made
     }
 
     /**

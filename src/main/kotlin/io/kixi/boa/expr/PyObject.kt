@@ -15,6 +15,12 @@ internal interface PyObject {
     /** The type object: what `type(x)` returns and `isinstance` checks. */
     val pyType: BoaType
 
+    /**
+     * The type's name in error messages, CPython's `tp_name`: the type's
+     * name, or with its module for a type written in C (`collections.deque`).
+     */
+    val tpName: String get() = pyType.name
+
     /** `x.name`: a data attribute's value or a bound method, or [NO_ATTR]. */
     fun attr(name: String): Any? = NO_ATTR
 
@@ -57,12 +63,52 @@ internal interface PyObject {
      */
     fun pyFormat(spec: String): String? = null
 
+    /**
+     * `x op other` by this type's own operator (`Counter + Counter`, `deque * 2`),
+     * or [NO_ATTR] when it has none for [other], CPython's NotImplemented.
+     * [reflected] when this object is the right operand (`__radd__`).
+     */
+    fun pyBinary(op: TokenType, other: Any?, reflected: Boolean): Any? = NO_ATTR
+
+    /** `x op= other` in place (`deque += iterable`, `Counter |= c`), or [NO_ATTR] for the binary operator. */
+    fun pyInPlace(op: TokenType, other: Any?): Any? = NO_ATTR
+
+    /** `-x`, `+x`, `~x`, or [NO_ATTR] when the type has no such operator. */
+    fun pyUnary(op: TokenType): Any? = NO_ATTR
+
+    /**
+     * An ordering comparison (`<`, `<=`, `>`, `>=`) with [other] by this type's
+     * own rule, which may be a partial order (Counter's inclusion), or [NO_ATTR]
+     * for the general rules ([pyCompare]).
+     */
+    fun pyRichCompare(op: CmpOp, other: Any?): Any? = NO_ATTR
+
+    /** `reversed(x)`, or null when the type is not reversible. */
+    fun pyReversed(): Any? = null
+
     /** A method of this object: [name] bound to it, with keyword arguments. */
     fun method(name: String, body: (List<Any?>, Map<String, Any?>) -> Any?): BoaBoundMethod =
-        BoaBoundMethod(name, pyType.name, this) { _, args, kwargs, _ -> body(args, kwargs) }
+        BoaBoundMethod(name, tpName, this) { _, args, kwargs, _ -> body(args, kwargs) }
 
     companion object {
         val NO_ATTR = Any()
+
+        /**
+         * `l op r` by the operands' own Kotlin operators ([pyBinary]): the left
+         * operand's, then the right operand's reflected one; [NO_ATTR] when
+         * neither has one for the other operand.
+         */
+        fun binary(op: TokenType, l: Any?, r: Any?): Any? {
+            if (l is PyObject) {
+                val v = l.pyBinary(op, r, reflected = false)
+                if (v !== NO_ATTR) return v
+            }
+            if (r is PyObject && r !== l) {
+                val v = r.pyBinary(op, l, reflected = true)
+                if (v !== NO_ATTR) return v
+            }
+            return NO_ATTR
+        }
     }
 }
 

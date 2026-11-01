@@ -53,12 +53,13 @@ object Py {
         is String -> "str"
         is BoaTuple -> "tuple"
         is List<*> -> "list"
-        is BoaDict -> "dict"
+        // A dict subclass written in Kotlin (`Counter`) reports its own name.
+        is BoaDict -> if (v is PyObject) v.tpName else "dict"
         is BoaSet -> if (v.frozen) "frozenset" else "set"
         is BoaRange -> "range"
         is BoaIterator -> v.pyTypeName
         is io.kixi.boa.BoaHostObject -> v.typeName
-        is BoaDictView -> v.kind.typeName
+        is BoaDictView -> v.typeName
         // ── the class model ─────────────────────────────────────────────────
         // An instance reports its class's plain name: `'Person' object is not
         // callable`. Unqualified even for a nested class (`'B'`, not `'A.B'`)
@@ -82,7 +83,7 @@ object Py {
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.typeName(v)
         is BoaModule -> "module"
         is BoaSuper -> "super"
-        is PyObject -> v.pyType.name
+        is PyObject -> v.tpName
         else -> Bags.typeOf(v)?.name ?: v.javaClass.simpleName
     }
 
@@ -283,7 +284,7 @@ object Py {
             h
         }
         is List<*> -> throw TypeError("unhashable type: 'list'")
-        is BoaDict -> throw TypeError("unhashable type: 'dict'")
+        is BoaDict -> throw TypeError("unhashable type: '${typeName(v)}'")
         is BoaSet -> v.hashCode()
         is BoaDictView -> throw TypeError("unhashable type: '${v.kind.typeName}'")
         is BoaRange -> v.pyHash()
@@ -314,6 +315,17 @@ object Py {
         is PyObject -> v.pyIter() ?: throw TypeError("'${typeName(v)}' object is not iterable")
         is BoaInstance -> SpecialMethods.iterator(v)
         else -> throw TypeError("'${typeName(v)}' object is not iterable")
+    }
+
+    /**
+     * The items of a tuple, or of an instance of a tuple subclass (a
+     * `namedtuple`, [BoaInstance.payload]), where CPython takes any tuple:
+     * `json.dumps`, `%` formatting, `(0,) + p`. Null for anything else.
+     */
+    fun tupleItems(v: Any?): List<Any?>? = when (v) {
+        is BoaTuple -> v.items
+        is BoaInstance -> (v.payload as? BoaTuple)?.items
+        else -> null
     }
 
     // ── repr / str ──────────────────────────────────────────────────────────
@@ -352,7 +364,7 @@ object Py {
             if (v.items.size == 1) "(" + repr(v.items[0]) + ",)"
             else "(" + v.items.joinToString(", ") { repr(it) } + ")"
         is List<*> -> "[" + v.joinToString(", ") { repr(it) } + "]"
-        is BoaDict ->
+        is BoaDict -> if (v is PyObject) v.pyRepr() else
             "{" + v.entries().joinToString(", ") { repr(it.first) + ": " + repr(it.second) } + "}"
         is BoaSet -> when {
             v.frozen && v.size == 0 -> "frozenset()"
@@ -362,7 +374,7 @@ object Py {
         }
         is BoaRange -> v.pyRepr()
         is BoaDictView ->
-            v.kind.typeName + "(" + Py.repr(v.elements()) + ")"
+            v.typeName + "(" + Py.repr(v.elements()) + ")"
         is BoaBoundMethod ->
             String.format(
                 "<built-in method %s of %s object at 0x%016x>",
@@ -373,7 +385,7 @@ object Py {
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaClass -> v.toString()
         is BoaTypeForm -> v.reprText
-        is BoaType -> "<class '" + v.name + "'>"
+        is BoaType -> "<class '" + v.reprName + "'>"
         is BoaFunction ->
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
         is BoaCallable -> "<built-in function " + v.name + ">"
@@ -490,14 +502,22 @@ class BoaTuple(val items: List<Any?>) {
 /**
  * Python `dict`: insertion-ordered, Python key semantics. The first-inserted
  * key object is retained on re-assignment, exactly like CPython.
+ *
+ * Open for the dict subclasses written in Kotlin (`collections.Counter`,
+ * `OrderedDict`, `defaultdict`): each is a dict to every part of the runtime
+ * (`isinstance(c, dict)`, the dict methods, `json.dumps`) and implements
+ * [PyObject] for its own name, repr, methods and operators.
  */
-class BoaDict {
+open class BoaDict {
     private val map = LinkedHashMap<PyKey, Any?>()
 
     val size: Int get() = map.size
 
-    /** `d[key]` — raises Python's `KeyError` (whose message is the key's repr). */
-    fun getItem(key: Any?): Any? {
+    /**
+     * `d[key]`, raising Python's `KeyError` (whose message is the key's repr).
+     * A subclass answers a missing key with its `__missing__` (`defaultdict`).
+     */
+    open fun getItem(key: Any?): Any? {
         val k = PyKey(key)
         if (!map.containsKey(k)) throw KeyError(key)
         return map[k]
@@ -521,6 +541,35 @@ class BoaDict {
         return last.key.v to last.value
     }
 
+    /** Removes and returns the first entry in order (`OrderedDict.popitem(last=False)`). */
+    internal fun popFirstEntry(): Pair<Any?, Any?>? {
+        val first = map.entries.firstOrNull() ?: return null
+        map.remove(first.key)
+        return first.key.v to first.value
+    }
+
+    /**
+     * Moves [key]'s entry to the end, or to the front when not [last]
+     * (`OrderedDict.move_to_end`); false when the key is missing.
+     */
+    internal fun moveToEnd(key: Any?, last: Boolean): Boolean {
+        val k = PyKey(key)
+        if (!map.containsKey(k)) return false
+        val stored = map.keys.first { it == k }
+        val value = map.remove(k)
+        if (last) map[stored] = value
+        else {
+            val rest = LinkedHashMap(map)
+            map.clear()
+            map[stored] = value
+            map.putAll(rest)
+        }
+        return true
+    }
+
+    /** The prefix of the type names of this dict's views: `dict_keys`, or `odict_keys` for an OrderedDict. */
+    internal open val viewPrefix: String get() = "dict"
+
     fun clear() {
         map.clear()
     }
@@ -537,7 +586,8 @@ class BoaDict {
         return out
     }
 
-    fun pyEquals(other: BoaDict): Boolean {
+    /** `==` with another dict; a subclass may add its own rule (an OrderedDict's order). */
+    open fun pyEquals(other: BoaDict): Boolean {
         if (size != other.size) return false
         for ((k, v) in entries()) {
             if (!other.contains(k)) return false
@@ -836,6 +886,9 @@ class BoaDictView(val kind: Kind, val dict: BoaDict) {
     }
 
     val size: Int get() = dict.size
+
+    /** The view's type name: `dict_keys`, or `odict_keys` for an OrderedDict. */
+    val typeName: String get() = dict.viewPrefix + kind.typeName.removePrefix("dict")
 
     /** The current elements, in dict insertion order (computed per use — live). */
     fun elements(): List<Any?> = when (kind) {

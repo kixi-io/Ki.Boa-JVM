@@ -48,6 +48,23 @@ open class BoaTypeForm(
     open fun typeParameters(): List<Any?>? = null
 
     /**
+     * True when a class statement with this form among its bases is built by
+     * [buildClass] (`typing.NamedTuple`, `TypedDict`, CPython's metaclasses
+     * for them) rather than made an ordinary class.
+     */
+    open val buildsClass: Boolean get() = false
+
+    /**
+     * What a class statement binds when a base [buildsClass]: made from the
+     * class's [name], its [bases] as written, the [namespace] its body left
+     * (with `__annotations__`) and its [keywords] (`total=False`); [call]
+     * is the interpreter's call hook.
+     */
+    open fun buildClass(
+        name: String, bases: List<Any?>, namespace: Map<String, Any?>, keywords: Map<String, Any?>, call: BoaCall
+    ): Any? = throw IllegalStateException("$reprText does not build classes")
+
+    /**
      * The form an enforced annotation checks with: `float` inside it accepts
      * an int (PEP 484's numeric tower), and a forward reference (`'Node'`)
      * is looked up by [resolve] the first time it is needed.
@@ -56,6 +73,9 @@ open class BoaTypeForm(
 
     /** Why `isinstance(x, form)` is refused, in CPython's words; null when it is allowed. */
     open val instanceCheckError: String? get() = null
+
+    /** Why `issubclass(c, form)` is refused (a TypedDict class); null when it is answered. */
+    open val subclassCheckError: String? get() = null
 
     override fun toString(): String = reprText
 }
@@ -264,7 +284,7 @@ object Typing {
         val args = if (index is BoaTuple) index.items else listOf(index)
         return when {
             t is BoaTypeForm -> t.parameterize(args)
-            t in GENERIC_BUILTINS -> GenericAlias(t, args)
+            t in GENERIC_BUILTINS || t is LibraryType -> GenericAlias(t, args)
             t is BoaClass -> classSubscript(t, index, args)
             else -> throw TypeError("type '${t.name}' is not subscriptable")
         }
@@ -354,7 +374,7 @@ object Typing {
         a is BoaTypeForm -> a.reprText
         a is BoaClass && a.module == null && a.dict["__module__"] is String && a.dict["__module__"] != "builtins" ->
             "${a.dict["__module__"]}.${a.name}"
-        a is BoaType -> a.name
+        a is BoaType -> a.reprName
         a is BoaTuple && a.items.isEmpty() -> "()"
         a is List<*> && a !is BoaTuple -> a.joinToString(", ", "[", "]") { argRepr(it) }
         else -> Py.repr(a)
@@ -417,55 +437,25 @@ object Typing {
 
     private fun isCallable(v: Any?): Boolean = when (v) {
         is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType,
-        is BoaStaticMethod, is BoaClassMethod -> true
+        is BoaStaticMethod, is BoaClassMethod, is PyCallable -> true
         is BoaInstance -> v.cls.lookup("__call__") != null
         else -> false
     }
 
     private fun has(v: Any?, method: String): Boolean = v is BoaInstance && v.cls.lookup(method) != null
 
-    internal fun isIterable(v: Any?): Boolean = when (v) {
-        is String, is List<*>, is BoaDict, is BoaSet, is BoaRange, is BoaIterator, is BoaDictView -> true
-        is BoaInstance -> has(v, "__iter__") || has(v, "__getitem__")
-        is PyObject -> v.pyIter() != null
-        else -> false
-    }
-
-    private fun isIterator(v: Any?): Boolean = when (v) {
-        is BoaIterator, is PyIterator -> true
-        is BoaInstance -> has(v, "__next__") && has(v, "__iter__")
-        else -> false
-    }
-
-    private fun isSized(v: Any?): Boolean = when (v) {
-        is String, is List<*>, is BoaDict, is BoaSet, is BoaRange, is BoaDictView -> true
-        is BoaInstance -> has(v, "__len__")
-        is PyObject -> v.pyLen() != null
-        else -> false
-    }
-
-    private fun isContainer(v: Any?): Boolean = when (v) {
-        is String, is List<*>, is BoaDict, is BoaSet, is BoaRange, is BoaDictView -> true
-        is BoaInstance -> has(v, "__contains__")
-        is PyObject -> v is BoaBytes || v.pyContains(null) != null
-        else -> false
-    }
-
-    private fun isSequence(v: Any?): Boolean = v is String || v is List<*> || v is BoaRange || v is BoaBytes
-
-    private fun isHashable(v: Any?): Boolean = try {
-        Py.hash(v); true
-    } catch (e: TypeError) {
-        false
-    }
-
-    /** A typing alias of a builtin container: `List`, bare (`typing.List`) or subscripted (`typing.List[int]`). */
-    private fun alias(name: String, origin: BoaType): SpecialForm = SpecialForm(
+    /**
+     * A typing alias of a builtin container: `List`, bare (`typing.List`) or
+     * subscripted (`typing.List[int]`). Calling it is an error, except for
+     * the `collections` types ([instantiable]: `typing.Deque()` is a deque).
+     */
+    private fun alias(name: String, origin: BoaType, instantiable: Boolean = false): SpecialForm = SpecialForm(
         name, "typing.$name", { origin.matches(it) }, instanceError = null,
         params = { args -> GenericAlias(origin, args, name) },
         formType = "typing._GenericAlias",
-        constructKw = { _, _, _ ->
-            throw TypeError("Type $name cannot be instantiated; use ${origin.name}() instead")
+        constructKw = { args, kwargs, call ->
+            if (!instantiable) throw TypeError("Type $name cannot be instantiated; use ${origin.name}() instead")
+            origin.constructKw!!(args, kwargs, call)
         }
     )
 
@@ -570,24 +560,18 @@ object Typing {
         for ((n, t) in listOf("List" to Builtins.LIST, "Dict" to Builtins.DICT, "Set" to Builtins.SET,
             "Tuple" to Builtins.TUPLE, "Type" to Builtins.TYPE, "FrozenSet" to Builtins.FROZENSET)) m[n] = alias(n, t)
         m["Text"] = Builtins.STR
+        // The collection ABCs check as `collections.abc`'s classes of the same names do (Abcs).
         m["Callable"] = abc("Callable", ::isCallable)
-        m["Iterable"] = abc("Iterable", ::isIterable)
-        m["Iterator"] = abc("Iterator", ::isIterator)
-        m["Generator"] = abc("Generator") { it is BoaGenerator }
-        m["Sized"] = abc("Sized", ::isSized)
-        m["Container"] = abc("Container", ::isContainer)
-        m["Collection"] = abc("Collection") { isSized(it) && isIterable(it) && isContainer(it) }
-        m["Reversible"] = abc("Reversible") { isSequence(it) || it is BoaDict || has(it, "__reversed__") }
-        m["Sequence"] = abc("Sequence", ::isSequence)
-        m["MutableSequence"] = abc("MutableSequence") { it is MutableList<*> && it !is BoaTuple }
-        m["Mapping"] = abc("Mapping") { it is BoaDict }
-        m["MutableMapping"] = abc("MutableMapping") { it is BoaDict }
-        m["AbstractSet"] = abc("AbstractSet") { it is BoaSet }
-        m["MutableSet"] = abc("MutableSet") { it is BoaSet && !it.frozen }
-        m["Hashable"] = abc("Hashable", ::isHashable)
-        m["KeysView"] = abc("KeysView") { it is BoaDictView && it.kind == BoaDictView.Kind.KEYS }
-        m["ValuesView"] = abc("ValuesView") { it is BoaDictView && it.kind == BoaDictView.Kind.VALUES }
-        m["ItemsView"] = abc("ItemsView") { it is BoaDictView && it.kind == BoaDictView.Kind.ITEMS }
+        for (n in listOf("Iterable", "Iterator", "Generator", "Sized", "Container", "Collection", "Reversible",
+            "Sequence", "MutableSequence", "Mapping", "MutableMapping", "MutableSet", "Hashable", "KeysView",
+            "ValuesView", "ItemsView", "MappingView", "ByteString", "Awaitable", "Coroutine", "AsyncIterable",
+            "AsyncIterator", "AsyncGenerator")) m[n] = abc(n) { Abcs.isInstance(n, it) }
+        m["AbstractSet"] = abc("AbstractSet") { Abcs.isInstance("Set", it) }
+        // The `collections` types: `typing.Deque[int]` is `collections.deque[int]`.
+        for ((n, t) in listOf("Deque" to CollectionsModule.DEQUE, "DefaultDict" to CollectionsModule.DEFAULT_DICT,
+            "OrderedDict" to CollectionsModule.ORDERED_DICT, "Counter" to CollectionsModule.COUNTER)) m[n] = alias(n, t, true)
+        m["NamedTuple"] = NamedTupleForm()
+        m["TypedDict"] = TypedDictForm.ROOT
         m["SupportsInt"] = abc("SupportsInt") { it is BigInteger || it is Double || it is Boolean || has(it, "__int__") }
         m["SupportsFloat"] = abc("SupportsFloat") { it is BigInteger || it is Double || it is Boolean || has(it, "__float__") }
         m["SupportsIndex"] = abc("SupportsIndex") { it is BigInteger || it is Boolean || has(it, "__index__") }
