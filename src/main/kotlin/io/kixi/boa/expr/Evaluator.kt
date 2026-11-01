@@ -170,9 +170,8 @@ class Evaluator(var env: Environment) {
         // the parser produces TypeRule only under KI_SYNTAX.
         is TypeRule -> {
             val baseVal = eval(node.type)
-            val base = baseVal as? BoaType ?: throw TypeError(
-                "annotations must be types, not '${Py.typeName(baseVal)}'"
-            )
+            if (baseVal is String) throw TypeError("annotations must be types, not 'str'")
+            val base = Typing.annotationType(baseVal) { throw TypeError("annotations must be types, not 'str'") }
             BoaRule(base, node.constraint.kind, node.constraint.cmpOp, eval(node.constraint.expr))
         }
 

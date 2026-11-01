@@ -139,7 +139,7 @@ data class Assign(val targets: List<Node>, val value: Node) : Stmt
  * later assignments to [target] must satisfy it. In the Python-subset mode the
  * annotation is evaluated and discarded, exactly like CPython at module level.
  */
-data class AnnAssign(val target: Name, val annotation: Node, val value: Node?) : Stmt
+data class AnnAssign(val target: Node, val annotation: Node, val value: Node?) : Stmt
 
 /** Augmented assignment, e.g. `x += 1` or `d['k'] //= 2`. [op] is the base operator. */
 data class AugAssign(val target: Node, val op: TokenType, val value: Node, val pos: Int) : Stmt

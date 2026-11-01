@@ -1,0 +1,106 @@
+=== case 0 ===
+list[int]
+dict[str, list[float]]
+tuple[int, ...]
+tuple[()]
+type[int]
+(set[str], list[list[int]])
+int | None
+int | str | None
+None | int
+int | str | float
+<class 'int'>
+True
+(True, False)
+('GenericAlias', 'UnionType')
+[1, 2]
+{'a': 1}
+=== case 1 ===
+typing.Optional[int]
+typing.Union[int, str]
+typing.Optional[int]
+typing.Union[int, str, NoneType]
+<class 'int'>
+typing.Optional[typing.List[int]]
+(typing.List[int], typing.Dict[str, int], typing.Tuple[int, ...], typing.Set[str], typing.Type[int])
+(typing.List, typing.Dict, typing.Any)
+typing.Callable[[int, str], bool]
+typing.Callable[..., int]
+typing.Literal['r', 'w', 1, True, None]
+(typing.Final[int], typing.ClassVar[list[int]], typing.Annotated[float, 'mM'])
+(True, True)
+True
+=== case 2 ===
+2.0
+2.0
+(20, 5.0, 10)
+start None
+end 2
+(5, 0, None)
+{'xs': list[float], 'return': <class 'float'>}
+{'msg': <class 'str'>, 'level': int | None, 'return': None}
+{'items': dict[str, list[int]], 'default': <class 'int'>, 'return': int | None}
+{}
+=== case 3 ===
+(1, None)
+1
+5
+['a']
+{'x': <class 'float'>, 'y': int | None, 'z': list[str]}
+=== case 4 ===
+(3, 0.0, [], {})
+{'x': <class 'float'>, 'y': <class 'float'>, 'label': <class 'str'>}
+(0.0, 'origin')
+(True, True)
+=== case 5 ===
+[3, 2, 1]
+{'value': <class 'int'>, 'return': 'Node'}
+=== case 6 ===
+3
+{'left': 'Tree | None', 'right': 'Optional[Tree]', 'return': 'None'}
+20
+{'amount': 'Decimal', 'rate': 'float', 'return': 'Decimal'}
+3
+{'count': 'Undefined'}
+False
+=== case 7 ===
+(~T, ~K, ~N)
+(2, 1)
+(~T,)
+('a', (~K, ~T))
+5
+[0, 1, 2]
+=== case 8 ===
+True
+True
+True
+True
+TypeError: isinstance() argument 2 cannot be a parameterized generic
+True
+(True, False, True, True)
+(True, False)
+True
+TypeError: typing.Any cannot be used with isinstance()
+=== case 9 ===
+Ellipsis
+(True, True, True)
+<class 'ellipsis'>
+'ellipsis'
+(None, None)
+[1, Ellipsis, 3]
+('Ellipsis', 'Ellipsis')
+=== case 10 ===
+'3'
+5
+(5, 6)
+((<class 'str'>, <class 'int'>), <class 'dict'>)
+(<class 'int'>, <class 'NoneType'>)
+(<class 'int'>, <class 'str'>)
+('a', 'b')
+((), None)
+=== case 11 ===
+TypeError: type 'int' is not subscriptable
+TypeError: 'int' object is not subscriptable
+list[int, str]
+TypeError: typing.Optional requires a single type. Got (<class 'int'>, <class 'str'>).
+TypeError: Cannot take a Union of no types.

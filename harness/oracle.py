@@ -13,13 +13,16 @@ def run_repl_case(idx, lines):
     print(f"=== case {idx} ===")
     ns = {}
     buf = []
+    # One compiler per case: like CPython's interactive console, it keeps a
+    # `from __future__ import ...` in force for the inputs after it.
+    compiler = codeop.CommandCompiler()
     for line in list(lines) + [""]:          # trailing blank flushes an open block
         if not buf and not line.strip():
             continue
         buf.append(line)
         src = "\n".join(buf)
         try:
-            code = codeop.compile_command(src, "<stdin>", "single")
+            code = compiler(src, "<stdin>", "single")
         except BaseException as e:
             buf = []
             kind = type(e).__name__

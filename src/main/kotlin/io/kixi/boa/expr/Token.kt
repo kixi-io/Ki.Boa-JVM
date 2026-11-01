@@ -46,6 +46,7 @@ enum class TokenType {
     DOT,        // .   (attribute access, e.g. xs.append)
 
     // Range literals (Boa extension — KI_SYNTAX)
+    ELLIPSIS,   // ... (Python's Ellipsis)
     DOTDOT,     // ..  (inclusive range, e.g. 1..10)
     DOTDOTLT,   // ..< (exclusive-end range, e.g. 0..<10)
 

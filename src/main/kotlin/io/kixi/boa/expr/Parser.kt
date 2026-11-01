@@ -100,7 +100,7 @@ class Parser(
         private val EXPR_START = setOf(
             TokenType.NAME, TokenType.INT, TokenType.FLOAT, TokenType.STRING,
             TokenType.FSTRING, TokenType.QUANTITY, TokenType.BAG_LITERAL, TokenType.BYTES,
-            TokenType.TRUE, TokenType.FALSE, TokenType.NONE,
+            TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.ELLIPSIS,
             TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE,
             TokenType.MINUS, TokenType.PLUS, TokenType.TILDE, TokenType.NOT,
             TokenType.LAMBDA, TokenType.LANG_BLOCK
@@ -880,7 +880,7 @@ class Parser(
                 for (t in s.targets) targetNames(t, bound)
                 expr(s.value)
             }
-            is AnnAssign -> bound.add(s.target.id)
+            is AnnAssign -> (s.target as? Name)?.let { bound.add(it.id) }
             is AugAssign -> {
                 if (s.target is Name) bound.add((s.target as Name).id)
                 expr(s.value)
@@ -1309,8 +1309,14 @@ class Parser(
                 Assign(targets, value)
             }
             t.type == TokenType.COLON -> {
-                val target = first as? Name
-                    ?: throw SyntaxError("only simple names can have type annotations", t.pos)
+                // `x: int`, and `self.count: int = 0` / `grid[0]: str = ""`,
+                // which assign without declaring anything.
+                val target = when (first) {
+                    is Name, is Attribute, is Subscript -> first
+                    is TupleLit -> throw SyntaxError("only single target (not tuple) can be annotated", t.pos)
+                    is ListLit -> throw SyntaxError("only single target (not list) can be annotated", t.pos)
+                    else -> throw SyntaxError("illegal target for annotation", t.pos)
+                }
                 next()
                 val annotation = annotationExpr()
                 val value = if (peek().type == TokenType.ASSIGN) {
@@ -1906,6 +1912,7 @@ class Parser(
             TokenType.TRUE -> { next(); Literal(true) }
             TokenType.FALSE -> { next(); Literal(false) }
             TokenType.NONE -> { next(); Literal(null) }
+            TokenType.ELLIPSIS -> { next(); Literal(BoaEllipsis) }
             TokenType.NAME -> {
                 next()
                 Name(tok.value as String, tok.pos)
@@ -2233,7 +2240,7 @@ class Parser(
     private fun startsExpression(t: TokenType): Boolean = when (t) {
         TokenType.INT, TokenType.FLOAT, TokenType.STRING, TokenType.FSTRING, TokenType.QUANTITY,
         TokenType.BAG_LITERAL, TokenType.LANG_BLOCK, TokenType.BYTES, TokenType.NAME,
-        TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.NOT,
+        TokenType.TRUE, TokenType.FALSE, TokenType.NONE, TokenType.ELLIPSIS, TokenType.NOT,
         TokenType.PLUS, TokenType.MINUS, TokenType.TILDE, TokenType.LAMBDA,
         TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> true
         else -> false

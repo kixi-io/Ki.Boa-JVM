@@ -736,6 +736,7 @@ class Lexer(private val src: String) {
             '⚭' -> single(TokenType.COMBINE)   // ⚭
 
             '.' -> when {
+                peek(1) == '.' && peek(2) == '.' -> triple(TokenType.ELLIPSIS)
                 peek(1) == '.' && peek(2) == '<' -> triple(TokenType.DOTDOTLT)
                 peek(1) == '.' -> dbl(TokenType.DOTDOT)
                 else -> single(TokenType.DOT)

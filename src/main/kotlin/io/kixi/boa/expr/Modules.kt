@@ -82,6 +82,8 @@ object Modules {
         register("os.path") { OsModule.path() }
         register("ki.io") { KiIO.attributes() }
         register("ki.kd") { BoaTag.module() }
+        register("typing") { Typing.module() }
+        register("__future__") { Typing.futureModule() }
     }
 
     /**
@@ -107,7 +109,25 @@ object Modules {
     /** True when `import [name]` would find a module (or package). */
     internal fun exists(name: String): Boolean =
         factories.containsKey(name) || hasSubmodules(name) || name == "ki" ||
-                bagName(name)?.let { it in io.kixi.types.TypeBags.available } == true
+                bagName(name)?.let { it in io.kixi.types.TypeBags.available } == true ||
+                librarySource(name) != null
+
+    private val librarySources = ConcurrentHashMap<String, java.util.Optional<String>>()
+
+    /**
+     * The source of a standard library module written in Boa itself
+     * (`itertools`, `functools`): the resource `io/kixi/boa/lib/<name>.boa`,
+     * or null. These load after the Kotlin modules registered here, so a
+     * name is either one or the other; a Boa-source module may import a
+     * Kotlin helper (`_collections`), as CPython's `collections` imports
+     * `_collections`. Read once per process; each interpreter runs its own
+     * copy, so module state never leaks between interpreters.
+     */
+    internal fun librarySource(name: String): String? = librarySources.computeIfAbsent(name) {
+        val text = Modules::class.java.getResourceAsStream("/io/kixi/boa/lib/${name.replace('.', '/')}.boa")
+            ?.use { String(it.readAllBytes(), Charsets.UTF_8) }
+        java.util.Optional.ofNullable(text)
+    }.orElse(null)
 
     /** A new module object for [name], or null when no module of that name exists. */
     internal fun create(name: String): BoaModule? {

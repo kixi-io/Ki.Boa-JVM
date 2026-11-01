@@ -65,8 +65,11 @@ class VariablesAndTypingSpec : FunSpec({
             boa.exec("b") shouldBe listOf("True")
         }
 
-        test("int does not satisfy a float annotation (isinstance semantics)") {
-            shouldThrow<TypeError> { Interpreter().exec("f: float = 1") }
+        test("int satisfies a float annotation (PEP 484's numeric tower) and stays an int") {
+            val boa = Interpreter()
+            boa.exec("f: float = 1")
+            boa.exec("f, type(f).__name__, isinstance(f, float)") shouldBe listOf("(1, 'int', False)")
+            shouldThrow<TypeError> { boa.exec("f = '1.0'") }
         }
 
         test("bare annotation declares the constraint without binding") {

@@ -149,6 +149,33 @@ class Environment(
             return e
         }
 
+    /**
+     * True under `from __future__ import annotations` in this frame's module
+     * (PEP 563): annotations are kept as their source text, and enforcement
+     * looks them up when it first needs them.
+     */
+    internal val annotationsDeferred: Boolean
+        get() {
+            var e: Environment = this
+            while (!e.isModule) e = e.parent ?: break
+            return (e.vars["annotations"] as? Typing.FutureFeature)?.featureName == "annotations"
+        }
+
+    /** Evaluates [text], an annotation's source (a forward reference such as `'Node'`), in this frame. */
+    internal fun evalText(text: String): Any? = owner.evalTextIn(this, text)
+
+    /**
+     * Records `name: annotation` in `__annotations__` at module and class
+     * level, as CPython does (dataclasses read a class's); a function's local
+     * annotations are not recorded.
+     */
+    internal fun recordAnnotation(name: String, annotation: Any?) {
+        if (!isModule && classBodyFunctions == null) return
+        val target = declarationsTo ?: this
+        val annotations = target.vars.getOrPut("__annotations__") { BoaDict() } as? BoaDict ?: return
+        annotations.setItem(name, annotation)
+    }
+
     /** True when [name] is one of this frame's locals (bound or not yet). */
     internal fun hasLocal(name: String): Boolean =
         name in localNames || vars.containsKey(name)
@@ -275,8 +302,7 @@ class Environment(
             if (hasValue) vars[name] = value
             return
         }
-        val t = annotation as? BoaType
-            ?: throw TypeError("annotations must be types, not '${Py.typeName(annotation)}'")
+        val t = Typing.annotationType(annotation) { text -> evalText(text) }
         declared[name] = t
         if (hasValue) {
             if (!t.matches(value)) throw assignFailure(name, t, value)
@@ -906,9 +932,12 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         if (parent != null && !parent.isPackage) throw ImportError(
             "ModuleNotFoundError", "No module named '$name'; '${parent.name}' is not a package"
         )
-        if (parent?.location == null) Modules.create(name)?.let { module ->
-            register(name, module, parent)
-            return module
+        if (parent?.location == null) {
+            Modules.create(name)?.let { module ->
+                register(name, module, parent)
+                return module
+            }
+            Modules.librarySource(name)?.let { return loader.loadLibrary(name, it, parent) }
         }
         if (fileAccess) loader.load(name, parent)?.let { return it }
         throw ImportError("ModuleNotFoundError", "No module named '$name'")
@@ -1185,10 +1214,24 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 for (target in stmt.targets) assignTo(target, value)
             }
             is AnnAssign -> {
-                val annotation = evaluator.eval(stmt.annotation)
+                // A local variable's annotation is never evaluated in CPython
+                // (PEP 526); Boa evaluates it when it enforces it.
+                val topLevel = env.isModule || env.classBodyFunctions != null
+                val target = stmt.target
+                if (target !is Name) {
+                    // `self.count: int = 0`: the annotation is evaluated at
+                    // module and class level only, nothing is recorded or
+                    // enforced, and the value is assigned as by `=`.
+                    if (topLevel) annotationValue(stmt.annotation)
+                    stmt.value?.let { assignTo(target, evaluator.eval(it)) }
+                    return
+                }
+                val annotation = if (topLevel || capabilities.has(BoaFeature.TYPE_ENFORCEMENT))
+                    annotationValue(stmt.annotation) else null
                 val hasValue = stmt.value != null
                 val value = if (hasValue) evaluator.eval(stmt.value!!) else null
-                env.assignAnnotated(stmt.target.id, annotation, value, hasValue)
+                if (topLevel) env.recordAnnotation(target.id, annotation)
+                env.assignAnnotated(target.id, annotation, value, hasValue)
             }
             is AugAssign -> {
                 val current = when (val t = stmt.target) {
@@ -1220,6 +1263,30 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     // ── functions ───────────────────────────────────────────────────────────
+
+    /**
+     * An annotation's value: evaluated, or under `from __future__ import
+     * annotations` its source text (PEP 563), unless it is a shape whose
+     * text Boa does not keep ([Typing.unparse]), which is evaluated.
+     */
+    private fun annotationValue(node: Node): Any? =
+        if (env.annotationsDeferred) Typing.unparse(node) ?: evaluator.eval(node) else evaluator.eval(node)
+
+    /** True for a body that is only `...`, after an optional docstring: a stub. */
+    private fun isStub(body: List<Stmt>): Boolean {
+        val rest = if ((body.firstOrNull() as? ExprStmt)?.expr.let { it is Literal && it.value is String }) body.drop(1) else body
+        return rest.size == 1 && ((rest[0] as? ExprStmt)?.expr as? Literal)?.value === BoaEllipsis
+    }
+
+    /** Evaluates [text], an annotation's source, in [frame]: how a forward reference is looked up. */
+    internal fun evalTextIn(frame: Environment, text: String): Any? {
+        val stmts = Parser.parseModule(text.trim(), capabilities.has(BoaFeature.KI_SYNTAX))
+        val expr = (stmts.singleOrNull() as? ExprStmt)?.expr
+            ?: throw SyntaxError("Forward reference must be an expression -- got ${Py.repr(text)}")
+        var result: Any? = null
+        inFrame(frame, capabilities) { result = evaluator.eval(expr) }
+        return result
+    }
 
     /** Executes a `def`: evaluates annotations/defaults now, binds the function. */
     private fun defineFunction(stmt: FunctionDef) {
@@ -1265,27 +1332,31 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         // it is later called. `*args` / `**kwargs` annotations are evaluated
         // and discarded in every mode (per-element enforcement is a deferred
         // design question, recorded in the C1 doc).
+        // An annotation becomes the type enforcement checks with through
+        // Typing.annotationType: `-> None` is NoneType, `float` takes ints,
+        // and a string (or, under `from __future__ import annotations`,
+        // every annotation) is looked up in this frame when first needed.
         val enforce = capabilities.has(BoaFeature.TYPE_ENFORCEMENT)
+        val defSite = env
+        val resolve: (String) -> Any? = { text -> defSite.evalText(text) }
+        val annotations = BoaDict()
         val defaults = LinkedHashMap<String, Any?>()
         val paramTypes = LinkedHashMap<String, BoaType>()
         for (p in stmt.params) {
-            val ann = p.annotation?.let { evaluator.eval(it) }
+            val ann = p.annotation?.let { annotationValue(it) }
+            if (p.annotation != null) annotations.setItem(p.name, ann)
             if (enforce && p.annotation != null &&
                 (p.kind == ParamKind.POSITIONAL || p.kind == ParamKind.KEYWORD_ONLY)
             ) {
-                paramTypes[p.name] = ann as? BoaType ?: throw TypeError(
-                    "annotations must be types, not '${Py.typeName(ann)}'"
-                )
+                paramTypes[p.name] = Typing.annotationType(ann, resolve)
             }
             if (p.default != null) defaults[p.name] = evaluator.eval(p.default)
         }
-        val retAnn = stmt.returns?.let { evaluator.eval(it) }
-        val returnType =
-            if (enforce && stmt.returns != null) {
-                retAnn as? BoaType ?: throw TypeError(
-                    "annotations must be types, not '${Py.typeName(retAnn)}'"
-                )
-            } else null
+        val retAnn = stmt.returns?.let { annotationValue(it) }
+        if (stmt.returns != null) annotations.setItem("return", retAnn)
+        // A stub (`def area(self) -> float: ...`, a protocol's or an abstract
+        // method's body) promises nothing, so its return is not checked.
+        val returnType = if (enforce && stmt.returns != null && !isStub(stmt.body)) Typing.annotationType(retAnn, resolve) else null
 
         // In a class body the frame carries a qualname prefix (`Person`), so
         // methods report as `Person.greet` in reprs and call errors; and the
@@ -1308,6 +1379,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             }
         }
         val fn = BoaFunction(stmt.name, stmt, defaults, env.closureBase, qualname, paramTypes, returnType)
+        fn.annotations = annotations
         env.classBodyFunctions?.add(fn)
         return fn
     }
@@ -1535,12 +1607,24 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         )
 
         val bases = ArrayList<BoaClass>()
+        // A typing form among the bases stands for the classes it names
+        // (`Stack[int]` is Stack; `Generic[T]` and `Protocol` add none) and
+        // may make the class generic, recorded as `__parameters__`.
+        var typeParams: MutableList<Any?>? = null
+        fun addBase(v: Any?) {
+            if (v !is BoaTypeForm) return run { bases.add(asBase(v)) }
+            bases.addAll(v.classBases() ?: throw TypeError("Cannot subclass ${v.reprText}"))
+            v.typeParameters()?.let { ps ->
+                val all = typeParams ?: ArrayList<Any?>().also { typeParams = it }
+                for (p in ps) if (all.none { it === p }) all.add(p)
+            }
+        }
         for (b in stmt.bases) {
             if (b is Starred) {
                 val it = Py.iterator(evaluator.eval(b.value))
-                while (it.hasNext()) bases.add(asBase(it.next()))
+                while (it.hasNext()) addBase(it.next())
             } else {
-                bases.add(asBase(evaluator.eval(b)))
+                addBase(evaluator.eval(b))
             }
         }
         for (i in bases.indices) for (j in i + 1 until bases.size) {
@@ -1555,6 +1639,8 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             opaqueToClosures = !capabilities.has(BoaFeature.CLASS_SCOPE),
             qualnamePrefix = prefix
         )
+        // As in CPython, the namespace starts with the module's name.
+        frame.varsMap()["__module__"] = env.moduleVar("__name__") ?: "__main__"
         val saved = env
         env = frame
         try {
@@ -1563,6 +1649,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             env = saved
         }
 
+        typeParams?.let { frame.varsMap().putIfAbsent("__parameters__", BoaTuple(it)) }
         val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
         cls.call = evaluator.callHook
         for (fn in frame.classBodyFunctions!!) fn.definingClass = cls

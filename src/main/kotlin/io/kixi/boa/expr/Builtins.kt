@@ -199,6 +199,9 @@ object Builtins {
         return BoaSuper(type as BoaClass, obj)
     }
 
+    /** The types of typing's forms (`types.GenericAlias`, `types.UnionType`), by name. */
+    private val formTypes = java.util.concurrent.ConcurrentHashMap<String, BoaType>()
+
     fun typeOf(v: Any?): BoaType = when (v) {
         null -> NONE_TYPE
         is Boolean -> BOOL
@@ -222,6 +225,9 @@ object Builtins {
         is BoaSuper -> SUPER
         is PyObject -> v.pyType
         is io.kixi.boa.BoaHostObject -> io.kixi.boa.BoaHostObject.typeFor(v.typeName)
+        is BoaTypeForm -> formTypes.computeIfAbsent(v.formType) { n ->
+            BoaClass(n.substringAfterLast('.'), listOf(BoaClass.OBJECT), LinkedHashMap(), module = n.substringBeforeLast('.'))
+        }
         // An instance's type is its class. A BoaClass itself, being a
         // BoaType, falls through to TYPE below — `type(Person)` is
         // `<class 'type'>`, exactly right until metaclasses exist.
@@ -973,12 +979,15 @@ object Builtins {
 
     private val ISINSTANCE = BoaCallable("isinstance", 2, 2) { args ->
         val v = args[0]
+        fun check(t: BoaType): Boolean {
+            (t as? BoaTypeForm)?.instanceCheckError?.let { throw TypeError(it) }
+            return t.matches(v)
+        }
         when (val t = args[1]) {
-            is BoaType -> t.matches(v)
+            is BoaType -> check(t)
             is BoaTuple -> t.items.any { item ->
-                (item as? BoaType
+                check(item as? BoaType
                     ?: throw TypeError("isinstance() arg 2 must be a type, a tuple of types, or a union"))
-                    .matches(v)
             }
             else -> throw TypeError("isinstance() arg 2 must be a type, a tuple of types, or a union")
         }
@@ -1439,7 +1448,8 @@ object Builtins {
         "hasattr" to HASATTR, "delattr" to DELATTR,
         "callable" to CALLABLE, "id" to ID,
         "issubclass" to ISSUBCLASS, "super" to SUPER,
-        "bytes" to BYTES, "open" to Open.OPEN
+        "bytes" to BYTES, "open" to Open.OPEN,
+        "Ellipsis" to BoaEllipsis
     ).apply { putAll(Exceptions.builtins) }
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

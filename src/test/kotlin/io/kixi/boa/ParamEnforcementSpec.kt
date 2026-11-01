@@ -110,9 +110,21 @@ class ParamEnforcementSpec : FunSpec({
 
         test("a non-type parameter annotation is rejected") {
             val e = shouldThrow<TypeError> {
-                runBoa("""def f(x: "hint"): pass""")
+                runBoa("""def f(x: 3.5): pass""")
             }
-            e.detail shouldBe "annotations must be types, not 'str'"
+            e.detail shouldBe "annotations must be types, not 'float'"
+        }
+
+        test("a string annotation is a forward reference, looked up at the first call") {
+            val e = shouldThrow<TypeError> {
+                runBoa("""
+                    def f(x: "Plate") -> "Plate": return x
+                    class Plate: pass
+                    f(Plate())
+                    f(3)
+                """.trimIndent())
+            }
+            e.detail shouldBe "can't pass value of type 'int' to param 'x: Plate' of f()"
         }
 
         test("a non-type return annotation is rejected") {

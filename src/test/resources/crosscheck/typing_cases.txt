@@ -1,0 +1,220 @@
+#===
+list[int]
+dict[str, list[float]]
+tuple[int, ...]
+tuple[()]
+type[int]
+set[str], list[list[int]]
+int | None
+int | str | None
+None | int
+(int | str) | (str | float)
+int | int
+int | None == None | int
+list[int] == list[int], list[int] == list[str]
+type(list[int]).__name__, type(int | None).__name__
+list[int]([1, 2])
+dict[str, int](a=1)
+#===
+from typing import Optional, Union, List, Dict, Tuple, Set, Any, Callable, Literal, Final, ClassVar, Annotated, Type
+Optional[int]
+Union[int, str]
+Union[int, None]
+Union[int, str, None]
+Union[int]
+Optional[List[int]]
+List[int], Dict[str, int], Tuple[int, ...], Set[str], Type[int]
+List, Dict, Any
+Callable[[int, str], bool]
+Callable[..., int]
+Literal['r', 'w', 1, True, None]
+Final[int], ClassVar[list[int]], Annotated[float, 'mM']
+Optional[int] == Union[int, None], Union[int, str] == Union[str, int]
+int | None == Optional[int]
+#===
+def mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs)
+
+mean([1, 2, 3])
+mean([1.5, 2.5])
+def scale(c: float, factor: float = 10) -> float:
+    return c * factor
+
+scale(2), scale(2.5, 2), scale(True)
+def log(msg: str, level: int | None = None) -> None:
+    print(msg, level)
+
+log('start')
+log('end', 2)
+def first(items: dict[str, list[int]], default: int = 0) -> int | None:
+    for k in items:
+        return items[k][0] if items[k] else default
+    return None
+
+first({'a': [5]}), first({'a': []}), first({})
+mean.__annotations__
+log.__annotations__
+first.__annotations__
+def bare(x, y): return x
+
+bare.__annotations__
+#===
+from typing import Optional, List
+def find(names: List[str], target: str) -> Optional[int]:
+    for i, n in enumerate(names):
+        if n == target:
+            return i
+    return None
+
+find(['a', 'b'], 'b'), find(['a'], 'z')
+x: float = 1
+x
+y: int | None = None
+y
+y = 5
+y
+z: list[str] = []
+z.append('a')
+z
+__annotations__
+#===
+class Point:
+    x: float
+    y: float = 0.0
+    label: str = 'origin'
+    def __init__(self, x: float, y: float = 0.0) -> None:
+        self.x: float = x
+        self.y = y
+        self.tags: list[str] = []
+        self.meta: dict[str, int] = {}
+
+p = Point(3)
+p.x, p.y, p.tags, p.meta
+Point.__annotations__
+Point.y, Point.label
+hasattr(p, 'x'), hasattr(p, 'tags')
+#===
+class Node:
+    def __init__(self, value: int, next: 'Node | None' = None) -> None:
+        self.value = value
+        self.next = next
+    def push(self, value: int) -> 'Node':
+        return Node(value, self)
+    def values(self) -> 'list[int]':
+        out = []
+        n = self
+        while n is not None:
+            out.append(n.value)
+            n = n.next
+        return out
+
+Node(1).push(2).push(3).values()
+Node.push.__annotations__
+#===
+from __future__ import annotations
+from typing import Optional, TYPE_CHECKING
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+class Tree:
+    def __init__(self, left: Tree | None = None, right: Optional[Tree] = None) -> None:
+        self.left = left
+        self.right = right
+    def depth(self) -> int:
+        l = self.left.depth() if self.left else 0
+        r = self.right.depth() if self.right else 0
+        return 1 + max(l, r)
+
+Tree(Tree(), Tree(Tree())).depth()
+Tree.__init__.__annotations__
+def price(amount: Decimal, rate: float = 1) -> Decimal:
+    return amount * rate
+
+price(10, 2)
+price.__annotations__
+count: Undefined = 3
+count
+__annotations__
+TYPE_CHECKING
+#===
+from typing import TypeVar, Generic, Iterator
+T = TypeVar('T')
+K = TypeVar('K', bound=str)
+N = TypeVar('N', int, float)
+T, K, N
+class Stack(Generic[T]):
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, item: T) -> None:
+        self.items.append(item)
+    def pop(self) -> T:
+        return self.items.pop()
+    def size(self) -> int:
+        return len(self.items)
+
+s = Stack[int]()
+s.push(1)
+s.push(2)
+s.pop(), s.size()
+Stack.__parameters__
+class Pair(Generic[K, T]):
+    def __init__(self, key: K, value: T) -> None:
+        self.key, self.value = key, value
+
+Pair('a', 1).key, Pair.__parameters__
+def biggest(xs: list[N]) -> N:
+    return max(xs)
+
+biggest([1, 5, 2])
+def gen(n: int) -> Iterator[int]:
+    yield from range(n)
+
+list(gen(3))
+#===
+isinstance(3, int | str)
+isinstance('a', int | str)
+isinstance(None, int | None)
+isinstance(3.0, (int, str | float))
+isinstance([], list[int])
+from typing import Optional, List, Iterable, Sequence, Mapping, Callable, Any
+isinstance([], List)
+isinstance([], Iterable), isinstance(3, Iterable), isinstance('ab', Sequence), isinstance({}, Mapping)
+isinstance(len, Callable), isinstance(3, Callable)
+isinstance(3, Optional[int])
+isinstance(3, Any)
+#===
+x = ...
+x
+x is Ellipsis, Ellipsis is ..., bool(...)
+type(...)
+type(...).__name__
+def todo():
+    ...
+
+todo()
+class Shape:
+    def area(self) -> float: ...
+    def name(self) -> str:
+        ...
+
+Shape().area(), Shape().name()
+[1, ..., 3]
+str(...), repr(...)
+#===
+from typing import cast, NewType, get_args, get_origin, Literal, Union
+cast(int, '3')
+cast('list[int]', 5)
+UserId = NewType('UserId', int)
+UserId(5), UserId(5) + 1
+get_args(dict[str, int]), get_origin(dict[str, int])
+get_args(int | None)
+get_args(Union[int, str])
+get_args(Literal['a', 'b'])
+get_args(int), get_origin(int)
+#===
+int[str]
+3[int]
+list[int, str]
+from typing import Optional, Union
+Optional[int, str]
+Union[()]

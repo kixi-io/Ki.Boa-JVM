@@ -33,6 +33,8 @@ object Ops {
         // `Path('data') / 'run1.csv'`, and `'data' / Path('run1.csv')`.
         op == TokenType.SLASH && (l is BoaPath && (r is BoaPath || r is String) || r is BoaPath && l is String) ->
             BoaPath.of(l).join(BoaPath.of(r))
+        // `int | None`, `str | Path`: a union of types (types.UnionType).
+        op == TokenType.PIPE && Typing.isUnion(l, r) -> Typing.union(listOf(l, r), fromTyping = false)
         else -> pythonBinary(op, l, r)
     }
 
@@ -411,6 +413,7 @@ object Ops {
                     throw IndexError("range object index out of range")
                 target.elementAt(j)
             }
+            is BoaType -> Typing.subscript(target, index)
             is PyObject -> {
                 val v = target.pyGetItem(index)
                 if (v === PyObject.NO_ATTR) throw TypeError("'${Py.typeName(target)}' object is not subscriptable")

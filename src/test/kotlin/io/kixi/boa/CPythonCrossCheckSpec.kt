@@ -126,6 +126,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("delete_cases.txt")) shouldBe load("delete_expected.txt")
     }
 
+    test("type hints suite (list[int], int | None, typing, forward references, PEP 563, ...) matches CPython 3.12") {
+        boaReplOutput(load("typing_cases.txt")) shouldBe load("typing_expected.txt")
+    }
+
     test("assignment expressions and tuple subscripts suite matches CPython 3.12") {
         boaReplOutput(load("walrus_cases.txt")) shouldBe load("walrus_expected.txt")
     }

@@ -74,6 +74,7 @@ object Py {
         // to sit above this comment, since a `when` matches in order (the same
         // load-bearing ordering as the BoaClass/BoaType pair in
         // `Evaluator.invokeCallee`).
+        is BoaTypeForm -> v.formType.substringAfterLast('.')
         is BoaType -> "type"
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
@@ -165,6 +166,7 @@ object Py {
             a is BoaRange && b is BoaRange -> a.pyEquals(b)
             a is BoaBoundMethod && b is BoaBoundMethod -> a == b
             a is BoaMethod && b is BoaMethod -> a == b
+            a is BoaTypeForm || b is BoaTypeForm -> a == b
             a is PyObject -> a.pyEq(b)
             b is PyObject -> b.pyEq(a)
             // A type bag value: its Kotlin class's equality (type bags design, 2).
@@ -346,6 +348,7 @@ object Py {
         is BoaIterator ->
             String.format("<%s object at 0x%016x>", v.pyTypeName, System.identityHashCode(v).toLong())
         is BoaClass -> v.toString()
+        is BoaTypeForm -> v.reprText
         is BoaType -> "<class '" + v.name + "'>"
         is BoaFunction ->
             String.format("<function %s at 0x%016x>", v.qualname, System.identityHashCode(v).toLong())
@@ -731,6 +734,10 @@ class BoaFunction(
      * decorators set them. Live, so `f.__dict__.update(...)` works.
      */
     val attributes = BoaDict()
+
+    /** `__annotations__`: each annotated parameter's annotation and `return`'s, as evaluated at the def (text under PEP 563). */
+    var annotations: BoaDict? = null
+        internal set
 
     /** `__doc__`: one set on the function, else the body's docstring, else None. */
     val doc: Any?

@@ -157,6 +157,30 @@ internal class ModuleLoader(private val boa: Interpreter) {
         return module
     }
 
+    /**
+     * Runs a standard library module written in Boa ([Modules.librarySource])
+     * as [loadSource] runs a user's module, with every Boa feature on
+     * whatever the importing script's pragmas say, and its tracebacks naming
+     * `boa/lib/<name>.boa`. It is built in: no `__file__`, no location.
+     */
+    fun loadLibrary(name: String, source: String, parent: BoaModule?): BoaModule {
+        val where = "boa/lib/${name.replace('.', '/')}.boa"
+        val program = libraryPrograms.computeIfAbsent(name) { BoaProgram.compileFile(source, Capabilities.FULL, where) }
+        val env = Environment(boa)
+        env.setRaw("__name__", name)
+        env.setRaw("__package__", name.substringBeforeLast('.', ""))
+        env.setRaw("__doc__", docstring(statementsOf(program).map { it.stmt }))
+        val module = BoaModule(name, env.varsMap())
+        boa.register(name, module, parent)
+        try {
+            boa.runModule(program, env)
+        } catch (e: Throwable) {
+            boa.unregister(name, module, parent)
+            throw e
+        }
+        return module
+    }
+
     // ── crates ──────────────────────────────────────────────────────────────
 
     /**
@@ -389,7 +413,7 @@ internal class ModuleLoader(private val boa: Interpreter) {
         is ClassDef -> listOf(stmt.name)
         is Decorated -> declaredNames(stmt.definition)
         is Assign -> stmt.targets.map { (it as Name).id }
-        is AnnAssign -> listOf(stmt.target.id)
+        is AnnAssign -> listOfNotNull((stmt.target as? Name)?.id)
         else -> emptyList()
     }
 
@@ -401,6 +425,9 @@ internal class ModuleLoader(private val boa: Interpreter) {
     companion object {
         /** The optional file that describes a crate, as Java's `package-info.java` describes a package. */
         const val INFO_FILE = "crate-info.boa"
+
+        /** The standard library's Boa-source modules, compiled once per process (the tree is never changed by running it). */
+        private val libraryPrograms = java.util.concurrent.ConcurrentHashMap<String, BoaProgram>()
 
         private val IDENTIFIER = Regex("""[\p{L}_][\p{L}\p{N}_]*""")
         private val CRATE_LINE = Regex("""crate\s+([\p{L}_][\p{L}\p{N}_]*(?:\s*\.\s*[\p{L}_][\p{L}\p{N}_]*)*)\s*(?:#.*)?""")

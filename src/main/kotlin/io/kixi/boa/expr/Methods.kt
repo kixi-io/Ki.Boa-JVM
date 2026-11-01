@@ -1039,6 +1039,7 @@ object Methods {
             "__doc__" -> f.doc
             "__module__" -> f.closure.moduleVar("__name__") ?: "__main__"
             "__dict__" -> f.attributes
+            "__annotations__" -> f.annotations ?: BoaDict().also { f.annotations = it }
             "__defaults__" -> {
                 val values = f.def.params.filter { it.kind == ParamKind.POSITIONAL && f.defaults.containsKey(it.name) }
                     .map { f.defaults[it.name] }
