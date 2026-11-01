@@ -1,3 +1,46 @@
+# sys, time, datetime, random and statistics (Nov 2026)
+
+- `sys`: `argv` (the host's `Interpreter.argv`, empty by default), `version` (`3.12.3 (Boa ...)`),
+  `version_info` (3.12), `hexversion`, `implementation.name == 'boa'`, `platform`, `byteorder`,
+  `maxsize`, `float_info`, `getrecursionlimit()`, `exit()` raising `SystemExit` with its `code`, and
+  `stdout` / `stderr` whose `write` goes where `print` goes (`Interpreter.printOut`), so
+  `print(x, file=sys.stderr)` reaches the host.
+- `time`: `time`, `time_ns`, `perf_counter`, `monotonic` (and their `_ns` forms), `sleep` (a host that
+  interrupts the thread gets `KeyboardInterrupt`), `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
+  `strftime`, `strptime`, `struct_time`, `timezone`, `altzone`, `daylight`, `tzname`. Local time is the
+  JVM's default zone; `strftime` is glibc's in the C locale, flags included (`%-d`, `%_H`, `%^a`).
+- `datetime` on `java.time`: `date`, `time`, `datetime`, `timedelta`, `timezone` (UTC and fixed offsets)
+  with CPython's validation messages, reprs and `str()` forms, `timedelta` normalization (floats
+  rounded half to even), arithmetic and comparison, hashing, `today` / `now` / `utcnow` /
+  `fromtimestamp` / `fromordinal` / `fromisocalendar`, `isoformat` / `fromisoformat` (3.12's extended
+  forms), `strftime` / `strptime`, `replace`, `astimezone`, `weekday` / `isoweekday` / `isocalendar`,
+  `timetuple`, and `f"{when:%Y-%m-%d}"`.
+- `random`: CPython's Mersenne Twister, seeding (ints by `init_by_array`, str and bytes by SHA-512,
+  floats by their hash) and algorithms, so a seeded script draws CPython's numbers: `random`,
+  `getrandbits`, `randrange`, `randint`, `choice`, `choices`, `shuffle`, `sample`, `uniform`,
+  `triangular`, `gauss`, `normalvariate`, `lognormvariate`, `expovariate`, `vonmisesvariate`,
+  `gammavariate`, `betavariate`, `paretovariate`, `weibullvariate`, `randbytes`, `getstate` /
+  `setstate`, `Random(seed)` and `SystemRandom`. Each interpreter has its own module generator.
+- `statistics`: `mean`, `fmean`, `geometric_mean`, `harmonic_mean`, `median` (`_low`, `_high`,
+  `_grouped`), `mode`, `multimode`, `quantiles`, `variance`, `pvariance`, `stdev`, `pstdev`,
+  `covariance`, `correlation` (linear and ranked), `linear_regression`, `StatisticsError`. Means and
+  variances are summed exactly, as fractions, and the standard deviations take a correctly rounded
+  square root, as in CPython; Ki's `Dec` plays the part of Python's `Decimal`.
+- The distributions in `random` and `statistics.geometric_mean` use correctly rounded `exp`, `log`,
+  `sin`, `cos`, `acos` and `pow` (`CorrectlyRounded`), the same on every JVM and processor. glibc's
+  functions are correctly rounded in all but about 7 calls in 10,000, so a draw there can differ from
+  CPython on Linux in its last digit, as CPython's own draws differ between Linux and macOS.
+- Documented deviations: `sys.modules` and `sys.path` are not provided, and `sys.stderr` writes to the
+  same sink as `stdout`; `tzinfo` cannot be subclassed (aware values use `timezone`'s fixed offsets);
+  `abs()` and `divmod()` do not take a `timedelta`; `type(d).__name__` is `'datetime.date'`;
+  `random.binomialvariate` and `statistics.NormalDist` are not provided; struct sequences
+  (`sys.version_info`, `struct_time`) order only with the struct sequence on the left.
+- For hosts, `Interpreter.argv`. Inside Boa, `Modules.registerFor` for a module that belongs to the
+  interpreter importing it, and `PyObject.pyFormat` for a Kotlin type's `__format__`.
+- Tests: cross-check corpora `sys_time_cases.txt`, `datetime_cases.txt`, `random_module_cases.txt`,
+  `statistics_cases.txt`; `SysModuleSpec`, `TimeModuleSpec`, `DateTimeModuleSpec`, `RandomModuleSpec`,
+  `StatisticsModuleSpec`.
+
 # str methods and printf-style formatting (Nov 2026)
 
 - Every public `str` method of CPython 3.12, with its results and error messages. New:
@@ -65,6 +108,7 @@
 - `harness/oracle.py` keeps `from __future__` imports in force within a REPL case, as CPython's
   console does.
 - Design: `docs/BoaTyping-design.md`. Test: cross-check corpus `typing_cases.txt`.
+
 
 # RevDB and KQ from Boa (Nov 2026)
 

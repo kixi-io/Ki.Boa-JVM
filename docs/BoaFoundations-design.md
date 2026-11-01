@@ -122,6 +122,13 @@ host APIs, syntax errors CPython reports before a block is complete).
   `ceil` / `trunc` returning ints, exact `fsum`, `isclose`, `prod`,
   `factorial`, `gcd`, `lcm`, `comb`, `perm`, and CPython's domain and range
   errors.
+* `sys`, `time`, `datetime`, `random` and `statistics` (2026-11-01) are
+  CPython 3.12's for common use. `sys` is built for the interpreter that
+  imports it (`Modules.registerFor`), so `sys.argv` is that interpreter's
+  `argv` and `sys.stdout` writes to its `printOut`. What each module
+  provides and its documented deviations: `CHANGELOG.md` and the modules'
+  KDoc (`expr/SysModule.kt`, `TimeModule.kt`, `DateTimeModule.kt`,
+  `RandomModule.kt`, `StatisticsModule.kt`).
 
 ## 5. Found on the way
 

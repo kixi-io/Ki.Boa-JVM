@@ -124,6 +124,12 @@ pasted.
 - A class's own `__str__`, `__repr__` and `__format__` (2026-10-30,
   `BoaFoundations-design.md` 6; `dunders_cases.txt`): chapter 9 material.
   Other dunders are not consulted yet.
+- `sys`, `time`, `datetime`, `random` and `statistics` (2026-11-01,
+  `CHANGELOG.md`; corpora `sys_time_cases.txt`, `datetime_cases.txt`,
+  `random_module_cases.txt`, `statistics_cases.txt`): chapter 12 or
+  appendix material. The corpora hold lab-flavoured transcripts (sample
+  timestamps, a seeded plate layout, replicate statistics) the guide can
+  quote.
 
 ## Conventions locked
 
