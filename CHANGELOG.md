@@ -1,3 +1,18 @@
+# copy, heapq, bisect, textwrap; number methods; methods read from types (Nov 2026)
+
+- `copy.copy` and `copy.deepcopy` (lists, dicts, sets, tuples, instances of your classes, `__copy__`
+  and `__deepcopy__(memo)`; shared and cyclic references stay shared).
+- `heapq`, `bisect` and `textwrap` are CPython 3.12.3's own modules, unchanged, under the PSF
+  License (Dan, 2026-11-01). `lib/NOTICE.md` records where each library module came from.
+- `int` and `float` methods and attributes: `bit_length`, `bit_count`, `to_bytes`, `from_bytes`,
+  `is_integer`, `as_integer_ratio`, `hex`, `fromhex`, `real`, `imag`, `numerator`, `denominator`.
+- A builtin type's method read from the type: `str.upper`, `list.append`, `dict.get`
+  (`map(str.upper, names)`, `sorted(words, key=str.lower)`), with CPython's messages when misused;
+  `dict.fromkeys`.
+- Builtin iterators have `__next__` and `__iter__`; builtin functions and methods have
+  `__name__`, `__qualname__` and `__self__`.
+- Test: cross-check corpus `stdlib2_cases.txt`.
+
 # re, json and csv (Nov 2026)
 
 - `re`: `compile`, `match`, `fullmatch`, `search`, `findall`, `finditer`, `sub`, `subn` (`\1`,
