@@ -24,7 +24,23 @@ object Ops {
 
     // ── binary operators ─────────────────────────────────────────────────────
 
-    fun binary(op: TokenType, l: Any?, r: Any?): Any? = when {
+    /**
+     * `l op r`. When either operand is an instance of a script's class, its
+     * methods (`__add__`, `__radd__`, ...) come first, with CPython's
+     * protocol ([SpecialMethods.binary]); what they leave (NotImplemented)
+     * gets the built-in rules and messages of [builtinBinary], which hold
+     * CPython's sequence fallbacks (`[1] * n` by `n.__index__`).
+     */
+    fun binary(op: TokenType, l: Any?, r: Any?): Any? {
+        if (l is BoaInstance || r is BoaInstance) {
+            val v = SpecialMethods.binary(op, l, r)
+            if (v !== BoaNotImplemented) return v
+        }
+        return builtinBinary(op, l, r)
+    }
+
+    /** [binary] by the built-in types' rules alone, without asking an instance's methods. */
+    internal fun builtinBinary(op: TokenType, l: Any?, r: Any?): Any? = when {
         // Ki units: `±` and `⚭` always, the arithmetic operators whenever a
         // quantity or measure meets a number, quantity or measure. Any other
         // pairing ("a" + 5cm) falls through to CPython's own message below.
@@ -80,9 +96,9 @@ object Ops {
      */
     private fun rangeLiteral(l: Any?, r: Any?, inclusive: Boolean): BoaRange {
         val op = if (inclusive) ".." else "..<"
-        val lo = Py.asBigInt(l)
+        val lo = Py.index(l)
             ?: throw TypeError("'$op' range bounds must be int, not '${Py.typeName(l)}'")
-        val hi = Py.asBigInt(r)
+        val hi = Py.index(r)
             ?: throw TypeError("'$op' range bounds must be int, not '${Py.typeName(r)}'")
         val stop = if (inclusive) hi.add(java.math.BigInteger.ONE) else hi
         return BoaRange(lo, stop, java.math.BigInteger.ONE)
@@ -124,8 +140,8 @@ object Ops {
         else -> unsupported("*", l, r)
     }
 
-    private fun repeatCount(v: Any?): Int {
-        val n = Py.asBigInt(v)
+    internal fun repeatCount(v: Any?): Int {
+        val n = Py.index(v)
             ?: throw TypeError("can't multiply sequence by non-int of type '${Py.typeName(v)}'")
         if (n.signum() <= 0) return 0
         if (n > INT_MAX) throw OverflowError("repeated sequence is too long")
@@ -271,7 +287,9 @@ object Ops {
 
     // ── unary operators ──────────────────────────────────────────────────────
 
+    /** `-v`, `+v`, `~v`; an instance by its class's `__neg__`, `__pos__`, `__invert__`. */
     fun unary(op: TokenType, v: Any?): Any? {
+        if (v is BoaInstance) return SpecialMethods.unary(op, v)
         if (Quantities.isUnitValue(v)) Quantities.unary(op, v)?.let { return it }
         DateTimeModule.unary(op, v)?.let { return it }
         return pythonUnary(op, v)
@@ -300,17 +318,41 @@ object Ops {
 
     // ── comparison / membership / identity ──────────────────────────────────
 
+    /** `l op r` read for truth: what `sorted`, `min`, `max`, rules and `when` matchers ask. */
     fun compare(op: CmpOp, l: Any?, r: Any?): Boolean = when (op) {
         CmpOp.EQ -> Py.eq(l, r)
-        CmpOp.NE -> !Py.eq(l, r)
+        CmpOp.NE ->
+            if (l is BoaInstance || r is BoaInstance) Py.truthy(SpecialMethods.richCompare(op, l, r))
+            else !Py.eq(l, r)
         CmpOp.IS -> Py.identical(l, r)
         CmpOp.IS_NOT -> !Py.identical(l, r)
         CmpOp.IN -> contains(r, l)
         CmpOp.NOT_IN -> !contains(r, l)
-        CmpOp.LT, CmpOp.LE, CmpOp.GT, CmpOp.GE -> ordered(op, l, r)
+        CmpOp.LT, CmpOp.LE, CmpOp.GT, CmpOp.GE -> Py.truthy(ordered(op, l, r))
     }
 
-    private fun ordered(op: CmpOp, l: Any?, r: Any?): Boolean {
+    /**
+     * `l op r` as the comparison operators give it: a bool, except that a
+     * class's comparison method may return any object (`==`, `!=` and the
+     * ordering operators), which a list or tuple comparison passes on from
+     * the first items that differ.
+     */
+    fun richCompare(op: CmpOp, l: Any?, r: Any?): Any? = when (op) {
+        CmpOp.EQ, CmpOp.NE ->
+            if (l is BoaInstance || r is BoaInstance) SpecialMethods.richCompare(op, l, r) else compare(op, l, r)
+        CmpOp.LT, CmpOp.LE, CmpOp.GT, CmpOp.GE -> ordered(op, l, r)
+        else -> compare(op, l, r)
+    }
+
+    private fun ordered(op: CmpOp, l: Any?, r: Any?): Any? {
+        if (l is BoaInstance || r is BoaInstance) return SpecialMethods.richCompare(op, l, r)
+        // Lists and tuples order at their first unequal items, by those
+        // items' own comparison for [op] (CPython's list and tuple
+        // richcompare), so `(P(1), 'x') < (P(2), 'y')` asks `P.__lt__`.
+        if (l is BoaTuple && r is BoaTuple) return sequenceOrdered(op, l.items, r.items)
+        if (l is List<*> && r is List<*>) return sequenceOrdered(op, l, r)
+        // Slices order as the tuples of their start, stop and step.
+        if (l is BoaSlice && r is BoaSlice) return ordered(op, l.asTuple(), r.asTuple())
         // Any comparison involving NaN is False.
         if (Py.isNumber(l) && Py.isNumber(r)) {
             if (l is Double && l.isNaN() || r is Double && r.isNaN()) return false
@@ -337,25 +379,49 @@ object Ops {
         }
     }
 
-    /** Python `item in container`. */
+    /** [ordered] for two lists or two tuples: the first unequal items decide; else the lengths. */
+    private fun sequenceOrdered(op: CmpOp, a: List<Any?>, b: List<Any?>): Any? {
+        val n = minOf(a.size, b.size)
+        for (i in 0 until n) {
+            if (Py.elemEq(a[i], b[i])) continue
+            return ordered(op, a[i], b[i])
+        }
+        return when (op) {
+            CmpOp.LT -> a.size < b.size
+            CmpOp.LE -> a.size <= b.size
+            CmpOp.GT -> a.size > b.size
+            CmpOp.GE -> a.size >= b.size
+            else -> throw IllegalStateException()
+        }
+    }
+
+    /**
+     * Python `item in container`. A container's elements are compared as
+     * `element == item` after an identity check, CPython's order, so an
+     * element's `__eq__` is asked first; an instance container answers by
+     * its class's `__contains__` or by iteration ([SpecialMethods.contains]).
+     */
     fun contains(container: Any?, item: Any?): Boolean = when (container) {
         is String ->
             // Str.indexOf rather than char contains: a lone-surrogate item
             // must not match inside a surrogate pair (see Str.indexOf KDoc).
             if (item is String) Str.indexOf(container, item, 0, Str.len(container)) >= 0
             else throw TypeError("'in <string>' requires string as left operand, not ${Py.typeName(item)}")
-        is BoaTuple -> container.items.any { (item != null && item === it) || Py.eq(item, it) }
-        is List<*> -> container.any { (item != null && item === it) || Py.eq(item, it) }
+        is BoaTuple -> container.items.any { Py.elemEq(it, item) }
+        is List<*> -> container.any { Py.elemEq(it, item) }
         is BoaSet -> container.contains(item)
         is BoaDict -> container.contains(item)
         is BoaDictView -> container.containsElement(item)
-        is BoaRange -> rangeContains(container, item)
+        // An instance is searched for with `==`, as CPython does for anything but an int.
+        is BoaRange -> if (item is BoaInstance) container.iterator().asSequence().any { Py.elemEq(it, item) }
+        else rangeContains(container, item)
+        is BoaInstance -> SpecialMethods.contains(container, item)
         is BoaIterator -> {
             // Membership over an iterator searches (and consumes) it, like CPython.
             var found = false
             while (container.hasNext()) {
                 val elem = container.next()
-                if ((item != null && item === elem) || Py.eq(item, elem)) {
+                if (Py.elemEq(elem, item)) {
                     found = true
                     break
                 }
@@ -367,7 +433,7 @@ object Ops {
             var found = false
             while (it.hasNext()) {
                 val elem = it.next()
-                if ((item != null && item === elem) || Py.eq(item, elem)) { found = true; break }
+                if (Py.elemEq(elem, item)) { found = true; break }
             }
             found
         }
@@ -377,8 +443,10 @@ object Ops {
 
     // ── subscripting & slicing ──────────────────────────────────────────────
 
+    /** `target[index]`; an instance by its class's `__getitem__`, which gets a slice as a `slice` object. */
     fun getItem(target: Any?, index: Any?): Any? {
         return when (target) {
+            is BoaInstance -> SpecialMethods.getItem(target, index)
             is BoaBytes -> {
                 if (index is BoaSlice) {
                     val idx = sliceIndices(target.size, index)
@@ -390,7 +458,7 @@ object Ops {
             }
             is String -> {
                 if (index is BoaSlice) return sliceString(target, index)
-                val i = Py.asBigInt(index)
+                val i = Py.index(index)
                     ?: throw TypeError("string indices must be integers, not '${Py.typeName(index)}'")
                 val j = normIndex(i, Str.len(target)) ?: throw IndexError("string index out of range")
                 Str.at(target, j)
@@ -407,10 +475,8 @@ object Ops {
                 val j = normIndex(i, target.size) ?: throw IndexError("list index out of range")
                 target[j]
             }
-            is BoaDict -> {
-                if (index is BoaSlice) throw TypeError("unhashable type: 'slice'")
-                target.getItem(index)
-            }
+            // A slice is a key like any other (hashable since Python 3.12).
+            is BoaDict -> target.getItem(index)
             is BoaRange -> {
                 if (index is BoaSlice) return rangeSlice(target, index)
                 val i = intIndex(index, "range")
@@ -429,8 +495,10 @@ object Ops {
         }
     }
 
+    /** `target[index] = value`; an instance by its class's `__setitem__`. */
     fun setItem(target: Any?, index: Any?, value: Any?) {
         when (target) {
+            is BoaInstance -> SpecialMethods.setItem(target, index, value)
             is MutableList<*> -> {
                 @Suppress("UNCHECKED_CAST")
                 if (index is BoaSlice) return assignSlice(target as MutableList<Any?>, index, value)
@@ -463,7 +531,10 @@ object Ops {
             throw TypeError("can only assign an iterable")
         }
         while (it.hasNext()) items.add(it.next())
+        // Each bound is read once, step first, as CPython's PySlice_Unpack does.
         val step = s.step
+        val lower = s.lower
+        val upper = s.upper
         if (step == null || step == BigInteger.ONE) {
             val len = list.size
             fun clamp(v: BigInteger?, default: Int): Int {
@@ -475,13 +546,13 @@ object Ops {
                     else -> big.toInt()
                 }
             }
-            val start = clamp(s.lower, 0)
-            val stop = maxOf(start, clamp(s.upper, len))
+            val start = clamp(lower, 0)
+            val stop = maxOf(start, clamp(upper, len))
             list.subList(start, stop).clear()
             list.addAll(start, items)
             return
         }
-        val indices = sliceIndices(list.size, s)
+        val indices = sliceIndices(list.size, BoaSlice(lower, upper, step))
         if (indices.size != items.size) throw ValueError(
             "attempt to assign sequence of size ${items.size} to extended slice of size ${indices.size}"
         )
@@ -494,6 +565,8 @@ object Ops {
      * support item deletion", anything else "does not").
      */
     fun delItem(target: Any?, index: Any?) {
+        // An instance by its class's `__delitem__`.
+        if (target is BoaInstance) return SpecialMethods.delItem(target, index)
         when (target) {
             is MutableList<*> -> {
                 if (index is BoaSlice) {
@@ -517,7 +590,7 @@ object Ops {
     }
 
     private fun intIndex(index: Any?, container: String): BigInteger =
-        Py.asBigInt(index)
+        Py.index(index)
             ?: throw TypeError("$container indices must be integers or slices, not ${Py.typeName(index)}")
 
     /** Maps a possibly-negative index into [0, len); null when out of range. */
@@ -527,40 +600,86 @@ object Ops {
         return big.toInt()
     }
 
-    /** An evaluated slice, Python's `slice` object; nulls mean "not given". */
-    class BoaSlice(val lower: BigInteger?, val upper: BigInteger?, val step: BigInteger?) : PyObject {
+    /**
+     * Python's `slice`: what `x[a:b:c]` passes to the container, and what
+     * `slice(a, b, c)` makes. Its bounds are whatever the expressions gave
+     * ([startValue], [stopValue], [stepValue], None when left out), so a
+     * class's `__getitem__` gets `slice('A', 'C', None)` for `plate['A':'C']`.
+     * The built-in sequences read them as ints through [lower], [upper] and
+     * [step], with CPython's message for anything else; each read converts
+     * (calling `__index__` on an object that has it), so a reader takes each
+     * once. Equal, ordered and hashed as the tuple of its three values
+     * (hashable since Python 3.12); its attributes are read-only.
+     */
+    internal class BoaSlice(val startValue: Any?, val stopValue: Any?, val stepValue: Any?) : PyObject {
+
+        /** The start as an int, or null when it is None. */
+        val lower: BigInteger? get() = bound(startValue)
+
+        /** The stop as an int, or null when it is None. */
+        val upper: BigInteger? get() = bound(stopValue)
+
+        /** The step as an int, or null when it is None. */
+        val step: BigInteger? get() = bound(stepValue)
+
+        private fun bound(v: Any?): BigInteger? = if (v == null) null else Py.index(v)
+            ?: throw TypeError("slice indices must be integers or None or have an __index__ method")
+
+        /** `(start, stop, step)`, which equality, ordering and hashing go by. */
+        fun asTuple(): BoaTuple = BoaTuple(listOf(startValue, stopValue, stepValue))
+
         override val pyType: BoaType get() = Builtins.SLICE
-        override fun pyRepr(): String = "slice(${Py.repr(lower)}, ${Py.repr(upper)}, ${Py.repr(step)})"
-        override fun pyEq(other: Any?): Boolean =
-            other is BoaSlice && other.lower == lower && other.upper == upper && other.step == step
-        override fun pyHash(): Int = listOf(lower, upper, step).hashCode()
+
+        override fun pyRepr(): String =
+            "slice(${Py.repr(startValue)}, ${Py.repr(stopValue)}, ${Py.repr(stepValue)})"
+
+        override fun pyEq(other: Any?): Boolean = other is BoaSlice && Py.eq(asTuple(), other.asTuple())
+
+        override fun pyHash(): Int = Py.hash(asTuple())
+
         override fun attr(name: String): Any? = when (name) {
-            "start" -> lower
-            "stop" -> upper
-            "step" -> step
+            "start" -> startValue
+            "stop" -> stopValue
+            "step" -> stepValue
             "indices" -> method("indices") { args, kwargs ->
-                if (kwargs.isNotEmpty() || args.size != 1) throw TypeError("slice.indices() takes exactly one argument (${args.size} given)")
-                val n = Py.asBigInt(args[0]) ?: throw TypeError("'${Py.typeName(args[0])}' object cannot be interpreted as an integer")
-                if (n.signum() < 0) throw ValueError("length should not be negative")
-                BoaTuple(indices(n))
+                if (kwargs.isNotEmpty()) throw TypeError("slice.indices() takes no keyword arguments")
+                if (args.size != 1) throw TypeError("slice.indices() takes exactly one argument (${args.size} given)")
+                indices(args[0])
             }
             else -> PyObject.NO_ATTR
         }
 
-        /** `slice.indices(n)`: start, stop and step clamped to a sequence of length [n], as CPython computes them. */
-        private fun indices(n: BigInteger): List<BigInteger> {
+        override fun pySetAttr(name: String, value: Any?): Boolean {
+            if (name == "start" || name == "stop" || name == "step") throw AttributeError("readonly attribute")
+            return false
+        }
+
+        /**
+         * `s.indices(length)`: the start, stop and step a sequence of that
+         * length would use, as CPython's `_PySlice_GetLongIndices` computes
+         * them, in full precision.
+         */
+        private fun indices(length: Any?): BoaTuple {
+            val len = Py.index(length)
+                ?: throw TypeError("'${Py.typeName(length)}' object cannot be interpreted as an integer")
+            if (len.signum() < 0) throw ValueError("length should not be negative")
             val st = step ?: BigInteger.ONE
             if (st.signum() == 0) throw ValueError("slice step cannot be zero")
-            val neg = st.signum() < 0
-            val lo = if (neg) BigInteger.ONE.negate() else BigInteger.ZERO
-            val hi = if (neg) n.subtract(BigInteger.ONE) else n
+            val negative = st.signum() < 0
+            val low = if (negative) BigInteger.ONE.negate() else BigInteger.ZERO
+            val high = if (negative) len.add(low) else len
             fun clamp(v: BigInteger?, default: BigInteger): BigInteger {
                 if (v == null) return default
-                var x = v
-                if (x.signum() < 0) { x = x.add(n); if (x < lo) x = lo } else if (x > hi) x = hi
-                return x
+                val x = if (v.signum() < 0) v.add(len) else v
+                return when {
+                    x < low -> low
+                    x > high -> high
+                    else -> x
+                }
             }
-            return listOf(clamp(lower, if (neg) hi else lo), clamp(upper, if (neg) lo else hi), st)
+            val start = clamp(lower, if (negative) high else low)
+            val stop = clamp(upper, if (negative) low else high)
+            return BoaTuple(listOf(start, stop, st))
         }
     }
 

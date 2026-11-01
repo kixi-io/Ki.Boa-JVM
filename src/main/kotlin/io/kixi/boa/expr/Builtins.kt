@@ -253,7 +253,7 @@ object Builtins {
         if (!hasBase) return intFromValue(args)
         if (args.isEmpty()) throw TypeError("int() missing string argument")
         val baseVal = if (args.size == 2) args[1] else kwargs["base"]
-        val base = Py.asBigInt(baseVal)?.toInt()
+        val base = Py.index(baseVal)?.toInt()
             ?: throw TypeError("'${Py.typeName(baseVal)}' object cannot be interpreted as an integer")
         if (base != 0 && (base < 2 || base > 36))
             throw ValueError("int() base must be >= 2 and <= 36, or 0")
@@ -332,6 +332,7 @@ object Builtins {
             is BigDecimal -> v.setScale(0, RoundingMode.DOWN).toBigInteger()
             is String -> parseIntLiteral(v)
             is BoaBytes -> fromBytes(v, "invalid literal for int() with base 10") { parseIntLiteral(it) }
+            is BoaInstance -> SpecialMethods.toInt(v)
             else -> throw TypeError(
                 "int() argument must be a string, a bytes-like object or a real number, not '${Py.typeName(v)}'"
             )
@@ -372,6 +373,7 @@ object Builtins {
             is BigDecimal -> v.toDouble()
             is String -> parseFloatLiteral(v)
             is BoaBytes -> fromBytes(v, "could not convert string to float") { parseFloatLiteral(it) }
+            is BoaInstance -> SpecialMethods.toFloat(v)
             else -> throw TypeError(
                 "float() argument must be a string or a real number, not '${Py.typeName(v)}'"
             )
@@ -433,7 +435,7 @@ object Builtins {
     }
 
     private fun asIndex(v: Any?): BigInteger =
-        Py.asBigInt(v)
+        Py.index(v)
             ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
 
     private fun ctorRange(args: List<Any?>): BoaRange {
@@ -698,7 +700,7 @@ object Builtins {
             val start = if (args.size < 2 && !kwargs.containsKey("start")) BigInteger.ZERO
             else {
                 val s = if (args.size == 2) args[1] else kwargs["start"]
-                Py.asBigInt(s) ?: throw TypeError(
+                Py.index(s) ?: throw TypeError(
                     "'${Py.typeName(s)}' object cannot be interpreted as an integer"
                 )
             }
@@ -717,6 +719,7 @@ object Builtins {
                 is BoaRange -> reversedRange(v)
                 is BoaDict -> reversedSnapshot("dict_reversekeyiterator", v.keys().toList())
                 is BoaDictView -> reversedSnapshot(v.kind.reversedName, v.elements())
+                is BoaInstance -> SpecialMethods.reversed(v)
                 else -> throw TypeError("'${Py.typeName(v)}' object is not reversible")
             }
         }
@@ -745,6 +748,7 @@ object Builtins {
             is BoaSet -> BigInteger.valueOf(v.size.toLong())
             is BoaDictView -> BigInteger.valueOf(v.size.toLong())
             is BoaRange -> v.length
+            is BoaInstance -> SpecialMethods.len(v)
             is PyObject -> v.pyLen() ?: throw TypeError("object of type '${Py.typeName(v)}' has no len()")
             // A type bag value's `length` property, as a Python object's `__len__`.
             else -> (if (Bags.isValue(v)) Bags.length(v!!) else null)
@@ -784,7 +788,7 @@ object Builtins {
     private val CHR_LIMIT = BigInteger.valueOf(0x110000L)
 
     private val CHR = BoaCallable("chr", 1, 1) { args ->
-        val i = Py.asBigInt(args[0])
+        val i = Py.index(args[0])
             ?: throw TypeError("'${Py.typeName(args[0])}' object cannot be interpreted as an integer")
         if (i.signum() < 0 || i >= CHR_LIMIT)
             throw ValueError("chr() arg not in range(0x110000)")
@@ -874,9 +878,14 @@ object Builtins {
         if (m.signum() < 0 && r.signum() != 0) r.add(m) else r
     }
 
-    /** `divmod(a, b)`: `(a // b, a % b)`, with CPython's messages for zero and for types. */
+    /**
+     * `divmod(a, b)`: `(a // b, a % b)`, with CPython's messages for zero and
+     * for types; an instance's class answers with `__divmod__` or
+     * `__rdivmod__` ([SpecialMethods.divmod]).
+     */
     private val DIVMOD = BoaCallable("divmod", 2, 2) { a ->
         val (x, y) = a
+        if (x is BoaInstance || y is BoaInstance) return@BoaCallable SpecialMethods.divmod(x, y)
         if ((x is Double || y is Double) && Py.isNumber(x) && Py.isNumber(y) && (y == 0.0 || Py.asBigInt(y) == BigInteger.ZERO))
             throw ZeroDivisionError("float divmod()")
         val q = try { Ops.binary(TokenType.DSLASH, x, y) } catch (e: TypeError) {
@@ -887,7 +896,7 @@ object Builtins {
         BoaTuple(listOf(q, Ops.binary(TokenType.PERCENT, x, y)))
     }
 
-    private fun intForBase(v: Any?): BigInteger = Py.asBigInt(v)
+    private fun intForBase(v: Any?): BigInteger = Py.index(v)
         ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
 
     private fun inBase(name: String, prefix: String, radix: Int) = BoaCallable(name, 1, 1) { a ->
@@ -899,14 +908,16 @@ object Builtins {
     private val HEX = inBase("hex", "0x", 16)
     private val OCT = inBase("oct", "0o", 8)
 
-    /** `slice(stop)`, `slice(start, stop[, step])`: what `xs[a:b:c]` passes as the index. */
+    /**
+     * `slice(stop)`, `slice(start, stop[, step])`: what `xs[a:b:c]` passes as
+     * the index. The bounds are kept as given (`slice('A', 'C')`); a sequence
+     * reads them as ints when it is sliced ([Ops.BoaSlice]).
+     */
     val SLICE = BoaType("slice", { it is Ops.BoaSlice }, construct = { args ->
         if (args.isEmpty()) throw TypeError("slice expected at least 1 argument, got 0")
         if (args.size > 3) throw TypeError("slice expected at most 3 arguments, got ${args.size}")
-        fun part(v: Any?): BigInteger? = if (v == null) null else Py.asBigInt(v)
-            ?: throw TypeError("slice indices must be integers or None or have an __index__ method")
-        if (args.size == 1) Ops.BoaSlice(null, part(args[0]), null)
-        else Ops.BoaSlice(part(args[0]), part(args[1]), if (args.size == 3) part(args[2]) else null)
+        if (args.size == 1) Ops.BoaSlice(null, args[0], null)
+        else Ops.BoaSlice(args[0], args[1], if (args.size == 3) args[2] else null)
     })
 
     /** `exit()` / `quit()`: raise SystemExit, as `sys.exit` does. */
@@ -920,6 +931,7 @@ object Builtins {
             is BigInteger -> v.abs()
             is Double -> Math.abs(v)
             is BigDecimal -> v.abs()
+            is BoaInstance -> SpecialMethods.abs(v)
             else -> Quantities.abs(v)
                 ?: throw TypeError("bad operand type for abs(): '${Py.typeName(v)}'")
         }
@@ -936,8 +948,10 @@ object Builtins {
             throw TypeError("round() missing required argument 'number' (pos 1)")
         val v = if (args.isNotEmpty()) args[0] else kwargs["number"]
         val nd = if (args.size == 2) args[1] else kwargs["ndigits"]
+        // A class's `__round__` gets ndigits as it was given, unconverted.
+        if (v is BoaInstance) return@BoaCallable SpecialMethods.round(v, nd)
         val ndigits = if (nd == null) null
-        else Py.asBigInt(nd)?.toInt()
+        else Py.index(nd)?.toInt()
             ?: throw TypeError("'${Py.typeName(nd)}' object cannot be interpreted as an integer")
         when (v) {
             is Boolean, is BigInteger -> if (ndigits == null || ndigits >= 0) Py.asBigInt(v) ?: v else {
@@ -1143,7 +1157,11 @@ object Builtins {
     }
 
     private val HASH = BoaCallable("hash", 1, 1) { args ->
-        BigInteger.valueOf(Py.hash(args[0]).toLong())
+        when (val v = args[0]) {
+            // The value CPython gives for the class's `__hash__`, not just its Kotlin fold.
+            is BoaInstance -> SpecialMethods.hashValue(v)
+            else -> BigInteger.valueOf(Py.hash(v).toLong())
+        }
     }
 
     private val SORTED = BoaCallable(
@@ -1190,8 +1208,7 @@ object Builtins {
         if (args.size > 2) throw TypeError("iter expected at most 2 arguments, got ${args.size}")
         if (args.size == 2) {
             val f = args[0]
-            if (f !is BoaFunction && f !is BoaCallable && f !is BoaType)
-                throw TypeError("iter(object, sentinel): object must be callable")
+            if (!isCallable(f)) throw TypeError("iter(object, sentinel): object must be callable")
             callableIterator(f, args[1], call)
         } else when (val v = args[0]) {
             is BoaIterator -> v  // an iterator is its own iterator
@@ -1205,6 +1222,7 @@ object Builtins {
             is BoaDict -> BoaIterator("dict_keyiterator", v.keys().iterator())
             is BoaDictView -> BoaIterator(v.kind.iterName, v.elements().iterator())
             is BoaRange -> BoaIterator("range_iterator", v.iterator())
+            is BoaInstance -> SpecialMethods.iter(v)
             is PyObject -> v.pyIter()?.let { it as? BoaIterator ?: BoaIterator("iterator", it) }
                 ?: throw TypeError("'${Py.typeName(v)}' object is not iterable")
             else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")
@@ -1219,6 +1237,7 @@ object Builtins {
             // Resumes the generator; when it returns, StopIteration carries its return value.
             return@BoaCallable if (args.size == 2) target.nextOr(args[1]) else target.send(null)
         }
+        if (target is BoaInstance) return@BoaCallable SpecialMethods.next(target, args)
         if (target is PyIterator) {
             // A file is its own iterator: `next(f)` reads its next line.
             val v = target.pyNext()
@@ -1257,7 +1276,9 @@ object Builtins {
         if (args.size == 3) {
             try {
                 Methods.getAttr(args[0], name, -1)
-            } catch (e: AttributeError) {
+            } catch (e: BoaError) {
+                // Any AttributeError, a script's own `raise AttributeError(...)` included.
+                if (!SpecialMethods.raised(e, Exceptions.ATTRIBUTE_ERROR)) throw e
                 args[2]
             }
         } else Methods.getAttr(args[0], name, -1)
@@ -1275,7 +1296,8 @@ object Builtins {
         try {
             Methods.getAttr(args[0], name, -1)
             true
-        } catch (e: AttributeError) {
+        } catch (e: BoaError) {
+            if (!SpecialMethods.raised(e, Exceptions.ATTRIBUTE_ERROR)) throw e
             false
         }
     }
@@ -1293,17 +1315,22 @@ object Builtins {
 
     /**
      * True for everything the Evaluator's `invokeCallee` can invoke: user
-     * functions, builtins, bound methods of either flavor, and type objects
-     * (classes included, since `BoaClass : BoaType`). Instances are not
-     * callable until `__call__` lands in C3, so they correctly report False.
+     * functions, builtins, bound methods of either flavor, type objects
+     * (classes included, since `BoaClass : BoaType`), Kotlin callables
+     * (`functools.partial`, [PyCallable]), and instances whose class
+     * defines `__call__`.
      */
     private val CALLABLE = BoaCallable("callable", 0, -1) { args ->
         if (args.size != 1)
             throw TypeError("callable() takes exactly one argument (${args.size} given)")
-        when (args[0]) {
-            is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType, is PyCallable -> true
-            else -> false
-        }
+        isCallable(args[0])
+    }
+
+    /** `callable(v)`: see [CALLABLE]. */
+    private fun isCallable(v: Any?): Boolean = when (v) {
+        is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType, is PyCallable -> true
+        is BoaInstance -> SpecialMethods.callable(v)
+        else -> false
     }
 
     /**
@@ -1679,7 +1706,8 @@ object Builtins {
         "bytes" to BYTES, "open" to Open.OPEN,
         "Ellipsis" to BoaEllipsis, "frozenset" to FROZENSET,
         "pow" to POW, "divmod" to DIVMOD, "bin" to BIN, "hex" to HEX, "oct" to OCT,
-        "slice" to SLICE, "exit" to exiter("exit"), "quit" to exiter("quit")
+        "slice" to SLICE, "exit" to exiter("exit"), "quit" to exiter("quit"),
+        "NotImplemented" to BoaNotImplemented
     ).apply { putAll(Exceptions.builtins) }
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

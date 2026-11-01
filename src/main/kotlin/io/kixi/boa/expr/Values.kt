@@ -97,6 +97,14 @@ object Py {
     }
 
     /**
+     * The int [v] stands for where Python needs one (CPython's
+     * `PyNumber_Index`): bool → 0/1, int → itself, an instance by its class's
+     * `__index__` ([SpecialMethods.index]); otherwise null, for the caller's
+     * own message.
+     */
+    fun index(v: Any?): BigInteger? = asBigInt(v) ?: if (v is BoaInstance) SpecialMethods.index(v) else null
+
+    /**
      * The exact integer value of [v], or null when it has none: bool → 0/1,
      * int → itself, float and Dec → their value only when it is
      * mathematically an integer (`2.0` yes, `2.5`/nan/inf no).
@@ -143,13 +151,19 @@ object Py {
         is BoaRange -> v.length.signum() != 0
         is io.kixi.uom.Quantity<*> -> Quantities.truthy(v)
         is PyObject -> v.pyBool()
+        is BoaInstance -> SpecialMethods.truthy(v)
         else -> if (Bags.isValue(v)) Bags.truthy(v) else true
     }
 
     // ── equality ────────────────────────────────────────────────────────────
 
-    /** Python `==`, including numeric cross-type equality and deep container equality. */
+    /**
+     * Python `==`, including numeric cross-type equality and deep container
+     * equality; an instance's class's `__eq__` (and the reflected protocol,
+     * [SpecialMethods.richCompare]) decides, its result read for truth.
+     */
     fun eq(a: Any?, b: Any?): Boolean {
+        if (a is BoaInstance || b is BoaInstance) return truthy(SpecialMethods.richCompare(CmpOp.EQ, a, b))
         if (a == null || b == null) return a == null && b == null
         if (a is Double && a.isNaN()) return false
         if (b is Double && b.isNaN()) return false
@@ -175,8 +189,13 @@ object Py {
         }
     }
 
-    /** Element compare with the identity shortcut CPython's sequences use. */
-    private fun elemEq(x: Any?, y: Any?): Boolean = (x != null && x === y) || eq(x, y)
+    /**
+     * Element compare with the identity shortcut CPython's containers use
+     * (`PyObject_RichCompareBool`): an object is equal to itself whatever
+     * its `__eq__` says, so `x in [x]` holds. [x] is the container's element,
+     * whose `__eq__` CPython asks first.
+     */
+    internal fun elemEq(x: Any?, y: Any?): Boolean = (x != null && x === y) || eq(x, y)
 
     private fun seqEq(a: List<Any?>, b: List<Any?>): Boolean {
         if (a.size != b.size) return false
@@ -270,6 +289,7 @@ object Py {
         is BoaRange -> v.pyHash()
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.hash(v)
         is PyObject -> v.pyHash()
+        is BoaInstance -> SpecialMethods.hash(v)
         else -> v.hashCode()
     }
 
@@ -292,6 +312,7 @@ object Py {
         is BoaDictView -> v.elements().iterator()
         is BoaRange -> v.iterator()
         is PyObject -> v.pyIter() ?: throw TypeError("'${typeName(v)}' object is not iterable")
+        is BoaInstance -> SpecialMethods.iterator(v)
         else -> throw TypeError("'${typeName(v)}' object is not iterable")
     }
 
@@ -443,8 +464,10 @@ object Py {
 class PyKey(val v: Any?) {
     private val h = Py.hash(v)
     override fun hashCode(): Int = h
-    override fun equals(other: Any?): Boolean =
-        other is PyKey && ((v != null && v === other.v) || Py.eq(v, other.v))
+    // A Kotlin hash map asks the key being looked up to equal the stored
+    // one; CPython asks the stored key's `__eq__` first, so this passes them
+    // to Py.elemEq that way round.
+    override fun equals(other: Any?): Boolean = other is PyKey && Py.elemEq(other.v, v)
 }
 
 /**
@@ -518,7 +541,7 @@ class BoaDict {
         if (size != other.size) return false
         for ((k, v) in entries()) {
             if (!other.contains(k)) return false
-            if (!Py.eq(v, other.getOrNull(k))) return false
+            if (!Py.elemEq(v, other.getOrNull(k))) return false
         }
         return true
     }
@@ -824,10 +847,10 @@ class BoaDictView(val kind: Kind, val dict: BoaDict) {
     /** Membership: keys/items are O(1)-ish via the dict; values scan. */
     fun containsElement(item: Any?): Boolean = when (kind) {
         Kind.KEYS -> dict.contains(item)
-        Kind.VALUES -> dict.entries().any { Py.eq(it.second, item) }
+        Kind.VALUES -> dict.entries().any { Py.elemEq(it.second, item) }
         Kind.ITEMS -> item is BoaTuple && item.size == 2 &&
                 dict.contains(item.items[0]) &&
-                Py.eq(dict.getOrNull(item.items[0]), item.items[1])
+                Py.elemEq(dict.getOrNull(item.items[0]), item.items[1])
     }
 
     /**

@@ -110,8 +110,10 @@ class CPythonCrossCheckSpec : FunSpec({
         actual shouldBe load("strings_expected.txt")
     }
 
-    test("dunders suite (a class's own __repr__, __str__ and __format__) matches CPython 3.12") {
-        boaReplOutput(load("dunders_cases.txt")) shouldBe load("dunders_expected.txt")
+    test("dunders suite (a class's special methods: operators, comparisons, hashing, containers, calls) matches CPython 3.12") {
+        val actual = boaReplOutput(load("dunders_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "dunders.txt").writeText(actual) }
+        actual shouldBe load("dunders_expected.txt")
     }
 
     test("generators suite (yield, yield from, send, throw, close, generator expressions) matches CPython 3.12") {

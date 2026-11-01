@@ -136,3 +136,888 @@ w
 print(w)
 f"[{w:>20}]"
 sorted([Well("A", 2, 0.1), Well("A", 1, 0.2)], key=lambda x: x.col)
+#===
+class Vector:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+    def __add__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x + other.x, self.y + other.y)
+    def __sub__(self, other):
+        if not isinstance(other, Vector):
+            return NotImplemented
+        return Vector(self.x - other.x, self.y - other.y)
+    def __mul__(self, k):
+        if isinstance(k, (int, float)):
+            return Vector(self.x * k, self.y * k)
+        return NotImplemented
+    def __rmul__(self, k):
+        return self * k
+    def __neg__(self):
+        return Vector(-self.x, -self.y)
+    def __abs__(self):
+        return (self.x ** 2 + self.y ** 2) ** 0.5
+    def __eq__(self, other):
+        return isinstance(other, Vector) and (self.x, self.y) == (other.x, other.y)
+    def __hash__(self):
+        return hash((self.x, self.y))
+    def __bool__(self):
+        return bool(self.x or self.y)
+
+v = Vector(3, 4)
+v + Vector(1, 1), v - Vector(1, 1), v * 2, 2 * v, 0.5 * v, -v, abs(v)
+v == Vector(3, 4), v != Vector(3, 4), v == (3, 4), v is Vector(3, 4), Vector(3, 4) in [v]
+bool(v), bool(Vector(0, 0)), not Vector(0, 0)
+len({v, Vector(3, 4), Vector(0, 1)}), {v: "a"}[Vector(3, 4)], Vector(3, 4) in {v}
+hash(v) == hash(Vector(3, 4))
+sum([Vector(1, 2), Vector(3, 4)], Vector(0, 0))
+v + 1
+1 + v
+v * "a"
+v @ v
+-Vector(0, 1) * 3
+w = v
+w += Vector(1, 0)
+w, v, w is v
+w *= 2
+w
+#===
+class Sample:
+    def __init__(self, name, conc):
+        self.name, self.conc = name, conc
+    def __repr__(self):
+        return f"Sample({self.name!r}, {self.conc})"
+    def __lt__(self, other):
+        return self.conc < other.conc
+
+samples = [Sample("s3", 2.5), Sample("s1", 0.7), Sample("s2", 1.9), Sample("s4", 0.7)]
+sorted(samples)
+sorted(samples, reverse=True)
+min(samples), max(samples)
+samples.sort()
+samples
+Sample("a", 1) < Sample("b", 2), Sample("a", 1) > Sample("b", 2)
+Sample("a", 1) <= Sample("b", 2)
+sorted([(Sample("x", 2), 1), (Sample("y", 1), 2)])
+[Sample("x", 2)] < [Sample("y", 1)], (Sample("x", 1), 1) > (Sample("y", 1), 0)
+Sample("a", 1) < 5
+5 < Sample("a", 1)
+sorted([Sample("a", 1), 3])
+#===
+class Plate:
+    def __init__(self, name, wells):
+        self.name = name
+        self.wells = dict(wells)
+    def __len__(self):
+        return len(self.wells)
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return [self.wells[w] for w in sorted(self.wells)
+                    if (key.start is None or w >= key.start) and (key.stop is None or w < key.stop)]
+        return self.wells[key]
+    def __setitem__(self, key, value):
+        self.wells[key] = value
+    def __delitem__(self, key):
+        del self.wells[key]
+    def __iter__(self):
+        return iter(sorted(self.wells))
+    def __contains__(self, well):
+        return well in self.wells
+    def __repr__(self):
+        return f"Plate({self.name!r}, {len(self)} wells)"
+
+p = Plate("P1", {"A1": 0.12, "A2": 0.45, "B1": 0.33, "C4": 0.08})
+p, len(p), bool(p)
+p["A2"], p["A1":"B9"], p["B":], p[:"A9"]
+p["D1"] = 0.91
+list(p), "D1" in p, "Z9" in p, "D1" not in p
+del p["A1"]
+list(p), len(p)
+p["Z9"]
+del p["Z9"]
+[w for w in p if p[w] > 0.3]
+sorted(p, key=lambda w: p[w])
+for w in p:
+    print(w, p[w])
+
+dict(zip(p, range(4)))
+bool(Plate("empty", {})), len(Plate("empty", {}))
+p["B1"] += 0.5
+p["B1"]
+#===
+class Countdown:
+    def __init__(self, start):
+        self.n = start
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.n <= 0:
+            raise StopIteration
+        self.n -= 1
+        return self.n + 1
+
+c = Countdown(3)
+list(c), list(c)
+it = iter(Countdown(2))
+next(it), next(it), next(it, "done")
+next(it)
+sum(Countdown(4)), max(Countdown(5)), 2 in Countdown(3), 9 in Countdown(3)
+[x * 10 for x in Countdown(3)]
+a, b = Countdown(2)
+a, b
+type(iter(Countdown(1))).__name__
+sorted(Countdown(3)), tuple(Countdown(2)), sorted(set(Countdown(2))), list(enumerate(Countdown(2)))
+class Final:
+    def __next__(self):
+        raise StopIteration("all done")
+
+next(Final())
+next(Final(), 0)
+#===
+class Squares:
+    def __getitem__(self, i):
+        if i >= 4:
+            raise IndexError(i)
+        return i * i
+
+list(Squares()), 9 in Squares(), 10 in Squares()
+it = iter(Squares())
+type(it).__name__, next(it), next(it)
+for s in Squares():
+    print(s)
+
+class Bad:
+    def __iter__(self):
+        return [1, 2]
+
+iter(Bad())
+list(Bad())
+for x in Bad():
+    pass
+
+1 in Bad()
+class NoIter:
+    pass
+
+iter(NoIter())
+list(NoIter())
+1 in NoIter()
+next(NoIter())
+len(NoIter())
+reversed(NoIter())
+NoIter()[0]
+class Stop:
+    def __getitem__(self, i):
+        if i == 2:
+            raise StopIteration
+        return i
+
+list(Stop())
+class Key:
+    def __getitem__(self, i):
+        if i == 2:
+            raise KeyError(i)
+        return i
+
+list(Key())
+class Boom:
+    def __iter__(self):
+        raise TypeError("boom")
+
+1 in Boom()
+list(Boom())
+class Off:
+    __iter__ = None
+    def __getitem__(self, i):
+        return i
+
+list(Off())
+1 in Off()
+#===
+class Seq:
+    def __init__(self, *items):
+        self.items = items
+    def __len__(self):
+        return len(self.items)
+    def __getitem__(self, i):
+        return self.items[i]
+
+s = Seq("a", "b", "c")
+list(reversed(s)), type(reversed(s)).__name__, list(s), s[-1], s[0:2], s[::-1]
+class Rev:
+    def __reversed__(self):
+        return iter("zyx")
+
+list(reversed(Rev()))
+class NoLen:
+    def __getitem__(self, i):
+        return i
+
+reversed(NoLen())
+class NoRev:
+    __reversed__ = None
+    def __getitem__(self, i):
+        return i
+    def __len__(self):
+        return 2
+
+reversed(NoRev())
+class Short:
+    def __len__(self):
+        return 3
+    def __getitem__(self, i):
+        if i == 1:
+            raise IndexError
+        return i
+
+list(reversed(Short()))
+#===
+class L:
+    def __init__(self, n):
+        self.n = n
+    def __len__(self):
+        return self.n
+
+len(L(3)), bool(L(0)), bool(L(2)), "yes" if L(0) else "no", len(L(True))
+len(L(-1))
+bool(L(-1))
+len(L("3"))
+len(L(3.0))
+len(L(2 ** 64))
+class I:
+    def __index__(self):
+        return 4
+
+len(L(I())), bool(L(I()))
+class B:
+    def __init__(self, v):
+        self.v = v
+    def __bool__(self):
+        return self.v
+
+bool(B(True)), not B(False), len([x for x in [B(True), B(False), B(True)] if x])
+bool(B(1))
+if B(None):
+    pass
+
+class Both:
+    def __bool__(self):
+        return False
+    def __len__(self):
+        return 5
+
+bool(Both()), len(Both()), Both() or "fallback", (Both() and "never") is not None
+class NoBool:
+    __bool__ = None
+
+bool(NoBool())
+class Plain:
+    pass
+
+bool(Plain()), len(Plain())
+#===
+class P:
+    def __init__(self, x):
+        self.x = x
+    def __eq__(self, other):
+        return isinstance(other, P) and self.x == other.x
+
+P(1) == P(1), P(1) != P(2), P(1) == 1, P.__hash__ is None, hasattr(P(1), "__hash__")
+hash(P(1))
+{P(1)}
+{P(1): 2}
+class Q(P):
+    def __hash__(self):
+        return hash(self.x)
+
+len({Q(1), Q(1), Q(2)}), Q(1) in {Q(1)}, {Q(5): "five"}[Q(5)], Q(9) in {Q(1): 0}
+class R(Q):
+    def __eq__(self, other):
+        return False
+
+hash(R(1))
+class H:
+    def __init__(self, h):
+        self.h = h
+    def __hash__(self):
+        return self.h
+
+hash(H(42)), hash(H(-1)), hash(H(True)), hash(H(2 ** 64)), hash(H(-2 ** 64 - 5)), hash(H(2 ** 63)), hash(H(2 ** 63 - 1))
+hash(H("x"))
+hash(H(1.5))
+class Off:
+    __hash__ = None
+
+hash(Off())
+[Off()].count(1)
+class Same:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return True
+
+s = Same()
+hash(s) == hash(s), {s: 1}[s], s == 5, s.__hash__() == hash(s)
+#===
+class E:
+    def __init__(self, n):
+        self.n = n
+    def __eq__(self, other):
+        print("eq", self.n, getattr(other, "n", other))
+        return NotImplemented
+
+E(1) == E(1)
+E(1) != E(2)
+E(1) == 1
+1 == E(1)
+None == E(1)
+5 in [E(1), E(2)]
+E(9) in [E(1)]
+class Never:
+    def __eq__(self, other):
+        return False
+    __hash__ = object.__hash__
+
+n = Never()
+n == n, n != n, n in [n], [n].count(n), [n].index(n), (n,).count(n), {1: n} == {1: n}, [n] == [n], n in {n}, n in (n,)
+[n].remove(n)
+class Odd:
+    def __eq__(self, other):
+        return "yes"
+    def __lt__(self, other):
+        return "less"
+
+Odd() == 1, Odd() != 1, 1 == Odd(), Odd() < 1, 1 > Odd(), [Odd()] < [Odd()], (Odd(), 1) < (Odd(), 2)
+0 < Odd() < 2
+class Zero:
+    def __lt__(self, other):
+        return 0
+
+Zero() < 1 < 2
+class Ne:
+    def __ne__(self, other):
+        return "ne"
+
+Ne() != 1, Ne() == Ne()
+#===
+class Base:
+    def __eq__(self, other):
+        print("Base.eq")
+        return NotImplemented
+    def __lt__(self, other):
+        print("Base.lt")
+        return NotImplemented
+
+class Derived(Base):
+    def __eq__(self, other):
+        print("Derived.eq")
+        return NotImplemented
+    def __gt__(self, other):
+        print("Derived.gt")
+        return True
+
+Base() == Derived()
+Base() < Derived()
+Derived() < Base()
+class Plain(Base):
+    pass
+
+Base() < Plain()
+object() == object(), object() != object()
+object() < object()
+object.__eq__(1, 2), object.__lt__(1, 2)
+class W:
+    pass
+
+w = W()
+w.__eq__(w), w.__eq__(1), w.__ne__(1), w.__lt__(1), w == w, w != W()
+#===
+class A:
+    def __add__(self, other):
+        print("A.add")
+        return NotImplemented
+    def __radd__(self, other):
+        print("A.radd")
+        return "A.radd"
+
+class B(A):
+    def __radd__(self, other):
+        print("B.radd")
+        return "B.radd"
+
+class C(A):
+    pass
+
+A() + B()
+A() + C()
+A() + A()
+1 + A()
+class D:
+    def __radd__(self, other):
+        print("D.radd")
+        return NotImplemented
+
+A() + D()
+class Only:
+    def __radd__(self, other):
+        return "Only.radd"
+
+class Sub(Only):
+    pass
+
+Only() + Sub()
+Sub() + Only()
+[1] + Only(), "s" + Only(), (1,) + Only()
+#===
+class Num:
+    def __init__(self, v):
+        self.v = v
+    def __repr__(self):
+        return f"Num({self.v})"
+    def __truediv__(self, o): return Num(self.v / o)
+    def __rtruediv__(self, o): return Num(o / self.v)
+    def __floordiv__(self, o): return Num(self.v // o)
+    def __rfloordiv__(self, o): return Num(o // self.v)
+    def __mod__(self, o): return Num(self.v % o)
+    def __rmod__(self, o): return Num(o % self.v)
+    def __pow__(self, o): return Num(self.v ** o)
+    def __rpow__(self, o): return Num(o ** self.v)
+    def __lshift__(self, o): return Num(self.v << o)
+    def __rlshift__(self, o): return Num(o << self.v)
+    def __rshift__(self, o): return Num(self.v >> o)
+    def __rrshift__(self, o): return Num(o >> self.v)
+    def __and__(self, o): return Num(self.v & o)
+    def __rand__(self, o): return Num(o & self.v)
+    def __or__(self, o): return Num(self.v | o)
+    def __ror__(self, o): return Num(o | self.v)
+    def __xor__(self, o): return Num(self.v ^ o)
+    def __rxor__(self, o): return Num(o ^ self.v)
+    def __matmul__(self, o): return Num(("@", self.v, o))
+    def __rmatmul__(self, o): return Num(("r@", o, self.v))
+    def __sub__(self, o): return Num(self.v - o)
+    def __rsub__(self, o): return Num(o - self.v)
+    def __pos__(self): return Num(+self.v)
+    def __invert__(self): return Num(~self.v)
+
+n = Num(6)
+n / 4, 3 / n, n // 4, 20 // n, n % 4, 20 % n, n ** 2, 2 ** n
+n << 1, 1 << n, n >> 1, 64 >> n, n & 3, 3 & n, n | 1, 1 | n, n ^ 2, 2 ^ n
+n @ 1, 1 @ n, n - 1, 1 - n, +n, ~n
+n % "x"
+-n
+x = Num(1)
+x **= 3
+x <<= 2
+x @= 5
+x
+class Plain:
+    pass
+
+Plain() ** 2
+2 ** Plain()
+Plain() @ 1
+Plain() % 3
+-Plain()
++Plain()
+~Plain()
+abs(Plain())
+Plain() < Plain()
+Plain() >= 1
+#===
+class Acc:
+    def __init__(self):
+        self.items = []
+    def __iadd__(self, other):
+        self.items.append(other)
+        return self
+    def __repr__(self):
+        return f"Acc({self.items})"
+
+a = Acc()
+b = a
+a += 1
+a += "x"
+a, b, a is b
+a -= 1
+class Imm:
+    def __init__(self, v):
+        self.v = v
+    def __add__(self, o):
+        return Imm(self.v + o)
+    def __repr__(self):
+        return f"Imm({self.v})"
+
+x = Imm(1)
+y = x
+x += 5
+x, y, x is y
+class NI:
+    def __iadd__(self, o):
+        return NotImplemented
+    def __add__(self, o):
+        return "add"
+
+z = NI()
+z += 1
+z
+class R:
+    def __iadd__(self, o):
+        return NotImplemented
+    def __radd__(self, o):
+        return "radd"
+
+k = 1
+k += R()
+k
+class Rm:
+    def __rmul__(self, o):
+        return "rmul"
+    def __ror__(self, o):
+        return "ror"
+
+xs = [0]
+xs *= Rm()
+xs
+ss = {1}
+ss |= Rm()
+ss
+class W:
+    pass
+
+q = W()
+q += 1
+k = 1
+k += W()
+s = "a"
+s += W()
+t = (1,)
+t += W()
+lst = [1]
+lst += W()
+lst *= W()
+st = {1}
+st |= W()
+d = {}
+d |= W()
+q **= 2
+q @= 1
+#===
+class Idx:
+    def __init__(self, n):
+        self.n = n
+    def __index__(self):
+        return self.n
+
+i = Idx(2)
+[10, 20, 30][i], "abc"[i], (1, 2, 3)[i], range(10)[i], [1, 2, 3, 4][Idx(1):Idx(3)], b"xyz"[i]
+list(range(Idx(3))), list(range(Idx(1), Idx(7), Idx(2))), [0] * Idx(3), Idx(2) * "ab"
+bin(Idx(5)), hex(Idx(255)), oct(Idx(8)), chr(Idx(65)), int(Idx(9)), float(Idx(2)), round(2.5, Idx(0))
+bin(5), bin(-5), hex(-255), oct(-8), bin(True), hex(0), oct(0), bin(0)
+bin(1.5)
+hex("a")
+oct(None)
+xs = [1, 2, 3]
+xs *= Idx(2)
+xs
+xs[Idx(0)] = "first"
+del xs[Idx(1)]
+xs
+"ab".zfill(Idx(4)), [1, 2, 3].pop(Idx(0)), list(enumerate("ab", Idx(5)))
+class BadIdx:
+    def __index__(self):
+        return "x"
+
+[1][BadIdx()]
+class BoolIdx:
+    def __index__(self):
+        return True
+
+[1, 2][BoolIdx()]
+class FloatIdx:
+    def __index__(self):
+        return 1.0
+
+bin(FloatIdx())
+#===
+class F:
+    def __init__(self, v):
+        self.v = v
+    def __int__(self):
+        return int(self.v)
+    def __float__(self):
+        return float(self.v)
+    def __round__(self, n=None):
+        return ("round", n)
+
+int(F(7.9)), float(F(2)), round(F(1)), round(F(1), 2), round(F(1), None), round(number=F(1), ndigits=3), round(F(1), "x")
+class BadInt:
+    def __int__(self):
+        return 7.5
+
+int(BadInt())
+class TrueInt:
+    def __int__(self):
+        return True
+
+int(TrueInt())
+class BadFloat:
+    def __float__(self):
+        return 2
+
+float(BadFloat())
+class IndexOnly:
+    def __index__(self):
+        return 9
+
+int(IndexOnly()), float(IndexOnly())
+class Huge:
+    def __index__(self):
+        return 2 ** 2000
+
+float(Huge())
+class IntOnly:
+    def __int__(self):
+        return 1
+
+[0, 1][IntOnly()]
+float(IntOnly())
+class Nothing:
+    pass
+
+int(Nothing())
+float(Nothing())
+round(Nothing())
+round(Nothing(), "x")
+int(F(1), 10)
+class R1:
+    def __round__(self):
+        return 1
+
+round(R1(), 2)
+#===
+class Dose:
+    def __init__(self, factor):
+        self.factor = factor
+    def __call__(self, mg, *, unit="mg", **extra):
+        return (mg * self.factor, unit, extra)
+
+d = Dose(2)
+d(5), d(5, unit="ug"), d(1, unit="g", note="x"), callable(d), callable(Dose), list(map(d, [1, 2]))
+Dose(2)(3)
+class NotCallable:
+    pass
+
+NotCallable()(1)
+callable(NotCallable())
+class Ticker:
+    def __init__(self):
+        self.n = 0
+    def __call__(self):
+        self.n += 1
+        return self.n
+
+list(iter(Ticker(), 4))
+class NoneCall:
+    __call__ = None
+
+callable(NoneCall())
+NoneCall()()
+x = NotCallable()
+x.__call__ = lambda: 1
+callable(x)
+x()
+iter(5, 3)
+#===
+class Rec:
+    kind = "assay"
+    def __init__(self, **fields):
+        self._fields = fields
+    def __getattr__(self, name):
+        if name in self._fields:
+            return self._fields[name]
+        raise AttributeError(f"Rec has no field {name!r}")
+
+r = Rec(well="B3", od=0.42)
+r.well, r.od, r.kind, getattr(r, "well"), hasattr(r, "od"), hasattr(r, "nope"), getattr(r, "nope", "dflt")
+r.nope
+r.extra = 1
+r.extra
+class Any:
+    def __getattr__(self, name):
+        return "ga:" + name
+    @property
+    def broken(self):
+        raise AttributeError("inner")
+
+a = Any()
+a.x, a.broken, getattr(a, "y"), hasattr(a, "z")
+len(a)
+Any.missing
+class Strict:
+    @property
+    def broken(self):
+        raise AttributeError("inner")
+
+hasattr(Strict(), "broken"), getattr(Strict(), "broken", 0)
+Strict().broken
+class KeyFail:
+    def __getattr__(self, name):
+        raise KeyError(name)
+
+hasattr(KeyFail(), "q")
+class Child(Any):
+    pass
+
+Child().anything
+#===
+class Grid:
+    def __init__(self):
+        self.cells = {}
+    def __getitem__(self, key):
+        return self.cells.get(key, 0)
+    def __setitem__(self, key, value):
+        self.cells[key] = value
+    def __delitem__(self, key):
+        print("del", key)
+
+g = Grid()
+g[1, 2] = 5
+g[1, 2], g[0, 0], g[1:3], g[::2], g[:], g["A":"C"]
+del g[1:2]
+del g["k"]
+class ReadOnly:
+    def __getitem__(self, key):
+        return key
+
+ReadOnly()[0] = 1
+del ReadOnly()[0]
+del ReadOnly()["k"]
+class SetOnly:
+    def __setitem__(self, key, value):
+        pass
+
+del SetOnly()[0]
+SetOnly()[0]
+class DelOnly:
+    def __delitem__(self, key):
+        pass
+
+DelOnly()[0] = 1
+class Empty:
+    pass
+
+Empty()[0] = 1
+Empty()["k"] = 1
+del Empty()[0]
+del Empty()["k"]
+del Empty()[True]
+del Empty()[2 ** 100]
+#===
+s = slice(1, 10, 2)
+s, s.start, s.stop, s.step, s.indices(5), type(s), slice(3), slice("a", None)
+slice(1, 2) == slice(1, 2), slice(1, 2) < slice(1, 3), slice(1, 2) == (1, 2), hash(slice(1, 2)) == hash(slice(1, 2))
+slice(None, None, -1).indices(4), slice(-100, 100).indices(5), slice(2, -1, -1).indices(10)
+{slice(1, 2): "x"}[slice(1, 2)]
+{}[1:2]
+d = {}
+d[1:2] = 3
+d
+slice()
+slice(1, 2, 3, 4)
+slice(None, None, 0).indices(3)
+slice("a").indices(3)
+slice(1).indices(-1)
+s.start = 3
+s.foo
+[1, 2, 3]["a":]
+nothing = None
+nothing[1.5:]
+isinstance(slice(1), slice), [0, 1, 2, 3][slice(1, 3)]
+#===
+NotImplemented, type(NotImplemented), str(NotImplemented), bool(NotImplemented)
+type(NotImplemented)() is NotImplemented, NotImplemented == NotImplemented, isinstance(NotImplemented, type(NotImplemented))
+type(NotImplemented)(1)
+NotImplemented.foo
+class Twice:
+    def __add__(self, other):
+        return NotImplemented
+
+Twice() + Twice()
+Twice().__add__(1)
+#===
+class Spy:
+    def __init__(self, name):
+        self.name = name
+    def __len__(self):
+        print("len", self.name)
+        return 2
+    def __getitem__(self, i):
+        print("getitem", self.name, i)
+        if i >= 2:
+            raise IndexError
+        return i
+
+s = Spy("s")
+s.__len__ = lambda: 99
+len(s)
+Spy.__len__ = lambda self: 7
+len(s), bool(s)
+list(s)
+#===
+class Errs:
+    def __eq__(self, other):
+        raise ValueError("no eq")
+    def __len__(self):
+        raise RuntimeError("no len")
+    def __iter__(self):
+        raise KeyError("no iter")
+    def __hash__(self):
+        raise ZeroDivisionError("no hash")
+    def __add__(self, other):
+        raise ArithmeticError("no add")
+
+e = Errs()
+e == 1
+len(e)
+bool(e)
+list(e)
+hash(e)
+{e}
+e + 1
+1 in [e]
+try:
+    e + 1
+except ArithmeticError as err:
+    print("caught", err)
+
+#===
+class Pair:
+    def __init__(self, a):
+        self.a = a
+    def __divmod__(self, other):
+        return ("divmod", self.a, other)
+    def __rdivmod__(self, other):
+        return ("rdivmod", other, self.a)
+    def __rmod__(self, other):
+        return "rmod"
+    def __rpow__(self, other):
+        return "rpow"
+    def __repr__(self):
+        return "Pair"
+
+divmod(Pair(7), 2), divmod(2, Pair(7)), pow(2, Pair(1)), 5 % Pair(1)
+"%s and %r" % (Pair(1), Pair(2)), "%s" % Pair(1), b"%d" % 3
+s = "x"
+s %= Pair(1)
+s
+pow(Pair(1), 2)
+class Plain:
+    pass
+
+divmod(Plain(), 2)
+divmod(2, Plain())
+slice("A", "C"), slice(None), slice(1, 2) == slice(1, 2)
+slice("A", "C").indices(3)
+"abc"[slice("a", None)]

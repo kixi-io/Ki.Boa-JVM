@@ -56,15 +56,16 @@ class Evaluator(var env: Environment) {
         }
         is NotOp -> !Py.truthy(eval(node.operand))
 
+        // `a < b < c` is `a < b and b < c`: the value is the first false
+        // comparison's result, or the last one's. A class's comparison
+        // method may return any object, which is the value as it is.
         is Compare -> {
             var prev = eval(node.first)
-            var result = true
+            var result: Any? = true
             for (i in node.ops.indices) {
                 val cur = eval(node.comparators[i])
-                if (!Ops.compare(node.ops[i], prev, cur)) {
-                    result = false
-                    break
-                }
+                result = Ops.richCompare(node.ops[i], prev, cur)
+                if (!Py.truthy(result)) break
                 prev = cur
             }
             result
@@ -274,6 +275,12 @@ class Evaluator(var env: Environment) {
         is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
         is BoaStaticMethod -> invokeCallee(f.func, args, kwargs, pos) // callable since Python 3.10
         is PyCallable -> f.pyCall(args, kwargs) { g, a, k -> invokeCallee(g, a, k, pos) }
+        // An instance whose class defines `__call__`, which gets the call's arguments, keywords too.
+        is BoaInstance -> {
+            val target = SpecialMethods.callTarget(f)
+            if (target === PyObject.NO_ATTR) throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
+            invokeCallee(target, args, kwargs, pos)
+        }
         is BoaClass -> {
             // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
             val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f
@@ -341,17 +348,16 @@ class Evaluator(var env: Environment) {
     fun evalSubscript(node: Subscript): Any? =
         Ops.getItem(eval(node.target), evalIndex(node.index))
 
-    /** Evaluates a subscript index, turning [SliceNode] into an [Ops.BoaSlice]. */
+    /**
+     * Evaluates a subscript index, turning [SliceNode] into an [Ops.BoaSlice]
+     * of whatever its bounds evaluate to (None when left out), as CPython's
+     * `BUILD_SLICE` does: the container that receives it reads them, so a
+     * built-in sequence raises CPython's "slice indices must be integers"
+     * while a class's `__getitem__` gets `slice('A', 'C', None)` as it is.
+     */
     fun evalIndex(index: Node): Any? {
         if (index !is SliceNode) return eval(index)
-        fun part(n: Node?): java.math.BigInteger? {
-            if (n == null) return null
-            val v = eval(n)
-            return Py.asBigInt(v) ?: throw TypeError(
-                "slice indices must be integers or None or have an __index__ method"
-            )
-        }
-        return Ops.BoaSlice(part(index.lower), part(index.upper), part(index.step))
+        return Ops.BoaSlice(index.lower?.let { eval(it) }, index.upper?.let { eval(it) }, index.step?.let { eval(it) })
     }
 
     companion object {

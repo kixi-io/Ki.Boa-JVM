@@ -29,8 +29,8 @@ private typealias Impl = (Any?, List<Any?>, Map<String, Any?>, BoaCall) -> Any?
  * Still deferred (raising the right errors meanwhile): type-level attribute
  * access on *builtin* types (`str.upper` as an unbound method), data-descriptor
  * precedence (the instance dict always wins until the descriptor protocol in
- * C5 — a real deviation, not an oversight), and the `__getattr__` /
- * `__setattr__` hooks (C6).
+ * C5 — a real deviation, not an oversight), and the `__setattr__` and
+ * `__getattribute__` hooks (C6). `__getattr__` is [SpecialMethods.getAttr].
  */
 object Methods {
 
@@ -69,11 +69,11 @@ object Methods {
         )
     }
 
-    private fun asIndex(v: Any?): BigInteger = Py.asBigInt(v)
+    private fun asIndex(v: Any?): BigInteger = Py.index(v)
         ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
 
     /** `list.index` start/stop use CPython's slice-index conversion error. */
-    private fun asSliceIndex(v: Any?): BigInteger = Py.asBigInt(v)
+    private fun asSliceIndex(v: Any?): BigInteger = Py.index(v)
         ?: throw TypeError("slice indices must be integers or have an __index__ method")
 
     /** Materializes any Boa iterable (raising CPython's non-iterable TypeError). */
@@ -119,7 +119,7 @@ object Methods {
         "remove" to { recv, args, kwargs, _ ->
             exactlyOne("list.remove", args, kwargs)
             val list = asList(recv)
-            val i = list.indexOfFirst { Py.eq(it, args[0]) }
+            val i = list.indexOfFirst { Py.elemEq(it, args[0]) }
             if (i < 0) throw ValueError("list.remove(x): x not in list")
             list.removeAt(i)
             null
@@ -130,7 +130,7 @@ object Methods {
         },
         "count" to { recv, args, kwargs, _ ->
             exactlyOne("list.count", args, kwargs)
-            BigInteger.valueOf(asList(recv).count { Py.eq(it, args[0]) }.toLong())
+            BigInteger.valueOf(asList(recv).count { Py.elemEq(it, args[0]) }.toLong())
         },
         "sort" to { recv, args, kwargs, call ->
             if (args.isNotEmpty()) throw TypeError("sort() takes no positional arguments")
@@ -167,7 +167,7 @@ object Methods {
         if (stop < 0) stop += items.size
         stop = minOf(stop, items.size)
         for (i in start until maxOf(start, stop)) {
-            if (Py.eq(items[i], args[0])) return BigInteger.valueOf(i.toLong())
+            if (Py.elemEq(items[i], args[0])) return BigInteger.valueOf(i.toLong())
         }
         throw miss()
     }
@@ -203,7 +203,7 @@ object Methods {
         },
         "count" to { recv, args, kwargs, _ ->
             exactlyOne("tuple.count", args, kwargs)
-            BigInteger.valueOf((recv as BoaTuple).items.count { Py.eq(it, args[0]) }.toLong())
+            BigInteger.valueOf((recv as BoaTuple).items.count { Py.elemEq(it, args[0]) }.toLong())
         }
     )
 
@@ -1224,7 +1224,8 @@ object Methods {
      *
      * Both branches resolve via `lookupOwner` + a direct dict read rather
      * than [BoaClass.lookup], which cannot tell a legitimately-`None` class
-     * attribute from a miss.
+     * attribute from a miss. When the class defines `__getattr__`, it
+     * answers any AttributeError of this lookup ([SpecialMethods.getAttr]).
      *
      * Error messages name the class through [BoaInstance.cls]`.name`. Since
      * the `Py.typeName` polish landed the two agree exactly — `typeName` now
@@ -1248,16 +1249,8 @@ object Methods {
      * CPython's type-object shape: `type object 'Person' has no attribute 'x'`.
      */
     fun getAttr(receiver: Any?, name: String, pos: Int = -1): Any? {
-        if (receiver is BoaInstance) {
-            val owner = receiver.cls.lookupOwner(name)
-            // A property is a data descriptor: it wins over the instance dict.
-            if (owner != null) (owner.dict[name] as? BoaProperty)?.let { return it.get(receiver, name) }
-            if (receiver.dict.containsKey(name)) return receiver.dict[name]
-            if (owner != null) return bindTo(owner.dict[name], receiver, owner)
-            throw AttributeError(
-                "'${receiver.cls.name}' object has no attribute '$name'"
-            )
-        }
+        // A class's `__getattr__` answers when this lookup raises AttributeError.
+        if (receiver is BoaInstance) return SpecialMethods.getAttr(receiver, name) { instanceAttr(receiver, name) }
         if (receiver is BoaClass) {
             // `__name__` is a property of the type itself (a data descriptor
             // in CPython), so a class attribute of that name never shadows it.
@@ -1378,12 +1371,27 @@ object Methods {
         }
     }
 
-    private fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {
+    /**
+     * `receiver.name` by the ordinary lookup: a property (a data descriptor)
+     * first, then the instance dict, then the class MRO, bound by [bindTo].
+     */
+    private fun instanceAttr(receiver: BoaInstance, name: String): Any? {
+        val owner = receiver.cls.lookupOwner(name)
+        // A property is a data descriptor: it wins over the instance dict.
+        if (owner != null) (owner.dict[name] as? BoaProperty)?.let { return it.get(receiver, name) }
+        if (receiver.dict.containsKey(name)) return receiver.dict[name]
+        if (owner != null) return bindTo(owner.dict[name], receiver, owner)
+        throw AttributeError(
+            "'${receiver.cls.name}' object has no attribute '$name'"
+        )
+    }
+
+    internal fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {
         v is BoaFunction -> BoaMethod(v, receiver, owner)
         v is BoaStaticMethod -> v.func
         v is BoaClassMethod -> v.bind(receiver.cls)
         v is PyInstanceBinding -> v.bindTo(receiver, receiver.cls.call ?: return v)
-        v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT) ->
+        v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT || SpecialMethods.isObjectMethod(v)) ->
             BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
                 v(listOf(r) + args, kwargs, call)
             }

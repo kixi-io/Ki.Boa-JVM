@@ -1779,30 +1779,49 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * Every other type/operator combination falls through to the binary op,
      * which is correct CPython behavior for the immutables: tuple and str
      * `+=` rebind the target to a new object.
+     *
+     * When either operand is an instance of a script's class, CPython's
+     * in-place protocol runs first ([SpecialMethods.inPlace]): the left
+     * operand's `__iadd__`, then `__add__` / `__radd__`. Only what those
+     * leave reaches the built-in rules: a dict's `|=` (which takes anything,
+     * before any method), a list's in-place `+=` and `*=`, a str, tuple or
+     * bytes `+` and `*`, and str `%` formatting; anything else is CPython's
+     * error naming the augmented operator (`for +=:`).
      */
     private fun augmented(op: TokenType, current: Any?, value: Any?): Any? {
-        if (current is MutableList<*>) {
-            @Suppress("UNCHECKED_CAST")
-            val list = current as MutableList<Any?>
-            when (op) {
-                TokenType.PLUS -> {           // list += iterable → extend in place
-                    val it = Py.iterator(value)
-                    while (it.hasNext()) list.add(it.next())
-                    return list
-                }
-                TokenType.STAR -> {           // list *= n → repeat in place
-                    val n = Py.asBigInt(value) ?: return Ops.binary(op, current, value)
-                    val times = n.toInt()
-                    if (times <= 0) list.clear()
-                    else {
-                        val snapshot = ArrayList(list)
-                        for (k in 1 until times) list.addAll(snapshot)
-                    }
-                    return list
-                }
-                else -> {}
+        // `list += iterable` extends in place; `list *= n` repeats in place.
+        fun listInPlace(list: MutableList<Any?>): Any? {
+            if (op == TokenType.PLUS) {
+                val it = Py.iterator(value)
+                while (it.hasNext()) list.add(it.next())
+                return list
+            }
+            // An instance as n has had its `__rmul__` asked; here only its `__index__` counts.
+            val times = if (value is BoaInstance) Ops.repeatCount(value)
+            else (Py.asBigInt(value) ?: return Ops.binary(op, current, value)).toInt()
+            if (times <= 0) list.clear()
+            else {
+                val snapshot = ArrayList(list)
+                for (k in 1 until times) list.addAll(snapshot)
+            }
+            return list
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val list = if (current is MutableList<*> && (op == TokenType.PLUS || op == TokenType.STAR))
+            current as MutableList<Any?> else null
+        if ((current is BoaInstance || value is BoaInstance) && !(current is BoaDict && op == TokenType.PIPE)) {
+            val v = SpecialMethods.inPlace(op, current, value)
+            if (v !== BoaNotImplemented) return v
+            val sequence = current is String || current is BoaTuple || current is BoaBytes
+            return when {
+                list != null -> listInPlace(list)
+                sequence && (op == TokenType.PLUS || op == TokenType.STAR) -> Ops.builtinBinary(op, current, value)
+                (current is String || current is BoaBytes) && op == TokenType.PERCENT -> Ops.builtinBinary(op, current, value)
+                else -> throw SpecialMethods.inPlaceError(op, current, value)
             }
         }
+        if (list != null) return listInPlace(list)
         if (current is BoaSet && !current.frozen) {
             val sym = setAugSymbol(op)
             if (sym != null) {

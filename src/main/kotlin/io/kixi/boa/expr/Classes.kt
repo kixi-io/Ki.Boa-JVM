@@ -66,6 +66,13 @@ class BoaClass(
      */
     internal var call: BoaCall? = null
 
+    init {
+        // CPython's type creation: a class that defines `__eq__` but not
+        // `__hash__` gets `__hash__ = None`, so its instances (and those of
+        // subclasses that do not define `__hash__`) are unhashable.
+        if (dict.containsKey("__eq__") && !dict.containsKey("__hash__")) dict["__hash__"] = null
+    }
+
     /**
      * `isinstance(v, this)`.
      *
@@ -109,12 +116,12 @@ class BoaClass(
          * The root of every class hierarchy, and the implicit base of any
          * class declared without one.
          *
-         * Its dict holds `__repr__`, `__str__` and `__format__`, so
-         * `object.__repr__(self)`, `super().__str__()` and
-         * `hasattr(x, '__repr__')` work as in CPython; the value protocol
-         * itself takes the runtime's fast path when a class inherits them
-         * ([Dunders]). `object`'s other behaviors (identity `__eq__`, and so
-         * on) are supplied by the runtime's fallbacks.
+         * Its dict holds `__repr__`, `__str__` and `__format__`, and the
+         * comparison methods and `__hash__` ([SpecialMethods.objectCompare]),
+         * so `object.__repr__(self)`, `super().__eq__(other)`,
+         * `__hash__ = object.__hash__` and `hasattr(x, '__eq__')` work as in
+         * CPython; the value protocol itself takes the runtime's fast path
+         * when a class inherits them ([Dunders], [SpecialMethods]).
          */
         val OBJECT = BoaClass("object", emptyList(), LinkedHashMap()).also { o ->
             o.dict["__repr__"] = BoaCallable("__repr__", 1, 1) { a ->
@@ -126,6 +133,14 @@ class BoaClass(
                 val spec = a[1] as? String
                     ?: throw TypeError("__format__() argument must be str, not ${Py.typeName(a[1])}")
                 Dunders.objectFormat(a[0], spec)
+            }
+            for ((name, op) in listOf(
+                "__eq__" to CmpOp.EQ, "__ne__" to CmpOp.NE, "__lt__" to CmpOp.LT,
+                "__le__" to CmpOp.LE, "__gt__" to CmpOp.GT, "__ge__" to CmpOp.GE
+            )) o.dict[name] = BoaCallable(name, 2, 2) { a -> SpecialMethods.objectCompare(a[0], op, a[1]) }
+            // The identity hash, which an instance of a class without its own `__hash__` has.
+            o.dict["__hash__"] = BoaCallable("__hash__", 1, 1) { a ->
+                java.math.BigInteger.valueOf(System.identityHashCode(a[0]).toLong())
             }
         }
 

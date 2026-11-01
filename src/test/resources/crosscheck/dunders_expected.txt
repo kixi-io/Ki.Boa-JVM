@@ -48,3 +48,322 @@ Well('B', 3, 0.5124)
 B3: OD 0.512
 '[        B3: OD 0.512]'
 [Well('A', 1, 0.2), Well('A', 2, 0.1)]
+=== case 14 ===
+(Vector(4, 5), Vector(2, 3), Vector(6, 8), Vector(6, 8), Vector(1.5, 2.0), Vector(-3, -4), 5.0)
+(True, False, False, False, True)
+(True, False, True)
+(2, 'a', True)
+True
+Vector(4, 6)
+TypeError: unsupported operand type(s) for +: 'Vector' and 'int'
+TypeError: unsupported operand type(s) for +: 'int' and 'Vector'
+TypeError: can't multiply sequence by non-int of type 'Vector'
+TypeError: unsupported operand type(s) for @: 'Vector' and 'Vector'
+Vector(0, -3)
+(Vector(4, 4), Vector(3, 4), False)
+Vector(8, 8)
+=== case 15 ===
+[Sample('s1', 0.7), Sample('s4', 0.7), Sample('s2', 1.9), Sample('s3', 2.5)]
+[Sample('s3', 2.5), Sample('s2', 1.9), Sample('s1', 0.7), Sample('s4', 0.7)]
+(Sample('s1', 0.7), Sample('s3', 2.5))
+[Sample('s1', 0.7), Sample('s4', 0.7), Sample('s2', 1.9), Sample('s3', 2.5)]
+(True, False)
+TypeError: '<=' not supported between instances of 'Sample' and 'Sample'
+[(Sample('y', 1), 2), (Sample('x', 2), 1)]
+(False, False)
+AttributeError: 'int' object has no attribute 'conc'
+TypeError: '<' not supported between instances of 'int' and 'Sample'
+TypeError: '<' not supported between instances of 'int' and 'Sample'
+=== case 16 ===
+(Plate('P1', 4 wells), 4, True)
+(0.45, [0.12, 0.45, 0.33], [0.33, 0.08], [0.12, 0.45])
+(['A1', 'A2', 'B1', 'C4', 'D1'], True, False, False)
+(['A2', 'B1', 'C4', 'D1'], 4)
+KeyError: 'Z9'
+KeyError: 'Z9'
+['A2', 'B1', 'D1']
+['C4', 'B1', 'A2', 'D1']
+A2 0.45
+B1 0.33
+C4 0.08
+D1 0.91
+{'A2': 0, 'B1': 1, 'C4': 2, 'D1': 3}
+(False, 0)
+0.8300000000000001
+=== case 17 ===
+([3, 2, 1], [])
+(2, 1, 'done')
+StopIteration
+(10, 5, True, False)
+[30, 20, 10]
+(2, 1)
+'Countdown'
+([1, 2, 3], (2, 1), [1, 2], [(0, 2), (1, 1)])
+StopIteration: all done
+0
+=== case 18 ===
+([0, 1, 4, 9], True, False)
+('iterator', 0, 1)
+0
+1
+4
+9
+TypeError: iter() returned non-iterator of type 'list'
+TypeError: iter() returned non-iterator of type 'list'
+TypeError: iter() returned non-iterator of type 'list'
+TypeError: argument of type 'Bad' is not iterable
+TypeError: 'NoIter' object is not iterable
+TypeError: 'NoIter' object is not iterable
+TypeError: argument of type 'NoIter' is not iterable
+TypeError: 'NoIter' object is not an iterator
+TypeError: object of type 'NoIter' has no len()
+TypeError: 'NoIter' object is not reversible
+TypeError: 'NoIter' object is not subscriptable
+[0, 1]
+KeyError: 2
+TypeError: argument of type 'Boom' is not iterable
+TypeError: boom
+TypeError: 'Off' object is not iterable
+TypeError: argument of type 'Off' is not iterable
+=== case 19 ===
+(['c', 'b', 'a'], 'reversed', ['a', 'b', 'c'], 'c', ('a', 'b'), ('c', 'b', 'a'))
+['z', 'y', 'x']
+TypeError: object of type 'NoLen' has no len()
+TypeError: 'NoRev' object is not reversible
+[2]
+=== case 20 ===
+(3, False, True, 'no', 1)
+ValueError: __len__() should return >= 0
+ValueError: __len__() should return >= 0
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: 'float' object cannot be interpreted as an integer
+OverflowError: cannot fit 'int' into an index-sized integer
+(4, True)
+(True, True, 2)
+TypeError: __bool__ should return bool, returned int
+TypeError: __bool__ should return bool, returned NoneType
+(False, 5, 'fallback', True)
+TypeError: 'NoneType' object is not callable
+TypeError: object of type 'Plain' has no len()
+=== case 21 ===
+(True, True, False, True, True)
+TypeError: unhashable type: 'P'
+TypeError: unhashable type: 'P'
+TypeError: unhashable type: 'P'
+(2, True, 'five', False)
+TypeError: unhashable type: 'R'
+(42, -2, 1, 8, -13, 4, 9223372036854775807)
+TypeError: __hash__ method should return an integer
+TypeError: __hash__ method should return an integer
+TypeError: unhashable type: 'Off'
+0
+(True, 1, True, True)
+=== case 22 ===
+eq 1 1
+eq 1 1
+False
+eq 1 2
+eq 2 1
+True
+eq 1 1
+False
+eq 1 1
+False
+eq 1 None
+False
+eq 1 5
+eq 2 5
+False
+eq 1 9
+eq 9 1
+False
+(False, True, True, 1, 0, 1, True, True, True, True)
+('yes', False, 'yes', 'less', 'less', False, True)
+TypeError: '<' not supported between instances of 'int' and 'Odd'
+0
+('ne', False)
+=== case 23 ===
+Derived.eq
+Base.eq
+False
+Derived.gt
+True
+Base.lt
+TypeError: '<' not supported between instances of 'Derived' and 'Base'
+Base.lt
+TypeError: '<' not supported between instances of 'Base' and 'Plain'
+(False, True)
+TypeError: '<' not supported between instances of 'object' and 'object'
+(NotImplemented, NotImplemented)
+(True, NotImplemented, NotImplemented, NotImplemented, True, True)
+=== case 24 ===
+B.radd
+'B.radd'
+A.add
+A.radd
+'A.radd'
+A.add
+TypeError: unsupported operand type(s) for +: 'A' and 'A'
+A.radd
+'A.radd'
+A.add
+D.radd
+TypeError: unsupported operand type(s) for +: 'A' and 'D'
+'Only.radd'
+'Only.radd'
+('Only.radd', 'Only.radd', 'Only.radd')
+=== case 25 ===
+(Num(1.5), Num(0.5), Num(1), Num(3), Num(2), Num(2), Num(36), Num(64))
+(Num(12), Num(64), Num(3), Num(1), Num(2), Num(2), Num(7), Num(7), Num(4), Num(4))
+(Num(('@', 6, 1)), Num(('r@', 1, 6)), Num(5), Num(-5), Num(6), Num(-7))
+TypeError: unsupported operand type(s) for %: 'int' and 'str'
+TypeError: bad operand type for unary -: 'Num'
+Num(('@', 4, 5))
+TypeError: unsupported operand type(s) for ** or pow(): 'Plain' and 'int'
+TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'Plain'
+TypeError: unsupported operand type(s) for @: 'Plain' and 'int'
+TypeError: unsupported operand type(s) for %: 'Plain' and 'int'
+TypeError: bad operand type for unary -: 'Plain'
+TypeError: bad operand type for unary +: 'Plain'
+TypeError: bad operand type for unary ~: 'Plain'
+TypeError: bad operand type for abs(): 'Plain'
+TypeError: '<' not supported between instances of 'Plain' and 'Plain'
+TypeError: '>=' not supported between instances of 'Plain' and 'int'
+=== case 26 ===
+(Acc([1, 'x']), Acc([1, 'x']), True)
+TypeError: unsupported operand type(s) for -=: 'Acc' and 'int'
+(Imm(6), Imm(1), False)
+'add'
+'radd'
+'rmul'
+'ror'
+TypeError: unsupported operand type(s) for +=: 'W' and 'int'
+TypeError: unsupported operand type(s) for +=: 'int' and 'W'
+TypeError: can only concatenate str (not "W") to str
+TypeError: can only concatenate tuple (not "W") to tuple
+TypeError: 'W' object is not iterable
+TypeError: can't multiply sequence by non-int of type 'W'
+TypeError: unsupported operand type(s) for |=: 'set' and 'W'
+TypeError: 'W' object is not iterable
+TypeError: unsupported operand type(s) for **=: 'W' and 'int'
+TypeError: unsupported operand type(s) for @=: 'W' and 'int'
+=== case 27 ===
+(30, 'c', 3, 2, [2, 3], 122)
+([0, 1, 2], [1, 3, 5], [0, 0, 0], 'abab')
+('0b101', '0xff', '0o10', 'A', 9, 2.0, 2.0)
+('0b101', '-0b101', '-0xff', '-0o10', '0b1', '0x0', '0o0', '0b0')
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: 'NoneType' object cannot be interpreted as an integer
+[1, 2, 3, 1, 2, 3]
+['first', 3, 1, 2, 3]
+('00ab', 1, [(5, 'a'), (6, 'b')])
+TypeError: __index__ returned non-int (type str)
+2
+TypeError: __index__ returned non-int (type float)
+=== case 28 ===
+(7, 2.0, ('round', None), ('round', 2), ('round', None), ('round', 3), ('round', 'x'))
+TypeError: __int__ returned non-int (type float)
+1
+TypeError: BadFloat.__float__ returned non-float (type int)
+(9, 9.0)
+OverflowError: int too large to convert to float
+TypeError: list indices must be integers or slices, not IntOnly
+TypeError: float() argument must be a string or a real number, not 'IntOnly'
+TypeError: int() argument must be a string, a bytes-like object or a real number, not 'Nothing'
+TypeError: float() argument must be a string or a real number, not 'Nothing'
+TypeError: type Nothing doesn't define __round__ method
+TypeError: type Nothing doesn't define __round__ method
+TypeError: int() can't convert non-string with explicit base
+TypeError: R1.__round__() takes 1 positional argument but 2 were given
+=== case 29 ===
+((10, 'mg', {}), (10, 'ug', {}), (2, 'g', {'note': 'x'}), True, True, [(2, 'mg', {}), (4, 'mg', {})])
+(6, 'mg', {})
+TypeError: 'NotCallable' object is not callable
+False
+[1, 2, 3]
+True
+TypeError: 'NoneType' object is not callable
+False
+TypeError: 'NotCallable' object is not callable
+TypeError: iter(object, sentinel): object must be callable
+=== case 30 ===
+('B3', 0.42, 'assay', 'B3', True, False, 'dflt')
+AttributeError: Rec has no field 'nope'
+1
+('ga:x', 'ga:broken', 'ga:y', True)
+TypeError: object of type 'Any' has no len()
+AttributeError: type object 'Any' has no attribute 'missing'
+(False, 0)
+AttributeError: inner
+KeyError: 'q'
+'ga:anything'
+=== case 31 ===
+(5, 0, 0, 0, 0, 0)
+del slice(1, 2, None)
+del k
+TypeError: 'ReadOnly' object does not support item assignment
+TypeError: 'ReadOnly' object doesn't support item deletion
+TypeError: 'ReadOnly' object does not support item deletion
+AttributeError: __delitem__
+TypeError: 'SetOnly' object is not subscriptable
+AttributeError: __setitem__
+TypeError: 'Empty' object does not support item assignment
+TypeError: 'Empty' object does not support item assignment
+TypeError: 'Empty' object doesn't support item deletion
+TypeError: 'Empty' object does not support item deletion
+TypeError: 'Empty' object doesn't support item deletion
+IndexError: cannot fit 'int' into an index-sized integer
+=== case 32 ===
+(slice(1, 10, 2), 1, 10, 2, (1, 5, 2), <class 'slice'>, slice(None, 3, None), slice('a', None, None))
+(True, True, False, True)
+((3, -1, -1), (0, 5, 1), (2, 9, -1))
+'x'
+KeyError: slice(1, 2, None)
+{slice(1, 2, None): 3}
+TypeError: slice expected at least 1 argument, got 0
+TypeError: slice expected at most 3 arguments, got 4
+ValueError: slice step cannot be zero
+TypeError: slice indices must be integers or None or have an __index__ method
+ValueError: length should not be negative
+AttributeError: readonly attribute
+AttributeError: 'slice' object has no attribute 'foo'
+TypeError: slice indices must be integers or None or have an __index__ method
+TypeError: 'NoneType' object is not subscriptable
+(True, [1, 2])
+=== case 33 ===
+(NotImplemented, <class 'NotImplementedType'>, 'NotImplemented', True)
+(True, True, True)
+TypeError: NotImplementedType takes no arguments
+AttributeError: 'NotImplementedType' object has no attribute 'foo'
+TypeError: unsupported operand type(s) for +: 'Twice' and 'Twice'
+NotImplemented
+=== case 34 ===
+len s
+2
+(7, True)
+getitem s 0
+getitem s 1
+getitem s 2
+[0, 1]
+=== case 35 ===
+ValueError: no eq
+RuntimeError: no len
+RuntimeError: no len
+KeyError: 'no iter'
+ZeroDivisionError: no hash
+ZeroDivisionError: no hash
+ArithmeticError: no add
+ValueError: no eq
+caught no add
+=== case 36 ===
+(('divmod', 7, 2), ('rdivmod', 2, 7), 'rpow', 'rmod')
+('Pair and Pair', 'Pair', b'3')
+TypeError: not all arguments converted during string formatting
+'x'
+TypeError: unsupported operand type(s) for ** or pow(): 'Pair' and 'int'
+TypeError: unsupported operand type(s) for divmod(): 'Plain' and 'int'
+TypeError: unsupported operand type(s) for divmod(): 'int' and 'Plain'
+(slice('A', 'C', None), slice(None, None, None), True)
+TypeError: slice indices must be integers or None or have an __index__ method
+TypeError: slice indices must be integers or None or have an __index__ method

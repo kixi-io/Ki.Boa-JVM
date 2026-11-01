@@ -137,7 +137,7 @@ internal class Args(
 
     fun int(name: String): BigInteger? = when (val v = get(name)) {
         null -> null
-        else -> Py.asBigInt(v) ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
+        else -> Py.index(v) ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
     }
 
     fun bool(name: String): Boolean = Py.truthy(get(name))
