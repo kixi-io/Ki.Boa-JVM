@@ -1,3 +1,17 @@
+# os.walk, glob, shutil, tempfile (Nov 2026)
+
+- `os.walk` (top-down with pruning through `dirnames`, or bottom-up), `os.scandir` (`DirEntry`,
+  usable in `with`), `os.environ`, `os.getenv`, `os.replace`, `os.removedirs`, `os.cpu_count`,
+  `os.getpid`, `os.urandom`, `os.devnull`, `os.fsencode`, `os.fsdecode`.
+- `glob` (`glob`, `iglob`, recursive `**`, `root_dir`, `include_hidden`, `escape`), `shutil`
+  (`copyfile`, `copy`, `copy2`, `copytree`, `rmtree`, `move`, `which`, `disk_usage`), `tempfile`
+  (`gettempdir`, `mkdtemp`, `mkstemp`, `TemporaryDirectory`). All follow the host's working
+  directory and file-access switch (`docs/BoaIO-design.md`).
+- Documented deviations: directory listings from `scandir`, `walk` and `glob` come back sorted
+  (CPython's order is the file system's); `os.environ` is a plain dict, and changing it does not
+  change the environment of anything Boa starts; no `NamedTemporaryFile` yet.
+- Test: cross-check corpus `files2_cases.txt`.
+
 # difflib, shlex, fnmatch, colorsys, graphlib; os.path (Nov 2026)
 
 - `difflib`, `shlex`, `fnmatch`, `colorsys` and `graphlib`: CPython 3.12.3's modules, unchanged
