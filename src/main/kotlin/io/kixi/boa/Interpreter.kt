@@ -176,6 +176,16 @@ class Environment(
         annotations.setItem(name, annotation)
     }
 
+    /** The frame of this frame's module: its globals. */
+    internal val moduleFrame: Environment get() = module
+
+    /** This frame's names and values, as `locals()` and `globals()` show them (this interpreter's own `print` left out). */
+    internal fun snapshot(): BoaDict {
+        val d = BoaDict()
+        for ((k, v) in vars) if (!(k == "print" && v === owner.printBuiltin)) d.setItem(k, v)
+        return d
+    }
+
     /** True when [name] is one of this frame's locals (bound or not yet). */
     internal fun hasLocal(name: String): Boolean =
         name in localNames || vars.containsKey(name)
@@ -217,6 +227,7 @@ class Environment(
         // This interpreter's own print, for module and crate namespaces
         // (the main globals bind it directly; see Interpreter's init).
         if (name == "print") return owner.printBuiltin
+        owner.frameBuiltins[name]?.let { return it }
         Builtins.python[name]?.let { return it }
         if (owner.capabilities.has(BoaFeature.KI_TYPES))
             Builtins.ki[name]?.let { return it }
@@ -229,7 +240,7 @@ class Environment(
             if (e.vars.containsKey(name)) return true
             e = e.parent
         }
-        return Builtins.python.containsKey(name) ||
+        return Builtins.python.containsKey(name) || owner.frameBuiltins.containsKey(name) ||
                 (owner.capabilities.has(BoaFeature.KI_TYPES) && Builtins.ki.containsKey(name))
     }
 
@@ -538,6 +549,66 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * REPL) never fight over one process-wide sink.
      */
     internal val printBuiltin: BoaCallable = Builtins.printCallable { printOut(it) }
+
+    /**
+     * The builtins that read the calling frame, this interpreter's own as
+     * [printBuiltin] is: `globals()`, `locals()`, `vars()`, `dir()`, `eval`
+     * and `exec`. A builtin runs in its caller's frame, so [env] is that
+     * frame. `globals()` and `locals()` are snapshots: assigning into the
+     * dict they return does not bind a name.
+     */
+    internal val frameBuiltins: Map<String, BoaCallable> = mapOf(
+        "globals" to BoaCallable("globals", 0, 0) { _ -> env.moduleFrame.snapshot() },
+        "locals" to BoaCallable("locals", 0, 0) { _ -> env.snapshot() },
+        "vars" to BoaCallable("vars", 0, 1) { a -> if (a.isEmpty()) env.snapshot() else Builtins.varsOf(a[0]) },
+        "dir" to BoaCallable("dir", 0, 1) { a ->
+            if (a.isEmpty()) env.snapshot().keys().map { it as String }.sorted().toMutableList<Any?>()
+            else Builtins.dirOf(a[0])
+        },
+        "eval" to BoaCallable("eval", 1, 3, setOf("globals", "locals")) { a, kw, _ ->
+            runSource("eval", a, kw) { stmts, frame ->
+                val expr = (stmts.singleOrNull() as? ExprStmt)?.expr ?: throw SyntaxError("invalid syntax")
+                var result: Any? = null
+                inFrame(frame, capabilities) { result = evaluator.eval(expr) }
+                result
+            }
+        },
+        "exec" to BoaCallable("exec", 1, 3, setOf("globals", "locals")) { a, kw, _ ->
+            runSource("exec", a, kw) { stmts, frame ->
+                for (s in stmts) execIn(frame, capabilities, s)
+                null
+            }
+        }
+    )
+
+    /**
+     * `eval(source, globals, locals)` and `exec`: [source] parsed with this
+     * interpreter's capabilities and run in the caller's frame, or, given
+     * dicts, in a fresh module frame holding their names, which are written
+     * back to the dict afterwards (`locals` over `globals` when both are given).
+     */
+    private fun runSource(
+        name: String, a: List<Any?>, kw: Map<String, Any?>,
+        run: (List<Stmt>, Environment) -> Any?
+    ): Any? {
+        val source = a[0] as? String ?: throw TypeError("$name() arg 1 must be a string, bytes or code object")
+        val globalsDict = (if (a.size > 1) a[1] else kw["globals"]) ?: null
+        val localsDict = (if (a.size > 2) a[2] else kw["locals"]) ?: null
+        if (globalsDict != null && globalsDict !is BoaDict) throw TypeError("$name() globals must be a dict, not ${Py.typeName(globalsDict)}")
+        if (localsDict != null && localsDict !is BoaDict) throw TypeError("locals must be a mapping")
+        val src = if (name == "eval") source.trim() else source
+        val stmts = Parser.parseModule(src, capabilities.has(BoaFeature.KI_SYNTAX))
+        if (globalsDict == null && localsDict == null) return run(stmts, env)
+        val frame = Environment(this)
+        val dicts = listOfNotNull(globalsDict as BoaDict?, localsDict as BoaDict?)
+        for (d in dicts) for (k in d.keys()) if (k is String) frame.setRaw(k, d.getItem(k))
+        try {
+            return run(stmts, frame)
+        } finally {
+            val target = dicts.last()
+            for ((k, v) in frame.varsMap()) target.setItem(k, v)
+        }
+    }
 
     val globals = Environment(this)
     internal val evaluator = Evaluator(globals).also { ev ->
@@ -1725,7 +1796,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 else -> {}
             }
         }
-        if (current is BoaSet) {
+        if (current is BoaSet && !current.frozen) {
             val sym = setAugSymbol(op)
             if (sym != null) {
                 if (value !is BoaSet) throw TypeError(

@@ -54,7 +54,7 @@ object Py {
         is BoaTuple -> "tuple"
         is List<*> -> "list"
         is BoaDict -> "dict"
-        is BoaSet -> "set"
+        is BoaSet -> if (v.frozen) "frozenset" else "set"
         is BoaRange -> "range"
         is BoaIterator -> v.pyTypeName
         is io.kixi.boa.BoaHostObject -> v.typeName
@@ -265,7 +265,7 @@ object Py {
         }
         is List<*> -> throw TypeError("unhashable type: 'list'")
         is BoaDict -> throw TypeError("unhashable type: 'dict'")
-        is BoaSet -> throw TypeError("unhashable type: 'set'")
+        is BoaSet -> v.hashCode()
         is BoaDictView -> throw TypeError("unhashable type: '${v.kind.typeName}'")
         is BoaRange -> v.pyHash()
         is io.kixi.uom.Quantity<*>, is io.kixi.Measure -> Quantities.hash(v)
@@ -333,9 +333,12 @@ object Py {
         is List<*> -> "[" + v.joinToString(", ") { repr(it) } + "]"
         is BoaDict ->
             "{" + v.entries().joinToString(", ") { repr(it.first) + ": " + repr(it.second) } + "}"
-        is BoaSet ->
-            if (v.size == 0) "set()"
-            else "{" + v.items().joinToString(", ") { repr(it) } + "}"
+        is BoaSet -> when {
+            v.frozen && v.size == 0 -> "frozenset()"
+            v.frozen -> "frozenset({" + v.items().joinToString(", ") { repr(it) } + "})"
+            v.size == 0 -> "set()"
+            else -> "{" + v.items().joinToString(", ") { repr(it) } + "}"
+        }
         is BoaRange -> v.pyRepr()
         is BoaDictView ->
             v.kind.typeName + "(" + Py.repr(v.elements()) + ")"
@@ -541,10 +544,12 @@ class BoaDict {
 }
 
 /**
- * Python `set` with Python key semantics. Iteration order is insertion order
+ * Python `set` with Python key semantics, or a `frozenset` when [frozen]:
+ * immutable and hashable. Iteration order is insertion order
  * (deterministic), a Boa refinement of CPython's hash-dependent ordering.
+ * An operation's result is frozen when its left operand is, as in CPython.
  */
-class BoaSet {
+class BoaSet(val frozen: Boolean = false) {
     private val set = LinkedHashSet<PyKey>()
 
     val size: Int get() = set.size
@@ -574,13 +579,13 @@ class BoaSet {
     fun union(other: BoaSet): BoaSet = copyWith { s -> other.items().forEach { s.add(it) } }
 
     fun intersection(other: BoaSet): BoaSet {
-        val out = BoaSet()
+        val out = BoaSet(frozen)
         for (item in items()) if (other.contains(item)) out.add(item)
         return out
     }
 
     fun difference(other: BoaSet): BoaSet {
-        val out = BoaSet()
+        val out = BoaSet(frozen)
         for (item in items()) if (!other.contains(item)) out.add(item)
         return out
     }
@@ -596,7 +601,7 @@ class BoaSet {
     fun pyEquals(other: BoaSet): Boolean = size == other.size && isSubsetOf(other)
 
     private fun copyWith(fill: (BoaSet) -> Unit): BoaSet {
-        val out = BoaSet()
+        val out = BoaSet(frozen)
         for (item in items()) out.add(item)
         fill(out)
         return out
@@ -605,8 +610,19 @@ class BoaSet {
     /** Kotlin interop: a plain LinkedHashSet copy (elements unwrapped). */
     fun toKotlinSet(): LinkedHashSet<Any?> = LinkedHashSet(items())
 
+    /** A copy with the same elements, frozen or not as asked. */
+    fun copy(frozen: Boolean = this.frozen): BoaSet {
+        val out = BoaSet(frozen)
+        for (item in items()) out.add(item)
+        return out
+    }
+
     override fun equals(other: Any?): Boolean = other is BoaSet && pyEquals(other)
-    override fun hashCode(): Int = throw TypeError("unhashable type: 'set'")
+
+    /** A frozenset's hash: independent of order, as two equal frozensets need. */
+    override fun hashCode(): Int =
+        if (frozen) items().fold(0x1f2e3d) { h, item -> h xor (Py.hash(item) * 0x2f0b3a1 + 0x5bd1e995) }
+        else throw TypeError("unhashable type: 'set'")
     override fun toString(): String = Py.repr(this)
 
     companion object {

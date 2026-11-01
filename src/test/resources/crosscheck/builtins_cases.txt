@@ -1,0 +1,88 @@
+#===
+pow(2, 10), pow(2, -1), pow(2.0, 3), pow(-8, 1/3) if False else 0
+pow(3, 4, 5), pow(2, 3, -5), pow(-2, 3, 5), pow(3, -1, 7), pow(5, 0, 1)
+pow(base=2, exp=5), pow(2, exp=3, mod=3)
+pow(2, 3, 0)
+pow(2.0, 3, 5)
+pow(2, -1, 4)
+pow(2)
+divmod(17, 5), divmod(-17, 5), divmod(17, -5), divmod(7.5, 2), divmod(-7.5, 2), divmod(True, 2)
+divmod(1, 0)
+divmod(1.0, 0)
+divmod('a', 2)
+bin(10), bin(-10), bin(0), hex(255), hex(-255), oct(8), oct(-8), bin(True), hex(2**70)
+hex(1.5)
+#===
+s = slice(1, 5, 2)
+s, s.start, s.stop, s.step
+slice(3), slice(None, -1)
+list(range(10))[slice(2, 8, 3)], 'abcdef'[slice(None, None, -2)]
+slice(1, 10, 2).indices(5), slice(None, None, -1).indices(4), slice(-3, None).indices(10)
+slice(1, 2) == slice(1, 2), slice(1, 2) == slice(1, 3)
+type(s)
+slice()
+#===
+fs = frozenset([3, 1, 2, 1])
+sorted(fs), len(fs), 2 in fs, type(fs).__name__
+frozenset(), frozenset('aa'), repr(frozenset({1}))
+fs == {1, 2, 3}, {1, 2, 3} == fs, fs == frozenset({3, 2, 1})
+d = {frozenset({'a', 'b'}): 'pair'}
+d[frozenset({'b', 'a'})]
+[sorted(x) for x in (fs | {4}, fs & {1, 9}, fs - {1}, fs ^ {1, 5})], type(fs - {1}).__name__
+type({1, 2} | fs).__name__
+sorted(fs.union([7])), fs.intersection({1, 2}), fs.issubset({1, 2, 3, 4}), fs.isdisjoint({8})
+fs.copy() is fs
+fs.add(4)
+hash(frozenset({1, 2})) == hash(frozenset({2, 1}))
+isinstance(fs, frozenset), isinstance(fs, set), isinstance({1}, frozenset)
+fs2 = fs
+fs2 |= {9}
+sorted(fs2), sorted(fs), fs2 is fs
+s = {1, 2, 3}
+s.intersection_update({2, 3, 4})
+s
+s.difference_update([3])
+s
+s.symmetric_difference_update({2, 5})
+s
+{1, 2}.isdisjoint([3]), {1, 2}.isdisjoint((2,))
+hash({1})
+#===
+x = 10
+def f(a, b=2):
+    c = a + b
+    return sorted(locals().items())
+
+f(1)
+g = globals()
+g['x'], 'f' in g
+'x' in dir(), dir() == sorted(dir())
+import math
+'sqrt' in dir(math)
+class P:
+    kind = 'plate'
+    def __init__(self):
+        self.wells = 96
+
+p = P()
+vars(p), 'kind' in dir(p), 'wells' in dir(p), '__init__' in dir(P), '__class__' in dir(p)
+vars(p)['wells']
+vars(5)
+'append' in dir([]), 'upper' in dir('')
+#===
+eval('1 + 2 * 3')
+y = 5
+eval('y * 2')
+eval('a + b', {'a': 1, 'b': 2})
+ns = {'n': 3}
+exec('m = n * 2\ndef h():\n    return m + 1', ns)
+ns['m'], ns['h']()
+exec('z = 42')
+z
+def scope():
+    w = 7
+    return eval('w + 1')
+
+scope()
+eval('x = 1')
+eval(5)

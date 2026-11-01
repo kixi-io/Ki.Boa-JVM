@@ -1,0 +1,79 @@
+=== case 0 ===
+[0, 1, 2, 3, 4]
+[10, 12, 14, 16]
+[2.5, 3.0, 3.5]
+['A', 'B', 'C', 'A', 'B', 'C', 'A']
+[]
+(['x', 'x', 'x'], [], [])
+[7, 7, 7]
+[0, 1, 4, 9, 16]
+=== case 1 ===
+[1, 3, 6, 10, 15]
+[1, 2, 6, 24, 120]
+[3, 3, 4, 4, 5]
+[100, 101, 103, 106]
+([], [0])
+[('A', 'B', 'C'), ('D', 'E', 'F'), ('G',)]
+[(0, 1), (2, 3), (4, 5)]
+['A', 'B', 'C', 'D', 'E', 'F', 1, 2]
+['A', 'B', 'C', 'D', 'E']
+[]
+['A', 'C', 'E', 'F']
+[6, 4, 1]
+[1, 4]
+[0, 2, 4, 6, 8]
+[0, '', None]
+[32, 9, 1000]
+([('A', 'B'), ('B', 'C'), ('C', 'D'), ('D', 'E')], [], [])
+=== case 2 ===
+['A', 'B', 'C', 'D', 'A', 'B']
+[['A', 'A', 'A', 'A'], ['B', 'B', 'B'], ['C', 'C'], ['D']]
+[('a', 2), ('b', 2), ('c', 1)]
+A1 2 0.6
+B2 3 0.2
+('a', 'b', [], ['b', 'b'])
+[]
+=== case 3 ===
+['A', 'B']
+['C', 'D']
+['C', 'D', 'E', 'F', 'G']
+['A', 'C', 'E', 'G']
+[1, 4, 7]
+(['A', 'B', 'C'], [])
+([0, 1, 2], 3)
+ValueError: Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.
+ValueError: Step for islice() must be a positive integer or None.
+ValueError: Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.
+=== case 4 ===
+([1, 2, 3], [1, 2, 3])
+('a', ['a', 'b'], ['b'], ['a', 'b'])
+()
+[('A', 'x'), ('B', 'y'), ('C', '-'), ('D', '-')]
+[(1, 3), (2, None)]
+[]
+[('a', 'c', 'd'), ('b', None, 'e'), (None, None, 'f')]
+=== case 5 ===
+[('A', 'x'), ('A', 'y'), ('B', 'x'), ('B', 'y')]
+[(0, 0, 0), (0, 0, 1), (0, 1, 0), (0, 1, 1), (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1)]
+[('a', 1, 'a', 1), ('a', 1, 'b', 1), ('b', 1, 'a', 1), ('b', 1, 'b', 1)]
+([()], [])
+[('A', 'B'), ('A', 'C'), ('B', 'A'), ('B', 'C'), ('C', 'A'), ('C', 'B')]
+[(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)]
+([], [()])
+[('A', 'B'), ('A', 'C'), ('A', 'D'), ('B', 'C'), ('B', 'D'), ('C', 'D')]
+[(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
+([], [()])
+[('A', 'A'), ('A', 'B'), ('A', 'C'), ('B', 'B'), ('B', 'C'), ('C', 'C')]
+([], [()])
+(210, 720)
+ValueError: r must be non-negative
+ValueError: repeat argument cannot be negative
+=== case 6 ===
+['accumulate', 'batched', 'chain', 'combinations', 'combinations_with_replacement', 'compress', 'count', 'cycle', 'dropwhile', 'filterfalse', 'groupby', 'islice', 'pairwise', 'permutations', 'product', 'repeat', 'starmap', 'takewhile', 'tee', 'zip_longest']
+caffeine + aspirin
+caffeine + ibuprofen
+aspirin + ibuprofen
+['A1', 'A2', 'A3', 'B1', 'B2', 'B3']
+[('A1', 'red'), ('A2', 'green'), ('A3', 'red')]
+[1, 2, 3]
+1000

@@ -136,3 +136,26 @@ internal class Args(
 
     fun bool(name: String): Boolean = Py.truthy(get(name))
 }
+
+/**
+ * A Kotlin object scripts call with their own repr and attributes:
+ * `operator.itemgetter(1)`, `functools.partial(f, 2)`. [invoke] calls any
+ * Boa callable with keyword arguments.
+ */
+internal interface PyCallable : PyObject {
+    fun pyCall(
+        args: List<Any?>,
+        kwargs: Map<String, Any?>,
+        invoke: (Any?, List<Any?>, Map<String, Any?>) -> Any?
+    ): Any?
+}
+
+/**
+ * A Kotlin object in a class's namespace that does something of its own when
+ * read through an instance: a method-like wrapper (`lru_cache` on a method,
+ * `total_ordering`'s comparisons) binds to the instance;
+ * `functools.cached_property` computes and stores the value.
+ */
+internal interface PyInstanceBinding {
+    fun bindTo(receiver: BoaInstance, call: BoaCall): Any?
+}

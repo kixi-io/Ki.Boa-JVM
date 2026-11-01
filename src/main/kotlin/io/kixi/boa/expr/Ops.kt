@@ -521,8 +521,42 @@ object Ops {
         return big.toInt()
     }
 
-    /** An evaluated slice; nulls mean "not given". */
-    class BoaSlice(val lower: BigInteger?, val upper: BigInteger?, val step: BigInteger?)
+    /** An evaluated slice, Python's `slice` object; nulls mean "not given". */
+    class BoaSlice(val lower: BigInteger?, val upper: BigInteger?, val step: BigInteger?) : PyObject {
+        override val pyType: BoaType get() = Builtins.SLICE
+        override fun pyRepr(): String = "slice(${Py.repr(lower)}, ${Py.repr(upper)}, ${Py.repr(step)})"
+        override fun pyEq(other: Any?): Boolean =
+            other is BoaSlice && other.lower == lower && other.upper == upper && other.step == step
+        override fun pyHash(): Int = listOf(lower, upper, step).hashCode()
+        override fun attr(name: String): Any? = when (name) {
+            "start" -> lower
+            "stop" -> upper
+            "step" -> step
+            "indices" -> method("indices") { args, kwargs ->
+                if (kwargs.isNotEmpty() || args.size != 1) throw TypeError("slice.indices() takes exactly one argument (${args.size} given)")
+                val n = Py.asBigInt(args[0]) ?: throw TypeError("'${Py.typeName(args[0])}' object cannot be interpreted as an integer")
+                if (n.signum() < 0) throw ValueError("length should not be negative")
+                BoaTuple(indices(n))
+            }
+            else -> PyObject.NO_ATTR
+        }
+
+        /** `slice.indices(n)`: start, stop and step clamped to a sequence of length [n], as CPython computes them. */
+        private fun indices(n: BigInteger): List<BigInteger> {
+            val st = step ?: BigInteger.ONE
+            if (st.signum() == 0) throw ValueError("slice step cannot be zero")
+            val neg = st.signum() < 0
+            val lo = if (neg) BigInteger.ONE.negate() else BigInteger.ZERO
+            val hi = if (neg) n.subtract(BigInteger.ONE) else n
+            fun clamp(v: BigInteger?, default: BigInteger): BigInteger {
+                if (v == null) return default
+                var x = v
+                if (x.signum() < 0) { x = x.add(n); if (x < lo) x = lo } else if (x > hi) x = hi
+                return x
+            }
+            return listOf(clamp(lower, if (neg) hi else lo), clamp(upper, if (neg) lo else hi), st)
+        }
+    }
 
     private fun sliceList(items: List<Any?>, s: BoaSlice): MutableList<Any?> {
         val out = ArrayList<Any?>()

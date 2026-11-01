@@ -256,7 +256,7 @@ object Typing {
 
     /** The builtin types that `[...]` parameterizes, as in CPython 3.9+. */
     private val GENERIC_BUILTINS: Set<BoaType> by lazy {
-        setOf(Builtins.LIST, Builtins.DICT, Builtins.SET, Builtins.TUPLE, Builtins.TYPE)
+        setOf(Builtins.LIST, Builtins.DICT, Builtins.SET, Builtins.FROZENSET, Builtins.TUPLE, Builtins.TYPE)
     }
 
     /** `t[index]` on a type: a generic alias, a typing form's own subscript, or a generic class's. */
@@ -568,7 +568,7 @@ object Typing {
             union(args, fromTyping = true)
         })
         for ((n, t) in listOf("List" to Builtins.LIST, "Dict" to Builtins.DICT, "Set" to Builtins.SET,
-            "Tuple" to Builtins.TUPLE, "Type" to Builtins.TYPE)) m[n] = alias(n, t)
+            "Tuple" to Builtins.TUPLE, "Type" to Builtins.TYPE, "FrozenSet" to Builtins.FROZENSET)) m[n] = alias(n, t)
         m["Text"] = Builtins.STR
         m["Callable"] = abc("Callable", ::isCallable)
         m["Iterable"] = abc("Iterable", ::isIterable)
@@ -583,7 +583,7 @@ object Typing {
         m["Mapping"] = abc("Mapping") { it is BoaDict }
         m["MutableMapping"] = abc("MutableMapping") { it is BoaDict }
         m["AbstractSet"] = abc("AbstractSet") { it is BoaSet }
-        m["MutableSet"] = abc("MutableSet") { it is BoaSet }
+        m["MutableSet"] = abc("MutableSet") { it is BoaSet && !it.frozen }
         m["Hashable"] = abc("Hashable", ::isHashable)
         m["KeysView"] = abc("KeysView") { it is BoaDictView && it.kind == BoaDictView.Kind.KEYS }
         m["ValuesView"] = abc("ValuesView") { it is BoaDictView && it.kind == BoaDictView.Kind.VALUES }

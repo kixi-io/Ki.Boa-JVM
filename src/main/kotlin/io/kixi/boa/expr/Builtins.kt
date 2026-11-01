@@ -131,7 +131,12 @@ object Builtins {
         BoaTuple(ctorList(args))
     })
     val DICT = BoaType("dict", { it is BoaDict }, constructKw = ::ctorDict)
-    val SET = BoaType("set", { it is BoaSet }, ::ctorSet)
+    val SET = BoaType("set", { it is BoaSet && !it.frozen }, ::ctorSet)
+    val FROZENSET = BoaType("frozenset", { it is BoaSet && it.frozen }, construct = { args ->
+        atMostOne("frozenset", args)
+        if (args.isNotEmpty() && args[0] is BoaSet && (args[0] as BoaSet).frozen) args[0]
+        else BoaSet(frozen = true).also { s -> if (args.isNotEmpty()) for (item in iterate(args[0])) s.add(item) }
+    })
     val TYPE = BoaType("type", { it is BoaType }, constructKw = { args, kwargs, _ ->
         if (kwargs.isNotEmpty()) throw TypeError("type() takes 1 or 3 arguments")
         if (args.size == 1) typeOf(args[0])
@@ -214,7 +219,7 @@ object Builtins {
         is BoaTuple -> TUPLE
         is List<*> -> LIST
         is BoaDict -> DICT
-        is BoaSet -> SET
+        is BoaSet -> if (v.frozen) FROZENSET else SET
         is BoaRange -> RANGE
         is BoaFunction -> FUNCTION
         is BoaMethod -> METHOD
@@ -786,6 +791,129 @@ object Builtins {
         String(Character.toChars(i.toInt()))
     }
 
+    // ── vars, dir ───────────────────────────────────────────────────────────
+
+    /** `vars(obj)`: a module's, class's or instance's attributes, as a dict (a snapshot). */
+    fun varsOf(v: Any?): BoaDict {
+        val d = BoaDict()
+        val attrs: Map<String, Any?> = when (v) {
+            is BoaModule -> v.attrs
+            is BoaInstance -> v.dict
+            is BoaClass -> v.dict
+            is BoaFunction -> return v.attributes
+            else -> throw TypeError("vars() argument must have __dict__ attribute")
+        }
+        for ((k, x) in attrs) d.setItem(k, x)
+        return d
+    }
+
+    /** What `object` itself has, as CPython 3.12's `dir()` of an instance lists it. */
+    private val OBJECT_NAMES = listOf(
+        "__class__", "__delattr__", "__dir__", "__doc__", "__eq__", "__format__", "__ge__",
+        "__getattribute__", "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__le__",
+        "__lt__", "__ne__", "__new__", "__reduce__", "__reduce_ex__", "__repr__", "__setattr__",
+        "__sizeof__", "__str__", "__subclasshook__"
+    )
+
+    /**
+     * `dir(obj)`: a module's names; a class's, with its bases' and
+     * `object`'s, as CPython lists them; an instance's own and its class's.
+     * For a builtin value, its public methods and attributes (CPython also
+     * lists their special methods).
+     */
+    fun dirOf(v: Any?): MutableList<Any?> {
+        val names = LinkedHashSet<String>()
+        when (v) {
+            is BoaModule -> { names.addAll(v.attrs.keys); names.add("__name__") }
+            is BoaClass -> {
+                for (c in v.mro) names.addAll(c.dict.keys)
+                names.addAll(OBJECT_NAMES); names.addAll(listOf("__dict__", "__module__", "__weakref__"))
+            }
+            is BoaInstance -> {
+                names.addAll(v.dict.keys)
+                for (c in v.cls.mro) names.addAll(c.dict.keys)
+                names.addAll(OBJECT_NAMES); names.addAll(listOf("__dict__", "__module__", "__weakref__"))
+            }
+            is BoaFunction -> names.addAll(listOf("__annotations__", "__defaults__", "__dict__", "__doc__",
+                "__module__", "__name__", "__qualname__") + v.attributes.keys().map { it as String })
+            else -> names.addAll(Methods.publicNames(v))
+        }
+        return names.sorted().toMutableList()
+    }
+
+    // ── pow, divmod, bin, hex, oct, slice, exit ──────────────────────────────
+
+    /**
+     * `pow(base, exp, mod=None)`: `base ** exp`, or with [mod] modular
+     * exponentiation over ints (a negative exponent takes the modular inverse,
+     * Python 3.8+), the result taking the modulus's sign as `%` does.
+     */
+    private val POW = BoaCallable("pow", 0, 3, setOf("base", "exp", "mod")) { args, kwargs, _ ->
+        val names = listOf("base", "exp", "mod")
+        val v = arrayOfNulls<Any?>(3)
+        val given = BooleanArray(3)
+        for (i in args.indices) { v[i] = args[i]; given[i] = true }
+        for ((k, x) in kwargs) {
+            val i = names.indexOf(k)
+            if (given[i]) throw TypeError("argument for pow() given by name ('$k') and position (${i + 1})")
+            v[i] = x; given[i] = true
+        }
+        for (i in 0..1) if (!given[i]) throw TypeError("pow() missing required argument '${names[i]}' (pos ${i + 1})")
+        if (!given[2] || v[2] == null) return@BoaCallable Ops.binary(TokenType.DSTAR, v[0], v[1])
+        val b = Py.asBigInt(v[0]); val e = Py.asBigInt(v[1]); val m = Py.asBigInt(v[2])
+        if (b == null || e == null || m == null)
+            throw TypeError("pow() 3rd argument not allowed unless all arguments are integers")
+        if (m.signum() == 0) throw ValueError("pow() 3rd argument cannot be 0")
+        val am = m.abs()
+        val base = if (e.signum() < 0) try {
+            b.mod(am).modInverse(am)
+        } catch (x: ArithmeticException) {
+            throw ValueError("base is not invertible for the given modulus")
+        } else b
+        val r = if (am == BigInteger.ONE) BigInteger.ZERO else base.mod(am).modPow(e.abs(), am)
+        if (m.signum() < 0 && r.signum() != 0) r.add(m) else r
+    }
+
+    /** `divmod(a, b)`: `(a // b, a % b)`, with CPython's messages for zero and for types. */
+    private val DIVMOD = BoaCallable("divmod", 2, 2) { a ->
+        val (x, y) = a
+        if ((x is Double || y is Double) && Py.isNumber(x) && Py.isNumber(y) && (y == 0.0 || Py.asBigInt(y) == BigInteger.ZERO))
+            throw ZeroDivisionError("float divmod()")
+        val q = try { Ops.binary(TokenType.DSLASH, x, y) } catch (e: TypeError) {
+            if (e.detail.startsWith("unsupported operand type(s) for //"))
+                throw TypeError("unsupported operand type(s) for divmod(): '${Py.typeName(x)}' and '${Py.typeName(y)}'")
+            throw e
+        }
+        BoaTuple(listOf(q, Ops.binary(TokenType.PERCENT, x, y)))
+    }
+
+    private fun intForBase(v: Any?): BigInteger = Py.asBigInt(v)
+        ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
+
+    private fun inBase(name: String, prefix: String, radix: Int) = BoaCallable(name, 1, 1) { a ->
+        val i = intForBase(a[0])
+        (if (i.signum() < 0) "-" else "") + prefix + i.abs().toString(radix)
+    }
+
+    private val BIN = inBase("bin", "0b", 2)
+    private val HEX = inBase("hex", "0x", 16)
+    private val OCT = inBase("oct", "0o", 8)
+
+    /** `slice(stop)`, `slice(start, stop[, step])`: what `xs[a:b:c]` passes as the index. */
+    val SLICE = BoaType("slice", { it is Ops.BoaSlice }, construct = { args ->
+        if (args.isEmpty()) throw TypeError("slice expected at least 1 argument, got 0")
+        if (args.size > 3) throw TypeError("slice expected at most 3 arguments, got ${args.size}")
+        fun part(v: Any?): BigInteger? = if (v == null) null else Py.asBigInt(v)
+            ?: throw TypeError("slice indices must be integers or None or have an __index__ method")
+        if (args.size == 1) Ops.BoaSlice(null, part(args[0]), null)
+        else Ops.BoaSlice(part(args[0]), part(args[1]), if (args.size == 3) part(args[2]) else null)
+    })
+
+    /** `exit()` / `quit()`: raise SystemExit, as `sys.exit` does. */
+    private fun exiter(name: String) = BoaCallable(name, 0, 1) { a ->
+        throw BoaRaise(Exceptions.create(Exceptions.SYSTEM_EXIT, a))
+    }
+
     private val ABS = BoaCallable("abs", 1, 1) { args ->
         when (val v = args[0]) {
             is Boolean -> Py.asBigInt(v)
@@ -1173,7 +1301,7 @@ object Builtins {
         if (args.size != 1)
             throw TypeError("callable() takes exactly one argument (${args.size} given)")
         when (args[0]) {
-            is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType -> true
+            is BoaFunction, is BoaCallable, is BoaBoundMethod, is BoaMethod, is BoaType, is PyCallable -> true
             else -> false
         }
     }
@@ -1449,7 +1577,9 @@ object Builtins {
         "callable" to CALLABLE, "id" to ID,
         "issubclass" to ISSUBCLASS, "super" to SUPER,
         "bytes" to BYTES, "open" to Open.OPEN,
-        "Ellipsis" to BoaEllipsis
+        "Ellipsis" to BoaEllipsis, "frozenset" to FROZENSET,
+        "pow" to POW, "divmod" to DIVMOD, "bin" to BIN, "hex" to HEX, "oct" to OCT,
+        "slice" to SLICE, "exit" to exiter("exit"), "quit" to exiter("quit")
     ).apply { putAll(Exceptions.builtins) }
 
     /** Ki additions — only visible when the `KI_TYPES` capability is enabled. */

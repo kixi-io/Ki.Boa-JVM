@@ -386,9 +386,33 @@ object Methods {
         },
         "copy" to { recv, args, kwargs, _ ->
             noArgs("set.copy", args, kwargs)
-            val out = BoaSet()
-            for (item in (recv as BoaSet).items()) out.add(item)
-            out
+            val s = recv as BoaSet
+            if (s.frozen) s else s.copy()
+        },
+        "isdisjoint" to { recv, args, kwargs, _ ->
+            exactlyOne("set.isdisjoint", args, kwargs)
+            val s = recv as BoaSet
+            iterate(args[0]).none { s.contains(it) }
+        },
+        "intersection_update" to { recv, args, kwargs, _ ->
+            if (kwargs.isNotEmpty()) throw TypeError("set.intersection_update() takes no keyword arguments")
+            val s = recv as BoaSet
+            var keep = s.items()
+            for (arg in args) { val other = BoaSet().also { o -> iterate(arg).forEach(o::add) }; keep = keep.filter { other.contains(it) } }
+            s.clear(); keep.forEach(s::add)
+            null
+        },
+        "difference_update" to { recv, args, kwargs, _ ->
+            if (kwargs.isNotEmpty()) throw TypeError("set.difference_update() takes no keyword arguments")
+            val s = recv as BoaSet
+            for (arg in args) for (item in iterate(arg).toList()) s.removeItem(item)
+            null
+        },
+        "symmetric_difference_update" to { recv, args, kwargs, _ ->
+            exactlyOne("set.symmetric_difference_update", args, kwargs)
+            val s = recv as BoaSet
+            for (item in iterate(args[0]).toList().distinctBy { PyKeyLike(it) }) if (!s.removeItem(item)) s.add(item)
+            null
         },
         "update" to { recv, args, kwargs, _ ->
             if (kwargs.isNotEmpty()) throw TypeError("set.update() takes no keyword arguments")
@@ -425,10 +449,19 @@ object Methods {
         }
     )
 
-    private fun BoaSet.copyBoa(): BoaSet {
-        val out = BoaSet()
-        for (item in items()) out.add(item)
-        return out
+    private fun BoaSet.copyBoa(): BoaSet = copy()
+
+    /** The mutating set methods, which a frozenset does not have. */
+    private val SET_MUTATORS = setOf(
+        "add", "remove", "discard", "pop", "clear", "update",
+        "intersection_update", "difference_update", "symmetric_difference_update"
+    )
+    private val frozensetMethods: Map<String, Impl> by lazy { setMethods.filterKeys { it !in SET_MUTATORS } }
+
+    /** Python equality for de-duplicating a plain list. */
+    private class PyKeyLike(val v: Any?) {
+        override fun equals(other: Any?): Boolean = other is PyKeyLike && Py.eq(v, other.v)
+        override fun hashCode(): Int = Py.hash(v)
     }
 
     // ── dispatch ────────────────────────────────────────────────────────────
@@ -851,11 +884,14 @@ object Methods {
         }
     )
 
+    /** The method names a builtin value answers to, for `dir()`. */
+    fun publicNames(receiver: Any?): List<String> = tableFor(receiver)?.keys?.toList() ?: emptyList()
+
     private fun tableFor(receiver: Any?): Map<String, Impl>? = when (receiver) {
         is BoaTuple -> tupleMethods
         is MutableList<*> -> listMethods
         is BoaDict -> dictMethods
-        is BoaSet -> setMethods
+        is BoaSet -> if (receiver.frozen) frozensetMethods else setMethods
         is String -> strMethods
         is BoaRange -> rangeMethods
         is io.kixi.uom.Quantity<*> -> quantityMethods
@@ -1053,6 +1089,7 @@ object Methods {
         v is BoaFunction -> BoaMethod(v, receiver, owner)
         v is BoaStaticMethod -> v.func
         v is BoaClassMethod -> v.bind(receiver.cls)
+        v is PyInstanceBinding -> v.bindTo(receiver, receiver.cls.call ?: return v)
         v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT) ->
             BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
                 v(listOf(r) + args, kwargs, call)

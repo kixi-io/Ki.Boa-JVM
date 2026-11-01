@@ -1,0 +1,58 @@
+=== case 0 ===
+(1024, 0.5, 8.0, 0)
+(1, -2, 2, 5, 0)
+(32, 2)
+ValueError: pow() 3rd argument cannot be 0
+TypeError: pow() 3rd argument not allowed unless all arguments are integers
+ValueError: base is not invertible for the given modulus
+TypeError: pow() missing required argument 'exp' (pos 2)
+((3, 2), (-4, 3), (-4, -3), (3.0, 1.5), (-4.0, 0.5), (0, 1))
+ZeroDivisionError: integer division or modulo by zero
+ZeroDivisionError: float divmod()
+TypeError: unsupported operand type(s) for divmod(): 'str' and 'int'
+('0b1010', '-0b1010', '0b0', '0xff', '-0xff', '0o10', '-0o10', '0b1', '0x400000000000000000')
+TypeError: 'float' object cannot be interpreted as an integer
+=== case 1 ===
+(slice(1, 5, 2), 1, 5, 2)
+(slice(None, 3, None), slice(None, -1, None))
+([2, 5], 'fdb')
+((1, 5, 2), (3, -1, -1), (7, 10, 1))
+(True, False)
+<class 'slice'>
+TypeError: slice expected at least 1 argument, got 0
+=== case 2 ===
+([1, 2, 3], 3, True, 'frozenset')
+(frozenset(), frozenset({'a'}), 'frozenset({1})')
+(True, True, True)
+'pair'
+([[1, 2, 3, 4], [1], [2, 3], [2, 3, 5]], 'frozenset')
+'set'
+([1, 2, 3, 7], frozenset({1, 2}), True, True)
+True
+AttributeError: 'frozenset' object has no attribute 'add'
+True
+(True, False, False)
+([1, 2, 3, 9], [1, 2, 3], False)
+{2, 3}
+{2}
+{5}
+(True, False)
+TypeError: unhashable type: 'set'
+=== case 3 ===
+[('a', 1), ('b', 2), ('c', 3)]
+(10, True)
+(True, True)
+True
+({'wells': 96}, True, True, True, True)
+96
+TypeError: vars() argument must have __dict__ attribute
+(True, True)
+=== case 4 ===
+7
+10
+3
+(6, 7)
+42
+8
+SyntaxError: <syntax>
+TypeError: eval() arg 1 must be a string, bytes or code object

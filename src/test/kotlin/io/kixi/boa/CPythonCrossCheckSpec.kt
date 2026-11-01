@@ -130,6 +130,18 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("typing_cases.txt")) shouldBe load("typing_expected.txt")
     }
 
+    test("itertools suite matches CPython 3.12") {
+        boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
+    }
+
+    test("functools and operator suite matches CPython 3.12") {
+        boaReplOutput(load("functools_cases.txt")) shouldBe load("functools_expected.txt")
+    }
+
+    test("builtins suite (pow, divmod, bin/hex/oct, slice, frozenset, vars, dir, globals, locals, eval, exec) matches CPython 3.12") {
+        boaReplOutput(load("builtins_cases.txt")) shouldBe load("builtins_expected.txt")
+    }
+
     test("assignment expressions and tuple subscripts suite matches CPython 3.12") {
         boaReplOutput(load("walrus_cases.txt")) shouldBe load("walrus_expected.txt")
     }

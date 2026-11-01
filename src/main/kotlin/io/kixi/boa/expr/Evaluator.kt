@@ -273,6 +273,7 @@ class Evaluator(var env: Environment) {
         is BoaBoundMethod -> f(args, kwargs, callHook)
         is BoaMethod -> invokeCallee(f.func, listOf(f.receiver) + args, kwargs, pos)
         is BoaStaticMethod -> invokeCallee(f.func, args, kwargs, pos) // callable since Python 3.10
+        is PyCallable -> f.pyCall(args, kwargs) { g, a, k -> invokeCallee(g, a, k, pos) }
         is BoaClass -> {
             // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
             val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f

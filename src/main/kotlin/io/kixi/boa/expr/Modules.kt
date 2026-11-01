@@ -83,6 +83,8 @@ object Modules {
         register("ki.io") { KiIO.attributes() }
         register("ki.kd") { BoaTag.module() }
         register("typing") { Typing.module() }
+        register("operator") { OperatorModule.attributes() }
+        register("functools") { FunctoolsModule.attributes() }
         register("__future__") { Typing.futureModule() }
     }
 

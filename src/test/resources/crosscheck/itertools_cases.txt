@@ -1,0 +1,100 @@
+#===
+import itertools
+from itertools import count, cycle, repeat, islice
+list(islice(count(), 5))
+list(islice(count(10, 2), 4))
+list(islice(count(2.5, 0.5), 3))
+list(islice(cycle('ABC'), 7))
+list(islice(cycle([]), 3))
+list(repeat('x', 3)), list(repeat(1, 0)), list(repeat(1, -2))
+list(islice(repeat(7), 3))
+list(map(pow, range(5), repeat(2)))
+#===
+from itertools import accumulate, batched, chain, compress, dropwhile, filterfalse, takewhile, starmap, pairwise
+import operator
+list(accumulate([1, 2, 3, 4, 5]))
+list(accumulate([1, 2, 3, 4, 5], operator.mul)) if hasattr(operator, 'mul') else 'n/a'
+list(accumulate([3, 1, 4, 1, 5], max))
+list(accumulate([1, 2, 3], initial=100))
+list(accumulate([])), list(accumulate([], initial=0))
+list(batched('ABCDEFG', 3))
+list(batched(range(6), 2))
+list(chain('ABC', 'DEF', [1, 2]))
+list(chain.from_iterable(['ABC', 'DE', []]))
+list(chain())
+list(compress('ABCDEF', [1, 0, 1, 0, 1, 1]))
+list(dropwhile(lambda x: x < 5, [1, 4, 6, 4, 1]))
+list(takewhile(lambda x: x < 5, [1, 4, 6, 4, 1]))
+list(filterfalse(lambda x: x % 2, range(10)))
+list(filterfalse(None, [0, 1, '', 'a', None]))
+list(starmap(pow, [(2, 5), (3, 2), (10, 3)]))
+list(pairwise('ABCDE')), list(pairwise('A')), list(pairwise([]))
+#===
+from itertools import groupby
+[k for k, g in groupby('AAAABBBCCDAABBB')]
+[list(g) for k, g in groupby('AAAABBBCCD')]
+[(k, len(list(g))) for k, g in groupby(sorted(['apple', 'avocado', 'banana', 'blueberry', 'cherry']), key=lambda w: w[0])]
+readings = [('A1', 0.5), ('A1', 0.7), ('B2', 0.1), ('B2', 0.3), ('B2', 0.2)]
+for well, group in groupby(readings, key=lambda r: r[0]):
+    values = [v for _, v in group]
+    print(well, len(values), round(sum(values) / len(values), 3))
+
+groups = groupby('aabbc')
+k1, g1 = next(groups)
+k2, g2 = next(groups)
+k1, k2, list(g1), list(g2)
+list(groupby([]))
+#===
+from itertools import islice
+list(islice('ABCDEFG', 2))
+list(islice('ABCDEFG', 2, 4))
+list(islice('ABCDEFG', 2, None))
+list(islice('ABCDEFG', 0, None, 2))
+list(islice(range(10), 1, 9, 3))
+list(islice('ABC', 5)), list(islice('ABC', 0))
+it = iter(range(10))
+list(islice(it, 3)), next(it)
+islice('abc', -1)
+islice('abc', 1, 2, 0)
+islice('abc', 'x')
+#===
+from itertools import tee, zip_longest
+a, b = tee([1, 2, 3])
+list(a), list(b)
+x, y, z = tee('ab', 3)
+next(x), list(y), list(x), list(z)
+tee('abc', 0)
+list(zip_longest('ABCD', 'xy', fillvalue='-'))
+list(zip_longest([1, 2], [3]))
+list(zip_longest())
+list(zip_longest('ab', 'c', 'def'))
+#===
+from itertools import product, permutations, combinations, combinations_with_replacement
+list(product('AB', 'xy'))
+list(product(range(2), repeat=3))
+list(product('ab', [1], repeat=2))
+list(product()), list(product('ab', []))
+list(permutations('ABC', 2))
+list(permutations(range(3)))
+list(permutations('AB', 3)), list(permutations('', 0))
+list(combinations('ABCD', 2))
+list(combinations(range(4), 3))
+list(combinations('AB', 3)), list(combinations('AB', 0))
+list(combinations_with_replacement('ABC', 2))
+list(combinations_with_replacement('', 2)), list(combinations_with_replacement('A', 0))
+len(list(combinations(range(10), 4))), len(list(permutations(range(6))))
+combinations('abc', -1)
+product('ab', repeat=-1)
+#===
+import itertools
+sorted(n for n in dir(itertools) if not n.startswith('_'))
+pairs = list(itertools.combinations(['caffeine', 'aspirin', 'ibuprofen'], 2))
+for a, b in pairs:
+    print(f'{a} + {b}')
+
+plate = [f'{row}{col}' for row, col in itertools.product('AB', range(1, 4))]
+plate
+cycle_colors = itertools.cycle(['red', 'green'])
+[(w, next(cycle_colors)) for w in plate[:3]]
+list(itertools.chain(*[[1, 2], [3]]))
+sum(1 for _ in itertools.islice(itertools.count(), 1000))

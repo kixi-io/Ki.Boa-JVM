@@ -1,0 +1,423 @@
+"""Functional tools for creating and using iterators.
+
+Boa's itertools, written in Boa after the pure-Python equivalents in
+CPython's documentation. Each function checks its arguments when it is
+called, as CPython's do, and returns a generator; only the reprs differ
+(`<generator object ...>` where CPython shows `<itertools.chain object>`).
+"""
+
+__all__ = [
+    "accumulate", "batched", "chain", "combinations", "combinations_with_replacement",
+    "compress", "count", "cycle", "dropwhile", "filterfalse", "groupby", "islice",
+    "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "tee",
+    "zip_longest",
+]
+
+
+# ── infinite iterators ─────────────────────────────────────────────────────
+
+def count(start=0, step=1):
+    """count(10) --> 10 11 12 ...; count(2.5, 0.5) --> 2.5 3.0 3.5 ..."""
+    return _count(start, step)
+
+
+def _count(n, step):
+    while True:
+        yield n
+        n += step
+
+
+def cycle(iterable):
+    """cycle('ABC') --> A B C A B C A ..."""
+    return _cycle(iter(iterable))
+
+
+def _cycle(it):
+    saved = []
+    for element in it:
+        yield element
+        saved.append(element)
+    while saved:
+        for element in saved:
+            yield element
+
+
+def repeat(object, times=None):
+    """repeat(10, 3) --> 10 10 10; without times, forever."""
+    if times is None:
+        return _repeat_forever(object)
+    if not isinstance(times, int):
+        raise TypeError(f"'{type(times).__name__}' object cannot be interpreted as an integer")
+    return _repeat(object, times)
+
+
+def _repeat_forever(object):
+    while True:
+        yield object
+
+
+def _repeat(object, times):
+    for _ in range(times):
+        yield object
+
+
+# ── iterators that end with the shortest input ─────────────────────────────
+
+def accumulate(iterable, func=None, *, initial=None):
+    """accumulate([1, 2, 3, 4, 5]) --> 1 3 6 10 15; accumulate([1, 2, 3], operator.mul) --> 1 2 6"""
+    return _accumulate(iter(iterable), func, initial)
+
+
+def _accumulate(it, func, initial):
+    total = initial
+    if initial is None:
+        try:
+            total = next(it)
+        except StopIteration:
+            return
+    yield total
+    for element in it:
+        total = total + element if func is None else func(total, element)
+        yield total
+
+
+def batched(iterable, n):
+    """batched('ABCDEFG', 3) --> ('A', 'B', 'C') ('D', 'E', 'F') ('G',)"""
+    if not isinstance(n, int):
+        raise TypeError(f"'{type(n).__name__}' object cannot be interpreted as an integer")
+    if n < 1:
+        raise ValueError("n must be at least one")
+    return _batched(iter(iterable), n)
+
+
+def _batched(it, n):
+    while True:
+        batch = tuple(islice(it, n))
+        if not batch:
+            return
+        yield batch
+
+
+def chain(*iterables):
+    """chain('ABC', 'DEF') --> A B C D E F"""
+    return _chain(iterables)
+
+
+def _chain(iterables):
+    for it in iterables:
+        yield from it
+
+
+def _from_iterable(iterables):
+    """chain.from_iterable(['ABC', 'DEF']) --> A B C D E F"""
+    return _chain_lazy(iterables)
+
+
+def _chain_lazy(iterables):
+    for it in iterables:
+        yield from it
+
+
+chain.from_iterable = _from_iterable
+
+
+def compress(data, selectors):
+    """compress('ABCDEF', [1, 0, 1, 0, 1, 1]) --> A C E F"""
+    return _compress(iter(data), iter(selectors))
+
+
+def _compress(data, selectors):
+    for d, s in zip(data, selectors):
+        if s:
+            yield d
+
+
+def dropwhile(predicate, iterable):
+    """dropwhile(lambda x: x < 5, [1, 4, 6, 4, 1]) --> 6 4 1"""
+    return _dropwhile(predicate, iter(iterable))
+
+
+def _dropwhile(predicate, it):
+    for x in it:
+        if not predicate(x):
+            yield x
+            break
+    for x in it:
+        yield x
+
+
+def filterfalse(predicate, iterable):
+    """filterfalse(lambda x: x % 2, range(10)) --> 0 2 4 6 8"""
+    return _filterfalse(predicate, iter(iterable))
+
+
+def _filterfalse(predicate, it):
+    if predicate is None:
+        predicate = bool
+    for x in it:
+        if not predicate(x):
+            yield x
+
+
+def groupby(iterable, key=None):
+    """[k for k, g in groupby('AAAABBBCCDAABBB')] --> A B C D A B"""
+    return _groupby(iter(iterable), (lambda x: x) if key is None else key)
+
+
+def _groupby(iterator, keyfunc):
+    exhausted = False
+    curr_value = None
+    curr_key = None
+
+    def _grouper(target_key):
+        nonlocal curr_value, curr_key, exhausted
+        yield curr_value
+        for curr_value in iterator:
+            curr_key = keyfunc(curr_value)
+            if curr_key != target_key:
+                return
+            yield curr_value
+        exhausted = True
+
+    try:
+        curr_value = next(iterator)
+    except StopIteration:
+        return
+    curr_key = keyfunc(curr_value)
+
+    while not exhausted:
+        target_key = curr_key
+        curr_group = _grouper(target_key)
+        yield curr_key, curr_group
+        if curr_key == target_key:
+            for _ in curr_group:
+                pass
+
+
+def islice(iterable, *args):
+    """islice('ABCDEFG', 2) --> A B; islice('ABCDEFG', 2, None) --> C D E F G"""
+    if not 1 <= len(args) <= 3:
+        if not args:
+            raise TypeError("islice expected at least 2 arguments, got 1")
+        raise TypeError(f"islice expected at most 4 arguments, got {len(args) + 1}")
+    if len(args) == 1:
+        start, stop, step = None, args[0], None
+    else:
+        start, stop, step = (list(args) + [None])[:3]
+    if stop is not None and (not isinstance(stop, int) or stop < 0):
+        raise ValueError("Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    if start is not None and (not isinstance(start, int) or start < 0):
+        raise ValueError("Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    if step is not None and (not isinstance(step, int) or step < 1):
+        raise ValueError("Step for islice() must be a positive integer or None.")
+    return _islice(iter(iterable), start or 0, stop, step or 1)
+
+
+def _islice(it, start, stop, step):
+    if stop is not None and start >= stop:
+        for _ in zip(range(stop), it):
+            pass
+        return
+    i = 0
+    nexti = start
+    for element in it:
+        if i == nexti:
+            yield element
+            nexti += step
+            if stop is not None and nexti >= stop:
+                return
+        i += 1
+        if stop is not None and i >= stop:
+            return
+
+
+def pairwise(iterable):
+    """pairwise('ABCDEFG') --> AB BC CD DE EF FG"""
+    return _pairwise(iter(iterable))
+
+
+def _pairwise(it):
+    try:
+        a = next(it)
+    except StopIteration:
+        return
+    for b in it:
+        yield a, b
+        a = b
+
+
+def starmap(function, iterable):
+    """starmap(pow, [(2, 5), (3, 2), (10, 3)]) --> 32 9 1000"""
+    return _starmap(function, iter(iterable))
+
+
+def _starmap(function, it):
+    for args in it:
+        yield function(*args)
+
+
+def takewhile(predicate, iterable):
+    """takewhile(lambda x: x < 5, [1, 4, 6, 4, 1]) --> 1 4"""
+    return _takewhile(predicate, iter(iterable))
+
+
+def _takewhile(predicate, it):
+    for x in it:
+        if not predicate(x):
+            return
+        yield x
+
+
+def tee(iterable, n=2):
+    """tee(it, n) --> n independent iterators over it."""
+    if not isinstance(n, int):
+        raise TypeError(f"'{type(n).__name__}' object cannot be interpreted as an integer")
+    if n < 0:
+        raise ValueError("n must be >= 0")
+    iterator = iter(iterable)
+    shared = [None, None]
+    return tuple(_tee(iterator, shared) for _ in range(n))
+
+
+def _tee(iterator, link):
+    try:
+        while True:
+            if link[1] is None:
+                link[0] = next(iterator)
+                link[1] = [None, None]
+            value, link = link
+            yield value
+    except StopIteration:
+        return
+
+
+def zip_longest(*iterables, fillvalue=None):
+    """zip_longest('ABCD', 'xy', fillvalue='-') --> Ax By C- D-"""
+    return _zip_longest([iter(it) for it in iterables], fillvalue)
+
+
+def _zip_longest(iterators, fillvalue):
+    num_active = len(iterators)
+    if not num_active:
+        return
+    while True:
+        values = []
+        for i, it in enumerate(iterators):
+            try:
+                value = next(it)
+            except StopIteration:
+                num_active -= 1
+                if not num_active:
+                    return
+                iterators[i] = repeat(fillvalue)
+                value = fillvalue
+            values.append(value)
+        yield tuple(values)
+
+
+# ── combinatorics ──────────────────────────────────────────────────────────
+
+def product(*iterables, repeat=1):
+    """product('ABCD', 'xy') --> Ax Ay Bx By Cx Cy Dx Dy; product(range(2), repeat=3) --> 000 001 ... 111"""
+    if not isinstance(repeat, int):
+        raise TypeError(f"'{type(repeat).__name__}' object cannot be interpreted as an integer")
+    if repeat < 0:
+        raise ValueError("repeat argument cannot be negative")
+    pools = [tuple(pool) for pool in iterables] * repeat
+    return _product(pools)
+
+
+def _product(pools):
+    result = [[]]
+    for pool in pools:
+        result = [x + [y] for x in result for y in pool]
+    for prod in result:
+        yield tuple(prod)
+
+
+def permutations(iterable, r=None):
+    """permutations('ABCD', 2) --> AB AC AD BA BC BD CA CB CD DA DB DC"""
+    pool = tuple(iterable)
+    n = len(pool)
+    if r is None:
+        r = n
+    elif not isinstance(r, int):
+        raise TypeError("Expected int as r")
+    elif r < 0:
+        raise ValueError("r must be non-negative")
+    return _permutations(pool, n, r)
+
+
+def _permutations(pool, n, r):
+    if r > n:
+        return
+    indices = list(range(n))
+    cycles = list(range(n, n - r, -1))
+    yield tuple(pool[i] for i in indices[:r])
+    while n:
+        for i in reversed(range(r)):
+            cycles[i] -= 1
+            if cycles[i] == 0:
+                indices[i:] = indices[i + 1:] + indices[i:i + 1]
+                cycles[i] = n - i
+            else:
+                j = cycles[i]
+                indices[i], indices[-j] = indices[-j], indices[i]
+                yield tuple(pool[i] for i in indices[:r])
+                break
+        else:
+            return
+
+
+def combinations(iterable, r):
+    """combinations('ABCD', 2) --> AB AC AD BC BD CD"""
+    pool = tuple(iterable)
+    if not isinstance(r, int):
+        raise TypeError(f"'{type(r).__name__}' object cannot be interpreted as an integer")
+    if r < 0:
+        raise ValueError("r must be non-negative")
+    return _combinations(pool, r)
+
+
+def _combinations(pool, r):
+    n = len(pool)
+    if r > n:
+        return
+    indices = list(range(r))
+    yield tuple(pool[i] for i in indices)
+    while True:
+        for i in reversed(range(r)):
+            if indices[i] != i + n - r:
+                break
+        else:
+            return
+        indices[i] += 1
+        for j in range(i + 1, r):
+            indices[j] = indices[j - 1] + 1
+        yield tuple(pool[i] for i in indices)
+
+
+def combinations_with_replacement(iterable, r):
+    """combinations_with_replacement('ABC', 2) --> AA AB AC BB BC CC"""
+    pool = tuple(iterable)
+    if not isinstance(r, int):
+        raise TypeError(f"'{type(r).__name__}' object cannot be interpreted as an integer")
+    if r < 0:
+        raise ValueError("r must be non-negative")
+    return _combinations_with_replacement(pool, r)
+
+
+def _combinations_with_replacement(pool, r):
+    n = len(pool)
+    if not n and r:
+        return
+    indices = [0] * r
+    yield tuple(pool[i] for i in indices)
+    while True:
+        for i in reversed(range(r)):
+            if indices[i] != n - 1:
+                break
+        else:
+            return
+        indices[i:] = [indices[i] + 1] * (r - i)
+        yield tuple(pool[i] for i in indices)
