@@ -1,3 +1,16 @@
+# contextlib, types, hashlib, base64, uuid; positional-only parameters (Nov 2026)
+
+- `contextlib`: `contextmanager`, `ContextDecorator`, `AbstractContextManager`, `suppress`,
+  `closing`, `nullcontext`, `ExitStack`. Not yet: `redirect_stdout` and `redirect_stderr` (Boa's
+  `print` writes to the host's output, not through `sys.stdout`).
+- `types`: `SimpleNamespace`, and the type objects (`FunctionType`, `GeneratorType`, `ModuleType`,
+  `NoneType`, `GenericAlias`, `UnionType`, ...).
+- `hashlib` (`md5`, `sha1`, SHA-2, SHA-3, `new`; no BLAKE2 or SHAKE), `base64` (Base64, URL-safe,
+  Base32, Base16, `encodebytes`; errors are `binascii.Error`), `uuid` (`UUID`, `uuid1`, `uuid3`,
+  `uuid4`, `uuid5`, the `NAMESPACE_*` constants).
+- Positional-only parameters, `def f(a, b, /, c)` (PEP 570), with CPython's errors.
+- Test: cross-check corpus `stdlib3_cases.txt`.
+
 # The rest of math (Nov 2026)
 
 - `gamma`, `lgamma`, `erf`, `erfc`, `isqrt`, `cbrt`, `exp2`, `expm1`, `log1p`, `frexp`, `ldexp`,
