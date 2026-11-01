@@ -120,17 +120,26 @@ data class Starred(val value: Node, val pos: Int) : Node
 
 // ── Statements ──────────────────────────────────────────────────────────────
 
-/** A single statement. A line may contain several, separated by `;`. */
-sealed interface Stmt
+/**
+ * A single statement. A line may contain several, separated by `;`.
+ *
+ * [line] is the 1-based line of the source the statement starts on, set by
+ * the parser (0 for a statement built in code): what a traceback names. It
+ * is not part of a statement's equality.
+ */
+sealed class Stmt {
+    @JvmField
+    var line: Int = 0
+}
 
 /** A bare expression statement — the REPL echoes its value unless it is None. */
-data class ExprStmt(val expr: Node) : Stmt
+data class ExprStmt(val expr: Node) : Stmt()
 
 /**
  * Assignment `t1 = t2 = value`. Targets must be [Name] or [Subscript]
  * (checked by the parser).
  */
-data class Assign(val targets: List<Node>, val value: Node) : Stmt
+data class Assign(val targets: List<Node>, val value: Node) : Stmt()
 
 /**
  * Annotated assignment `name: annotation = value` (value optional).
@@ -139,10 +148,10 @@ data class Assign(val targets: List<Node>, val value: Node) : Stmt
  * later assignments to [target] must satisfy it. In the Python-subset mode the
  * annotation is evaluated and discarded, exactly like CPython at module level.
  */
-data class AnnAssign(val target: Node, val annotation: Node, val value: Node?) : Stmt
+data class AnnAssign(val target: Node, val annotation: Node, val value: Node?) : Stmt()
 
 /** Augmented assignment, e.g. `x += 1` or `d['k'] //= 2`. [op] is the base operator. */
-data class AugAssign(val target: Node, val op: TokenType, val value: Node, val pos: Int) : Stmt
+data class AugAssign(val target: Node, val op: TokenType, val value: Node, val pos: Int) : Stmt()
 
 // ── Flow control ────────────────────────────────────────────────────────────
 
@@ -150,10 +159,10 @@ data class AugAssign(val target: Node, val op: TokenType, val value: Node, val p
  * `if`/`elif`/`else`. An `elif` chain parses as a nested [If] as the sole
  * statement of [orElse], exactly like CPython's AST.
  */
-data class If(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt
+data class If(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt()
 
 /** `while` loop. [orElse] runs when the loop exits without `break`. */
-data class While(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt
+data class While(val condition: Node, val body: List<Stmt>, val orElse: List<Stmt>) : Stmt()
 
 /**
  * `for target in iterable:` loop. [orElse] runs when the loop exhausts the
@@ -167,16 +176,16 @@ data class For(
     val iterable: Node,
     val body: List<Stmt>,
     val orElse: List<Stmt>
-) : Stmt
+) : Stmt()
 
 /** `break` — validated by the parser to appear only inside a loop body. */
-data class BreakStmt(val pos: Int) : Stmt
+data class BreakStmt(val pos: Int) : Stmt()
 
 /** `continue` — validated by the parser to appear only inside a loop body. */
-data class ContinueStmt(val pos: Int) : Stmt
+data class ContinueStmt(val pos: Int) : Stmt()
 
 /** `pass` — does nothing. */
-data class PassStmt(val pos: Int) : Stmt
+data class PassStmt(val pos: Int) : Stmt()
 
 // ── Functions ─────────────────────────────────────────────────────────────────
 
@@ -224,7 +233,7 @@ data class FunctionDef(
      * runs nothing yet and returns a generator over its body.
      */
     val isGenerator: Boolean = false
-) : Stmt
+) : Stmt()
 
 /**
  * `yield value`, `yield` (None) or `yield from iterable` in a generator
@@ -241,17 +250,17 @@ data class Yield(val value: Node?, val isFrom: Boolean, val pos: Int) : Node
  * top to bottom before the definition runs, then applied bottom to top, and
  * only the result is bound to the name: `@a @b def f` binds `f = a(b(f))`.
  */
-data class Decorated(val decorators: List<Node>, val definition: Stmt, val pos: Int) : Stmt
+data class Decorated(val decorators: List<Node>, val definition: Stmt, val pos: Int) : Stmt()
 
 /**
  * `del a, b[i], c.attr, d[1:3]`: removes each binding left to right, as an
  * assignment to the same target would have bound it. A deleted name counts
  * as bound in its function, so `del x` makes `x` local, as in CPython.
  */
-data class Delete(val targets: List<Node>, val pos: Int) : Stmt
+data class Delete(val targets: List<Node>, val pos: Int) : Stmt()
 
 /** `return [value]` — validated by the parser to appear only inside a def. */
-data class Return(val value: Node?, val pos: Int) : Stmt
+data class Return(val value: Node?, val pos: Int) : Stmt()
 
 /**
  * `lambda params: expr` — an anonymous function expression (CPython
@@ -264,7 +273,7 @@ data class Return(val value: Node?, val pos: Int) : Stmt
 data class Lambda(val def: FunctionDef) : Node
 
 /** `global n1, n2, ...` — scope directive; a no-op at execution time. */
-data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt
+data class GlobalDecl(val names: List<String>, val pos: Int) : Stmt()
 
 /**
  * `lang KQ { ... }`, `lang KD { ... }` (Ki syntax): a block of an embedded
@@ -311,25 +320,25 @@ data class Try(
     val orElse: List<Stmt>,
     val finalBody: List<Stmt>,
     val pos: Int
-) : Stmt
+) : Stmt()
 
 /** `raise`, `raise exc`, `raise exc from cause`. */
-data class Raise(val exc: Node?, val cause: Node?, val pos: Int) : Stmt
+data class Raise(val exc: Node?, val cause: Node?, val pos: Int) : Stmt()
 
 /** One `with` item: `context [as target]`. */
 data class WithItem(val context: Node, val target: Node?)
 
 /** `with item, item: body` (or the parenthesized item list). */
-data class With(val items: List<WithItem>, val body: List<Stmt>, val pos: Int) : Stmt
+data class With(val items: List<WithItem>, val body: List<Stmt>, val pos: Int) : Stmt()
 
 /** A name in an import, with its `as` binding: `math`, `math as m`, `ki.bio as bio`. */
 data class Alias(val name: String, val asName: String?)
 
 /** `import a, b.c as d`. */
-data class Import(val names: List<Alias>, val pos: Int) : Stmt
+data class Import(val names: List<Alias>, val pos: Int) : Stmt()
 
 /** `from module import a, b as c` / `from module import *`; [level] counts leading dots. */
-data class ImportFrom(val module: String, val names: List<Alias>, val level: Int, val pos: Int) : Stmt
+data class ImportFrom(val module: String, val names: List<Alias>, val level: Int, val pos: Int) : Stmt()
 
 /**
  * `crate lab.assays` (KI_SYNTAX): the line that makes a file part of crate
@@ -338,7 +347,7 @@ data class ImportFrom(val module: String, val names: List<Alias>, val level: Int
  * run as a script) it is an error, since a crate file holds declarations for
  * scripts to import. See `docs/BoaCrates-design.md`.
  */
-data class CrateDecl(val name: String, val pos: Int) : Stmt
+data class CrateDecl(val name: String, val pos: Int) : Stmt()
 
 /** What a `use` imports: the [UseStmt.names] given, `*` (public names) or `**` (and every crate below). */
 enum class UseWildcard { NONE, STAR, TREE }
@@ -365,7 +374,7 @@ data class UseStmt(
     val wildcard: UseWildcard,
     val pos: Int,
     val up: Int = -1
-) : Stmt {
+) : Stmt() {
     /** True for a slash path from the file's own folder (`./x`, `../x`). */
     val isRelative: Boolean get() = up >= 0
 
@@ -383,10 +392,10 @@ data class UseStmt(
 }
 
 /** `assert test[, msg]`. */
-data class Assert(val test: Node, val msg: Node?, val pos: Int) : Stmt
+data class Assert(val test: Node, val msg: Node?, val pos: Int) : Stmt()
 
 /** `nonlocal n1, n2, ...` — scope directive; a no-op at execution time. */
-data class NonlocalDecl(val names: List<String>, val pos: Int) : Stmt
+data class NonlocalDecl(val names: List<String>, val pos: Int) : Stmt()
 
 // ── Classes ───────────────────────────────────────────────────────────────────
 
@@ -419,7 +428,7 @@ data class ClassDef(
     val keywords: List<Keyword>,
     val body: List<Stmt>,
     val pos: Int
-) : Stmt
+) : Stmt()
 
 // ── say (Boa extension: KS's say, Pythonized) ───────────────────────────────
 
@@ -440,7 +449,7 @@ data class Say(
     val bold: Node?,
     val italic: Node?,
     val pos: Int
-) : Stmt
+) : Stmt()
 
 // ── when (Boa extension: Kotlin's when, Pythonized) ─────────────────────────
 
@@ -487,7 +496,7 @@ data class WhenStmt(
     val subject: Node?,
     val branches: List<WhenBranch>,
     val orElse: List<Stmt>?
-) : Stmt
+) : Stmt()
 
 /**
  * The `when` expression — `y = when x:` followed by an indented branch block.

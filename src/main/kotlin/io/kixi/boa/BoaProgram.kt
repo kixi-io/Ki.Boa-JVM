@@ -30,7 +30,9 @@ import io.kixi.boa.expr.Stmt
 class BoaProgram private constructor(
     /** The capabilities in force at the program's start. */
     val capabilities: Capabilities,
-    internal val steps: List<Step>
+    internal val steps: List<Step>,
+    /** The source's lines, which a traceback quotes. */
+    internal val sourceLines: List<String>
 ) {
 
     /** One top-level step: a pragma, or a parsed chunk. */
@@ -53,10 +55,18 @@ class BoaProgram private constructor(
          */
         @JvmStatic
         @JvmOverloads
-        fun compile(src: String, capabilities: Capabilities = Capabilities.FULL): BoaProgram {
+        fun compile(src: String, capabilities: Capabilities = Capabilities.FULL): BoaProgram =
+            compile(src, capabilities, "<string>")
+
+        /**
+         * [compile], a syntax error located in [file] (the script's path, or
+         * `<string>`), as CPython's report of one shows it.
+         */
+        internal fun compile(src: String, capabilities: Capabilities, file: String): BoaProgram {
             val steps = ArrayList<Step>()
             var caps = capabilities
-            for (chunk in Input.locatedChunks(src.split("\n"))) {
+            val sourceLines = src.split("\n")
+            for (chunk in Input.locatedChunks(sourceLines)) {
                 val lines = chunk.src.lines()
                 if (lines.all { it.isBlank() || it.trimStart().startsWith("#") }) {
                     for (line in lines) {
@@ -66,10 +76,31 @@ class BoaProgram private constructor(
                         }
                     }
                 } else {
-                    steps.add(Code(Parser.parseModule(chunk.src, caps.has(BoaFeature.KI_SYNTAX)), chunk.startLine))
+                    val statements = try {
+                        Parser.parseModule(chunk.src, caps.has(BoaFeature.KI_SYNTAX), chunk.startLine)
+                    } catch (e: io.kixi.boa.expr.SyntaxError) {
+                        throw locate(e, chunk, file, sourceLines)
+                    }
+                    steps.add(Code(statements, chunk.startLine))
                 }
             }
-            return BoaProgram(capabilities, steps)
+            return BoaProgram(capabilities, steps, sourceLines)
+        }
+
+        /**
+         * Gives a syntax error in [chunk] its file, line, source text and
+         * column, for the `File "x.boa", line 3` and caret of CPython's report.
+         */
+        internal fun locate(
+            e: io.kixi.boa.expr.SyntaxError, chunk: Input.LocatedChunk, file: String, sourceLines: List<String>
+        ): io.kixi.boa.expr.SyntaxError {
+            if (e.location != null) return e
+            val pos = e.pos.coerceIn(0, chunk.src.length)
+            val before = chunk.src.substring(0, pos)
+            val line = chunk.startLine + before.count { it == '\n' }
+            e.location = io.kixi.boa.expr.TraceEntry(file, line, "<module>", sourceLines.getOrNull(line - 1))
+            e.column = if (e.pos >= 0) pos - (before.lastIndexOf('\n') + 1) else -1
+            return e
         }
 
         /**
@@ -81,7 +112,8 @@ class BoaProgram private constructor(
         internal fun compileFile(src: String, capabilities: Capabilities, where: String): BoaProgram {
             val steps = ArrayList<Step>()
             var caps = capabilities
-            for (chunk in Input.locatedChunks(src.split("\n"))) {
+            val sourceLines = src.split("\n")
+            for (chunk in Input.locatedChunks(sourceLines)) {
                 val lines = chunk.src.lines()
                 if (lines.all { it.isBlank() || it.trimStart().startsWith("#") }) {
                     for (line in lines) Capabilities.parsePragma(line)?.let {
@@ -91,7 +123,7 @@ class BoaProgram private constructor(
                     continue
                 }
                 val statements = try {
-                    Parser.parseModule(chunk.src, caps.has(BoaFeature.KI_SYNTAX))
+                    Parser.parseModule(chunk.src, caps.has(BoaFeature.KI_SYNTAX), chunk.startLine)
                 } catch (e: io.kixi.boa.expr.SyntaxError) {
                     val line = chunk.startLine +
                             if (e.pos in chunk.src.indices) chunk.src.substring(0, e.pos).count { it == '\n' } else 0
@@ -101,7 +133,7 @@ class BoaProgram private constructor(
                 }
                 steps.add(Code(statements, chunk.startLine))
             }
-            return BoaProgram(capabilities, steps)
+            return BoaProgram(capabilities, steps, sourceLines)
         }
     }
 }

@@ -21,6 +21,51 @@ open class BoaError(
     open fun render(): String = "$kind: $detail"
 
     /**
+     * CPython's whole report: `Traceback (most recent call last):`, the
+     * frames the error passed through with their source lines, and [render]'s
+     * line last; chained exceptions first. [shownAs] turns a file's path into
+     * what to print for it (a host may shorten it). See [Traceback].
+     */
+    fun renderTraceback(shownAs: (String) -> String = { it }): String = Traceback.render(this, shownAs)
+
+    /** The frames the error has left, innermost first; null until the first. */
+    private var trace: ArrayList<TraceEntry>? = null
+
+    /** The frames this error passed through, outermost first, as a traceback lists them. */
+    val frames: List<TraceEntry> get() = trace?.asReversed()?.toList() ?: emptyList()
+
+    internal val traceSize: Int get() = trace?.size ?: 0
+
+    internal fun traceAt(i: Int): TraceEntry? = trace?.getOrNull(i)
+
+    /**
+     * The frame whose entry was recorded last, so each frame is recorded once
+     * as the error leaves it, at its innermost running statement.
+     */
+    internal var traceFrame: Any? = null
+
+    internal fun addTrace(entry: TraceEntry) {
+        (trace ?: ArrayList<TraceEntry>(4).also { trace = it }).add(entry)
+    }
+
+    /** Starts this error's frames with [earlier]'s (`raise e` again keeps where `e` has been). */
+    internal fun continueTrace(earlier: BoaError) {
+        val t = earlier.trace ?: return
+        trace = ArrayList(t)
+    }
+
+    /**
+     * For a SyntaxError: the file, line and source text of the mistake
+     * ([TraceEntry.name] unused), when the code that parsed it knew them;
+     * [column] is the 0-based column in that line.
+     */
+    var location: TraceEntry? = null
+        internal set
+
+    var column: Int = -1
+        internal set
+
+    /**
      * The Python exception object for this error, once something has needed
      * it (an `except` clause, a `with` block's `__exit__`); see
      * [Exceptions.instanceFor]. Cached so the same error is the same object
@@ -112,6 +157,9 @@ class BoaRaise(val instance: BoaInstance, pos: Int = -1) :
     BoaError(instance.cls.name, message(instance), pos) {
     init {
         materialized = instance
+        // Raised again (`raise e`): its frames so far stay, as CPython's traceback keeps them.
+        (instance.dict["__traceback__"] as? BoaTraceback)?.error?.let { continueTrace(it) }
+        instance.dict["__traceback__"] = BoaTraceback(this)
     }
 
     override fun render(): String = if (detail.isEmpty()) kind else super.render()

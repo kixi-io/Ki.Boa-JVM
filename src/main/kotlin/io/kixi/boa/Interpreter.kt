@@ -101,6 +101,15 @@ class Environment(
     internal var function: BoaFunction? = null
 
     /**
+     * The file a module frame's code comes from, as tracebacks name it (a
+     * module's path, `boa/lib/decimal.boa`, `<string>` for `exec`); null
+     * for the main script's globals, whose file is the interpreter's
+     * [Interpreter.mainFile], and for frames that take their file from
+     * the frames around them.
+     */
+    internal var fileName: String? = null
+
+    /**
      * A class body's namespace when its metaclass's `__prepare__` gave an
      * object other than a dict (enum's `_EnumDict`): each binding the body
      * makes goes through it, and the body reads back the value it then
@@ -647,8 +656,18 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         if (localsDict != null && localsDict !is BoaDict) throw TypeError("locals must be a mapping")
         val src = if (name == "eval") source.trim() else source
         val stmts = Parser.parseModule(src, capabilities.has(BoaFeature.KI_SYNTAX))
-        if (globalsDict == null && localsDict == null) return run(stmts, env)
+        registerSource("<string>", src.split("\n"))
+        if (globalsDict == null && localsDict == null) {
+            val saved = execInPlace
+            execInPlace = env
+            try {
+                return run(stmts, env)
+            } finally {
+                execInPlace = saved
+            }
+        }
         val frame = Environment(this)
+        frame.fileName = "<string>"
         val dicts = listOfNotNull(globalsDict as BoaDict?, localsDict as BoaDict?)
         for (d in dicts) for (k in d.keys()) if (k is String) frame.setRaw(k, d.getItem(k))
         try {
@@ -735,21 +754,83 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * of CPython's interactive (`single`) compilation mode, where expression
      * statements echo even inside loop and branch bodies.
      */
-    fun exec(src: String, echo: (String) -> Unit): Unit = BoaIO.using(io) {
+    fun exec(src: String, echo: (String) -> Unit): Unit = execChunk(src, 1, echo)
+
+    /** [exec] for a chunk of a file starting at [firstLine], so its statements carry the file's lines. */
+    private fun execChunk(src: String, firstLine: Int, echo: (String) -> Unit): Unit = BoaIO.using(io) {
         if (src.lines().all { it.isBlank() || it.trimStart().startsWith("#") }) {
             for (line in src.lines()) {
                 Capabilities.parsePragma(line)?.let { capabilities = it }
             }
             return@using
         }
-        execStmts(Parser.parseModule(src, capabilities.has(BoaFeature.KI_SYNTAX)), echo)
+        execStmts(Parser.parseModule(src, capabilities.has(BoaFeature.KI_SYNTAX), firstLine), echo)
     }
 
-    /** Executes a multi-line program as top-level chunks. Returns all REPL echoes. */
+    /**
+     * Executes a multi-line program as top-level chunks, each parsed as it
+     * comes. Returns all REPL echoes. An error carries the frames it passed
+     * through, with lines of this source ([BoaError.renderTraceback]); a
+     * syntax error, its line and column.
+     */
     fun execProgram(src: String): List<String> {
         val out = ArrayList<String>()
-        for (chunk in Input.fileChunks(src.split("\n"))) exec(chunk) { out.add(it) }
+        val lines = src.split("\n")
+        val file = mainFile()
+        registerSource(file, lines)
+        for (chunk in Input.locatedChunks(lines)) {
+            try {
+                execChunk(chunk.src, chunk.startLine) { out.add(it) }
+            } catch (e: SyntaxError) {
+                throw BoaProgram.locate(e, chunk, file, lines)
+            }
+        }
         return out
+    }
+
+    // ── tracebacks ──────────────────────────────────────────────────────────
+
+    /** The source lines of what this interpreter ran, by file: what tracebacks quote (CPython's `linecache`). */
+    private val sources = HashMap<String, List<String>>()
+
+    internal fun registerSource(file: String, lines: List<String>) {
+        sources[file] = lines
+    }
+
+    /** The main script's file as tracebacks name it: its absolute path, or `<string>` without one. */
+    internal fun mainFile(): String = scriptPath?.toAbsolutePath()?.normalize()?.toString() ?: "<string>"
+
+    /** The frame running source given to `exec` in place (no dicts), which tracebacks show as `<string>`. */
+    private var execInPlace: Environment? = null
+
+    /**
+     * Records in [e] the frame it is leaving, at the statement on [line]:
+     * once per frame, at the innermost statement running there, as
+     * CPython's traceback has one entry per frame.
+     */
+    private fun noteFrame(e: BoaError, line: Int) {
+        val frame = env
+        val inExec = frame === execInPlace
+        val key: Any = if (inExec) EXEC_FRAME else frame
+        if (e.traceFrame === key) return
+        e.traceFrame = key
+        val file = if (inExec) "<string>" else fileOf(frame)
+        val name = when {
+            inExec -> "<module>"
+            frame.function != null -> frame.function!!.def.name
+            frame.qualnamePrefix != null -> frame.qualnamePrefix.substringAfterLast('.')
+            else -> "<module>"
+        }
+        e.addTrace(TraceEntry(file, line, name, sources[file]?.getOrNull(line - 1)))
+    }
+
+    private fun fileOf(frame: Environment): String {
+        var f: Environment? = frame
+        while (f != null) {
+            f.fileName?.let { return it }
+            f = f.parent
+        }
+        return mainFile()
     }
 
     /**
@@ -757,7 +838,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * a [BoaProgram] that [execProgram] / [exec] can run repeatedly, here or
      * in other interpreters.
      */
-    fun compile(src: String): BoaProgram = BoaProgram.compile(src, capabilities)
+    fun compile(src: String): BoaProgram = BoaProgram.compile(src, capabilities, mainFile())
 
     /** Runs a compiled [program]. Returns all REPL echoes, as [execProgram] with a source does. */
     fun execProgram(program: BoaProgram): List<String> {
@@ -772,6 +853,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * replays its pragmas as they come.
      */
     fun exec(program: BoaProgram, echo: (String) -> Unit): Unit = BoaIO.using(io) {
+        registerSource(mainFile(), program.sourceLines)
         capabilities = program.capabilities
         for (step in program.steps) {
             when (step) {
@@ -803,88 +885,96 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     internal fun execStmt(stmt: Stmt, echo: (String) -> Unit) {
-        when (stmt) {
-            is ExprStmt -> {
-                val value = evaluator.eval(stmt.expr)
-                if (value != null) echo(Py.repr(value))
-            }
-
-            is If ->
-                if (Py.truthy(evaluator.eval(stmt.condition))) execStmts(stmt.body, echo)
-                else execStmts(stmt.orElse, echo)
-
-            is While -> {
-                var broke = false
-                while (Py.truthy(evaluator.eval(stmt.condition))) {
-                    try {
-                        execStmts(stmt.body, echo)
-                    } catch (e: BreakSignal) {
-                        broke = true
-                        break
-                    } catch (e: ContinueSignal) {
-                        // next iteration
-                    }
+        // One method, not a wrapper around another: a call in Boa costs JVM
+        // stack per statement level, and the recursion a script can reach
+        // depends on it.
+        try {
+            when (stmt) {
+                is ExprStmt -> {
+                    val value = evaluator.eval(stmt.expr)
+                    if (value != null) echo(Py.repr(value))
                 }
-                if (!broke) execStmts(stmt.orElse, echo)
-            }
 
-            is For -> {
-                val it = Py.iterator(evaluator.eval(stmt.iterable))
-                var broke = false
-                while (it.hasNext()) {
-                    assignTo(stmt.target, it.next())
-                    try {
-                        execStmts(stmt.body, echo)
-                    } catch (e: BreakSignal) {
-                        broke = true
-                        break
-                    } catch (e: ContinueSignal) {
-                        // next iteration
+                is If ->
+                    if (Py.truthy(evaluator.eval(stmt.condition))) execStmts(stmt.body, echo)
+                    else execStmts(stmt.orElse, echo)
+
+                is While -> {
+                    var broke = false
+                    while (Py.truthy(evaluator.eval(stmt.condition))) {
+                        try {
+                            execStmts(stmt.body, echo)
+                        } catch (e: BreakSignal) {
+                            broke = true
+                            break
+                        } catch (e: ContinueSignal) {
+                            // next iteration
+                        }
                     }
+                    if (!broke) execStmts(stmt.orElse, echo)
                 }
-                if (!broke) execStmts(stmt.orElse, echo)
-            }
 
-            is WhenStmt -> {
-                val body = evaluator.selectWhenBody(
-                    stmt.subject != null,
-                    stmt.subject?.let { evaluator.eval(it) },
-                    stmt.branches,
-                    stmt.orElse
+                is For -> {
+                    val it = Py.iterator(evaluator.eval(stmt.iterable))
+                    var broke = false
+                    while (it.hasNext()) {
+                        assignTo(stmt.target, it.next())
+                        try {
+                            execStmts(stmt.body, echo)
+                        } catch (e: BreakSignal) {
+                            broke = true
+                            break
+                        } catch (e: ContinueSignal) {
+                            // next iteration
+                        }
+                    }
+                    if (!broke) execStmts(stmt.orElse, echo)
+                }
+
+                is WhenStmt -> {
+                    val body = evaluator.selectWhenBody(
+                        stmt.subject != null,
+                        stmt.subject?.let { evaluator.eval(it) },
+                        stmt.branches,
+                        stmt.orElse
+                    )
+                    if (body != null) execStmts(body, echo)
+                }
+
+                is Say -> execSay(stmt)
+
+                is FunctionDef -> defineFunction(stmt)
+                is ClassDef -> execClassDef(stmt)
+                is Decorated -> execDecorated(stmt)
+                is Return -> throw ReturnSignal(stmt.value?.let { evaluator.eval(it) })
+                is GlobalDecl -> {}    // scope directive — applied by the parser's analysis
+                is NonlocalDecl -> {}  // scope directive — applied by the parser's analysis
+
+                is BreakStmt -> throw BreakSignal
+                is ContinueStmt -> throw ContinueSignal
+                is PassStmt -> {}
+
+                is Try -> execTry(stmt, echo)
+                is With -> execWith(stmt.items, 0, stmt.body, echo)
+                is Raise -> execRaise(stmt)
+                is Assert ->
+                    if (!Py.truthy(evaluator.eval(stmt.test))) {
+                        val args = stmt.msg?.let { listOf(evaluator.eval(it)) } ?: emptyList()
+                        throw BoaRaise(Exceptions.create(Exceptions.ASSERTION_ERROR, args), stmt.pos)
+                    }
+                is Import -> execImport(stmt)
+                is ImportFrom -> execImportFrom(stmt)
+                is UseStmt -> execUse(stmt)
+                is CrateDecl -> throw SyntaxError(
+                    "this is a crate file (crate ${stmt.name}): it holds declarations for scripts to " +
+                            "import (from ${stmt.name} import ...), so there is nothing to run", stmt.pos
                 )
-                if (body != null) execStmts(body, echo)
+
+                else -> execSimple(stmt)
             }
-
-            is Say -> execSay(stmt)
-
-            is FunctionDef -> defineFunction(stmt)
-            is ClassDef -> execClassDef(stmt)
-            is Decorated -> execDecorated(stmt)
-            is Return -> throw ReturnSignal(stmt.value?.let { evaluator.eval(it) })
-            is GlobalDecl -> {}    // scope directive — applied by the parser's analysis
-            is NonlocalDecl -> {}  // scope directive — applied by the parser's analysis
-
-            is BreakStmt -> throw BreakSignal
-            is ContinueStmt -> throw ContinueSignal
-            is PassStmt -> {}
-
-            is Try -> execTry(stmt, echo)
-            is With -> execWith(stmt.items, 0, stmt.body, echo)
-            is Raise -> execRaise(stmt)
-            is Assert ->
-                if (!Py.truthy(evaluator.eval(stmt.test))) {
-                    val args = stmt.msg?.let { listOf(evaluator.eval(it)) } ?: emptyList()
-                    throw BoaRaise(Exceptions.create(Exceptions.ASSERTION_ERROR, args), stmt.pos)
-                }
-            is Import -> execImport(stmt)
-            is ImportFrom -> execImportFrom(stmt)
-            is UseStmt -> execUse(stmt)
-            is CrateDecl -> throw SyntaxError(
-                "this is a crate file (crate ${stmt.name}): it holds declarations for scripts to " +
-                        "import (from ${stmt.name} import ...), so there is nothing to run", stmt.pos
-            )
-
-            else -> execSimple(stmt)
+        } catch (e: BoaError) {
+            if (stmt.line > 0) noteFrame(e, stmt.line)
+            throw e
         }
     }
 
@@ -1857,6 +1947,9 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     internal companion object {
+        /** The key a frame running `exec`'d source in place records its traceback entry under. */
+        private val EXEC_FRAME = Any()
+
         const val RECURSION_LIMIT = 1000
     }
 

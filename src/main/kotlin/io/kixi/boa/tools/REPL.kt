@@ -93,12 +93,9 @@ fun main(args: Array<String>) {
  *
  * The file is split with [Input.locatedChunks] — the same chunking the REPL
  * and cross-check harness use, with each chunk carrying its 1-based start
- * line. Error rendering is deliberately minimal for now: an uncaught
- * [BoaError] prints its Python-style single-line rendering to stderr and the
- * process exits 1. The `File "x.boa", line 7` + caret renderer (E1 piece 3)
- * plugs in here later, deriving absolute lines from
- * [Input.LocatedChunk.startLine] — which is why chunking runs through
- * [Input.locatedChunks] already, not [Input.fileChunks].
+ * line. An uncaught [BoaError] prints CPython's traceback to stderr
+ * ([BoaError.renderTraceback]: the frames it passed through, with their
+ * lines, then the error) and the process exits 1.
  *
  * Exit codes follow CPython's convention: 0 on success, 1 for an uncaught
  * error in the script, 2 when the file can't be opened or the command line
@@ -118,23 +115,21 @@ private fun runFile(args: Array<String>): Int {
     val interp = Interpreter()
     interp.argv = args.toList()                // sys.argv: the script, then its arguments
     interp.scriptPath = file.toPath()
-    for (chunk in Input.locatedChunks(file.readLines())) {
-        try {
-            interp.exec(chunk.src) // echoes discarded: a file runs silently
-        } catch (e: BoaRaise) {
-            if (e.instance.cls.isSubclassOf(Exceptions.SYSTEM_EXIT)) return exitStatus(e.instance)
-            System.err.println(e.render())
-            return 1
-        } catch (e: BoaError) {
-            System.err.println(e.render())
-            return 1
-        } catch (e: ArithmeticException) {
-            System.err.println("ArithmeticError: ${e.message}")
-            return 1
-        } catch (e: Exception) {
-            System.err.println("Error: ${e.message}")
-            return 1
-        }
+    try {
+        interp.execProgram(file.readText()) // echoes discarded: a file runs silently
+    } catch (e: BoaRaise) {
+        if (e.instance.cls.isSubclassOf(Exceptions.SYSTEM_EXIT)) return exitStatus(e.instance)
+        System.err.println(e.renderTraceback())
+        return 1
+    } catch (e: BoaError) {
+        System.err.println(e.renderTraceback())
+        return 1
+    } catch (e: ArithmeticException) {
+        System.err.println("ArithmeticError: ${e.message}")
+        return 1
+    } catch (e: Exception) {
+        System.err.println("Error: ${e.message}")
+        return 1
     }
     return 0
 }

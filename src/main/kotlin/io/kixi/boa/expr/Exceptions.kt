@@ -36,12 +36,35 @@ object Exceptions {
     private val STR = BoaCallable("__str__", 1, 1) { args -> str(args[0] as BoaInstance) }
     private val REPR = BoaCallable("__repr__", 1, 1) { args -> repr(args[0] as BoaInstance) }
 
+    /** `e.with_traceback(tb)`: sets `__traceback__` and returns `e`, so `raise e.with_traceback(tb)` continues `tb`. */
+    private val WITH_TRACEBACK = BoaCallable("with_traceback", 2, 2) { args ->
+        val tb = args[1]
+        if (tb != null && tb !is BoaTraceback) throw TypeError("__traceback__ must be a traceback or None")
+        (args[0] as BoaInstance).dict["__traceback__"] = tb
+        args[0]
+    }
+
+    /** `e.add_note(note)`: appends to `__notes__`, which a traceback prints after the exception. */
+    private val ADD_NOTE = BoaCallable("add_note", 2, 2) { args ->
+        val note = args[1] as? String ?: throw TypeError("note must be a str, not '${Py.typeName(args[1])}'")
+        val inst = args[0] as BoaInstance
+        val notes = inst.dict["__notes__"]
+        when (notes) {
+            null -> inst.dict["__notes__"] = arrayListOf<Any?>(note)
+            is MutableList<*> -> @Suppress("UNCHECKED_CAST") (notes as MutableList<Any?>).add(note)
+            else -> throw TypeError("Cannot add note: __notes__ is not a list")
+        }
+        null
+    }
+
     private fun define(name: String, vararg bases: BoaClass): BoaClass {
         val dict = LinkedHashMap<String, Any?>()
         if (bases.isEmpty()) {
             dict["__init__"] = INIT
             dict["__str__"] = STR
             dict["__repr__"] = REPR
+            dict["with_traceback"] = WITH_TRACEBACK
+            dict["add_note"] = ADD_NOTE
         }
         val cls = BoaClass(name, if (bases.isEmpty()) listOf(BoaClass.OBJECT) else bases.toList(), dict)
         table[name] = cls
@@ -151,6 +174,7 @@ object Exceptions {
         instance.dict["__cause__"] = null
         instance.dict["__context__"] = null
         instance.dict["__suppress_context__"] = false
+        instance.dict["__traceback__"] = null
         setArgs(instance, args)
     }
 
@@ -203,7 +227,21 @@ object Exceptions {
             e.detail.isEmpty() -> emptyList()
             else -> listOf(e.detail)
         }
-    ).also { e.materialized = it }
+    ).also {
+        e.materialized = it
+        it.dict["__traceback__"] = BoaTraceback(e)
+        if (e is SyntaxError) {
+            // CPython's SyntaxError attributes; Boa knows where only when the parse was located.
+            val loc = e.location
+            it.dict["msg"] = e.detail
+            it.dict["filename"] = loc?.file
+            it.dict["lineno"] = loc?.line?.toBigInteger()
+            it.dict["offset"] = if (loc != null && e.column >= 0) (e.column + 1).toBigInteger() else null
+            it.dict["text"] = loc?.text?.let { t -> t + "\n" }
+            it.dict["end_lineno"] = null
+            it.dict["end_offset"] = null
+        }
+    }
 
     /** The class an interpreter error's kind names; an unknown kind becomes an `Exception` subclass. */
     private fun classFor(kind: String): BoaClass =

@@ -52,7 +52,14 @@ package io.kixi.boa.expr
 class Parser(
     private val tokens: List<Token>,
     /** Recognize Boa syntax extensions — `when`, `..`/`..<` (the KI_SYNTAX capability). */
-    private val kiSyntax: Boolean = true
+    private val kiSyntax: Boolean = true,
+    /**
+     * The offsets of the source's newlines, ascending, so each statement can
+     * be given its [Stmt.line]; null leaves every line 0.
+     */
+    private val newlines: IntArray? = null,
+    /** The source's first line in its file (a chunk of a larger file starts later). */
+    private val firstLine: Int = 1
 ) {
 
     private var pos = 0
@@ -72,9 +79,22 @@ class Parser(
         /** Convenience: lex + parse a source string into a single expression AST. */
         fun parse(src: String): Node = Parser(Lexer(src).tokenize()).parseExpr()
 
-        /** Lex + parse a source chunk (one or more lines) into statements. */
-        fun parseModule(src: String, kiSyntax: Boolean = true): List<Stmt> =
-            Parser(Lexer(src).tokenize(), kiSyntax).parseStatements()
+        /**
+         * Lex + parse a source chunk (one or more lines) into statements,
+         * each with its [Stmt.line], counted from [firstLine], the chunk's
+         * first line in its file.
+         */
+        fun parseModule(src: String, kiSyntax: Boolean = true, firstLine: Int = 1): List<Stmt> =
+            Parser(Lexer(src, checkBrackets = true, firstLine = firstLine).tokenize(), kiSyntax, newlineOffsets(src), firstLine).parseStatements()
+
+        private fun newlineOffsets(src: String): IntArray {
+            var n = 0
+            for (c in src) if (c == '\n') n++
+            val out = IntArray(n)
+            var k = 0
+            for (i in src.indices) if (src[i] == '\n') out[k++] = i
+            return out
+        }
 
         /** Backward-compatible alias for [parseModule]. */
         fun parseLine(src: String): List<Stmt> = parseModule(src)
@@ -155,8 +175,28 @@ class Parser(
         while (peek().type == TokenType.NEWLINE) next()
     }
 
+    /** The 1-based line of the source offset [pos] (0 without line information). */
+    private fun lineAt(pos: Int): Int {
+        val nl = newlines ?: return 0
+        var lo = 0
+        var hi = nl.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (nl[mid] < pos) lo = mid + 1 else hi = mid
+        }
+        return firstLine + lo
+    }
+
+    /** A full statement, each statement given the line it starts on. */
+    private fun statementFull(): List<Stmt> {
+        val line = lineAt(peek().pos)
+        val out = statementKinds()
+        for (s in out) if (s.line == 0) s.line = line
+        return out
+    }
+
     /** A full statement: compound (`if`/`while`/`for`/`try`/`with`/`when`/`def`/`class`) or a simple-statement line. */
-    private fun statementFull(): List<Stmt> = when {
+    private fun statementKinds(): List<Stmt> = when {
         peek().type == TokenType.AT -> listOf(decorated())
         peek().type == TokenType.DEF -> listOf(funcDef())
         peek().type == TokenType.CLASS -> listOf(classDef())
@@ -514,6 +554,7 @@ class Parser(
     private fun simpleLine(): List<Stmt> {
         val out = ArrayList<Stmt>()
         while (true) {
+            val line = lineAt(peek().pos)
             out.add(
                 when {
                     atSayKeyword() -> sayStmt()
@@ -521,7 +562,7 @@ class Parser(
                     atDottedKeyword("use") -> useStmt()
                     atUsePath() -> usePathStmt()
                     else -> statement()
-                }
+                }.also { if (it.line == 0) it.line = line }
             )
             if (peek().type == TokenType.SEMI) {
                 next()
@@ -1161,7 +1202,7 @@ class Parser(
     // ── compound statements ─────────────────────────────────────────────────
 
     private fun ifStmt(): Stmt {
-        next() // 'if' / 'elif'
+        val line = lineAt(next().pos) // 'if' / 'elif'
         val condition = namedExpr()
         val body = suite("'if' statement")
         val orElse: List<Stmt> = when (peek().type) {
@@ -1172,7 +1213,7 @@ class Parser(
             }
             else -> emptyList()
         }
-        return If(condition, body, orElse)
+        return If(condition, body, orElse).also { it.line = line }
     }
 
     private fun whileStmt(): Stmt {
@@ -1238,6 +1279,9 @@ class Parser(
      * Nested compound statements are not allowed in the inline form, per Python.
      */
     private fun suite(owner: String): List<Stmt> {
+        // CPython's message when the header ends without its colon.
+        if (peek().type == TokenType.NEWLINE && peek().type != TokenType.COLON)
+            throw SyntaxError("expected ':'", peek().pos)
         expect(TokenType.COLON)
         if (peek().type != TokenType.NEWLINE) {
             // Inline suite: simple statements only.

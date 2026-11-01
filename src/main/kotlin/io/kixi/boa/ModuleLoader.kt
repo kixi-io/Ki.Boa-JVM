@@ -139,6 +139,8 @@ internal class ModuleLoader(private val boa: Interpreter) {
     private fun loadSource(name: String, file: Path, parent: BoaModule?, packageDir: Path?): BoaModule {
         val program = BoaProgram.compileFile(Files.readString(file), boa.startCapabilities, shown(file))
         val env = Environment(boa)
+        env.fileName = file.toString()
+        boa.registerSource(file.toString(), program.sourceLines)
         env.setRaw("__name__", name)
         env.setRaw("__file__", file.toString())
         env.setRaw("__package__", if (packageDir != null) name else name.substringBeforeLast('.', ""))
@@ -172,6 +174,8 @@ internal class ModuleLoader(private val boa: Interpreter) {
         val where = "boa/lib/${name.replace('.', '/')}${if (isPackage) "/__init__" else ""}.boa"
         val program = libraryPrograms.computeIfAbsent(name) { BoaProgram.compileFile(source, Capabilities.PYTHON, where) }
         val env = Environment(boa)
+        env.fileName = where
+        boa.registerSource(where, program.sourceLines)
         env.setRaw("__name__", name)
         env.setRaw("__package__", if (isPackage) name else name.substringBeforeLast('.', ""))
         env.setRaw("__doc__", docstring(statementsOf(program).map { it.stmt }))
@@ -212,9 +216,12 @@ internal class ModuleLoader(private val boa: Interpreter) {
         try {
             val files = boaFiles.filter { it != info && crateLine(it) != null }.map { path ->
                 val where = shown(path)
-                val statements = statementsOf(BoaProgram.compileFile(Files.readString(path), boa.startCapabilities, where))
+                val program = BoaProgram.compileFile(Files.readString(path), boa.startCapabilities, where)
+                val statements = statementsOf(program)
                 checkMember(name, where, statements)
                 val frame = Environment(boa, parent = env, declarationsTo = env)
+                frame.fileName = path.toString()
+                boa.registerSource(path.toString(), program.sourceLines)
                 frame.bindFileLocal("__file__", path.toString())
                 frame.bindFileLocal("crate_path", cratePath(dir))
                 CrateFile(path, where, statements, frame)

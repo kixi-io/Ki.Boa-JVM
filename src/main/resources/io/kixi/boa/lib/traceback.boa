@@ -1,16 +1,164 @@
 """Extract, format and print information about Python stack traces.
 
-Boa's traceback: the exception lines are CPython's (`format_exception_only`),
-and `format_exc`, `print_exc`, `format_exception` and `print_exception`
-write CPython's layout without the frame lines, since Boa has no frames to
-show: "Traceback (most recent call last):" is followed directly by the
-exception, its cause and context chained as in CPython.
+Boa's traceback: CPython's layout and functions over the frames Boa keeps
+for an exception (`e.__traceback__`): each frame's file, line, function and
+source line, the exception's cause and context chained as in CPython. Boa
+draws no `^^^^` markers under the failing part of a line, and has no live
+stack to walk (`extract_stack` and `format_stack` give nothing).
 """
 
 import sys
 
 __all__ = ["format_exc", "format_exception", "format_exception_only", "print_exc",
-           "print_exception", "format_tb", "print_tb", "extract_tb", "format_list"]
+           "print_exception", "format_tb", "print_tb", "extract_tb", "format_list",
+           "FrameSummary", "StackSummary", "walk_tb", "extract_stack", "format_stack",
+           "print_stack"]
+
+
+class FrameSummary:
+    """One frame of a traceback: filename, lineno, name and line."""
+
+    def __init__(self, filename, lineno, name, *, lookup_line=True, locals=None, line=None):
+        self.filename = filename
+        self.lineno = lineno
+        self.name = name
+        self._line = line
+        self.locals = locals
+
+    @property
+    def line(self):
+        return self._line.strip() if self._line is not None else None
+
+    def __eq__(self, other):
+        if isinstance(other, FrameSummary):
+            return (self.filename == other.filename and self.lineno == other.lineno
+                    and self.name == other.name and self.locals == other.locals)
+        if isinstance(other, tuple):
+            return (self.filename, self.lineno, self.name, self.line) == other
+        return NotImplemented
+
+    def __getitem__(self, pos):
+        return (self.filename, self.lineno, self.name, self.line)[pos]
+
+    def __iter__(self):
+        return iter([self.filename, self.lineno, self.name, self.line])
+
+    def __repr__(self):
+        return "<FrameSummary file {filename}, line {lineno} in {name}>".format(
+            filename=self.filename, lineno=self.lineno, name=self.name)
+
+    def __len__(self):
+        return 4
+
+
+class StackSummary:
+    """A list of FrameSummary objects, ready for formatting (a list subclass in CPython)."""
+
+    def __init__(self, frames=()):
+        self._frames = list(frames)
+
+    def __iter__(self):
+        return iter(self._frames)
+
+    def __len__(self):
+        return len(self._frames)
+
+    def __getitem__(self, i):
+        return self._frames[i]
+
+    def __eq__(self, other):
+        return list(self) == list(other)
+
+    def __repr__(self):
+        return repr(self._frames)
+
+    def append(self, frame):
+        self._frames.append(frame)
+
+    @classmethod
+    def from_list(klass, a_list):
+        result = StackSummary()
+        for frame in a_list:
+            if isinstance(frame, FrameSummary):
+                result.append(frame)
+            else:
+                filename, lineno, name, line = frame
+                result.append(FrameSummary(filename, lineno, name, line=line))
+        return result
+
+    def format_frame_summary(self, frame_summary):
+        row = ['  File "{}", line {}, in {}\n'.format(
+            frame_summary.filename, frame_summary.lineno, frame_summary.name)]
+        if frame_summary.line:
+            row.append("    {}\n".format(frame_summary.line))
+        return "".join(row)
+
+    def format(self):
+        result = []
+        last = None
+        count = 0
+        for frame in self:
+            key = (frame.filename, frame.lineno, frame.name)
+            if last is None or last != key:
+                if count > 3:
+                    count -= 3
+                    result.append(f"  [Previous line repeated {count} more time{'s' if count > 1 else ''}]\n")
+                last = key
+                count = 0
+            count += 1
+            if count > 3:
+                continue
+            result.append(self.format_frame_summary(frame))
+        if count > 3:
+            count -= 3
+            result.append(f"  [Previous line repeated {count} more time{'s' if count > 1 else ''}]\n")
+        return result
+
+
+def walk_tb(tb):
+    """Yield (frame, lineno) for each frame of a traceback, outermost first."""
+    while tb is not None:
+        yield tb.tb_frame, tb.tb_lineno
+        tb = tb.tb_next
+
+
+def extract_tb(tb, limit=None):
+    """The frames of a traceback, outermost first, as a StackSummary."""
+    frames = []
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        frames.append(FrameSummary(code.co_filename, tb.tb_lineno, code.co_name, line=tb._boa_line))
+        tb = tb.tb_next
+    if limit is not None:
+        frames = frames[:limit] if limit >= 0 else frames[limit:]
+    return StackSummary(frames)
+
+
+def format_list(extracted_list):
+    return StackSummary.from_list(extracted_list).format()
+
+
+def format_tb(tb, limit=None):
+    return extract_tb(tb, limit=limit).format()
+
+
+def print_tb(tb, limit=None, file=None):
+    if file is None:
+        file = sys.stderr
+    for item in format_tb(tb, limit):
+        print(item, file=file, end="")
+
+
+def extract_stack(f=None, limit=None):
+    return StackSummary()
+
+
+def format_stack(f=None, limit=None):
+    return []
+
+
+def print_stack(f=None, limit=None, file=None):
+    pass
 
 _cause_message = "\nThe above exception was the direct cause of the following exception:\n\n"
 _context_message = "\nDuring handling of the above exception, another exception occurred:\n\n"
@@ -40,19 +188,27 @@ def format_exception_only(exc, /, value=None):
     return lines
 
 
-def _chain(value, seen):
+def _one(value, tb, limit):
+    out = []
+    if tb is not None:
+        out.append("Traceback (most recent call last):\n")
+        out += format_tb(tb, limit)
+    out += format_exception_only(value)
+    return out
+
+
+def _chain(value, seen, limit):
     out = []
     cause = getattr(value, "__cause__", None)
     context = getattr(value, "__context__", None)
     if cause is not None and id(cause) not in seen:
         seen.add(id(cause))
-        out += _chain(cause, seen) + [_cause_message]
+        out += _chain(cause, seen, limit) + [_cause_message]
     elif (context is not None and not getattr(value, "__suppress_context__", False)
           and id(context) not in seen):
         seen.add(id(context))
-        out += _chain(context, seen) + [_context_message]
-    out.append("Traceback (most recent call last):\n")
-    out += format_exception_only(value)
+        out += _chain(context, seen, limit) + [_context_message]
+    out += _one(value, value.__traceback__, limit)
     return out
 
 
@@ -61,8 +217,8 @@ def format_exception(exc, /, value=None, tb=None, limit=None, chain=True):
     if value is None:
         return format_exception_only(exc)
     if not chain:
-        return ["Traceback (most recent call last):\n"] + format_exception_only(value)
-    return _chain(value, {id(value)})
+        return _one(value, tb if tb is not None else value.__traceback__, limit)
+    return _chain(value, {id(value)}, limit)
 
 
 def format_exc(limit=None, chain=True):
@@ -85,19 +241,3 @@ def print_exc(limit=None, file=None, chain=True):
         print("NoneType: None", file=file if file is not None else sys.stderr)
         return
     print_exception(exc, limit=limit, file=file, chain=chain)
-
-
-def format_tb(tb, limit=None):
-    return []
-
-
-def print_tb(tb, limit=None, file=None):
-    pass
-
-
-def extract_tb(tb, limit=None):
-    return []
-
-
-def format_list(extracted_list):
-    return []

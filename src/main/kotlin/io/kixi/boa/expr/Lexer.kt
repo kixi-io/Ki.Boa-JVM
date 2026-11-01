@@ -26,7 +26,18 @@ import io.kixi.uom.Unit as KiUnit
  * simply stripped before parsing rather than requiring strict digit-to-digit
  * placement as CPython does.
  */
-class Lexer(private val src: String) {
+class Lexer(
+    private val src: String,
+    /**
+     * Whether brackets must pair up, as in a whole program: a closing bracket
+     * with no opening one, a mismatched pair or one never closed is CPython's
+     * SyntaxError. Off, they are counted only for line joining, so a
+     * highlighter can lex one line of a bracketed expression on its own.
+     */
+    private val checkBrackets: Boolean = false,
+    /** The source's first line in its file, for messages that name another line. */
+    private val firstLine: Int = 1
+) {
 
     private var i = 0
     private val n = src.length
@@ -34,6 +45,9 @@ class Lexer(private val src: String) {
     // Layout state for multi-line source
     private val indents = ArrayList<Int>().apply { add(0) }
     private var bracketDepth = 0
+
+    /** The brackets open now, innermost last: what a closing one must match. */
+    private val openBrackets = ArrayList<Token>()
     private var atLineStart = true
     private var lineHadContent = false
 
@@ -137,6 +151,13 @@ class Lexer(private val src: String) {
         /** Python 3.12's string prefixes, lowercased (`ur` is not one). */
         private val STRING_PREFIXES = setOf("", "r", "u", "b", "br", "rb", "f", "fr", "rf")
 
+        /** Each opening bracket's closing one. */
+        private val CLOSERS = mapOf(
+            TokenType.LPAREN to TokenType.RPAREN,
+            TokenType.LBRACKET to TokenType.RBRACKET,
+            TokenType.LBRACE to TokenType.RBRACE
+        )
+
         /** CPython 3.12 accepts 149 nested f-strings and refuses the 150th. */
         private const val MAX_FSTRING_NESTING = 149
     }
@@ -174,13 +195,30 @@ class Lexer(private val src: String) {
             lineHadContent = true
             val tok = lexToken(out)
             when (tok.type) {
-                TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> bracketDepth++
-                TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE ->
+                TokenType.LPAREN, TokenType.LBRACKET, TokenType.LBRACE -> {
+                    bracketDepth++
+                    openBrackets.add(tok)
+                }
+                TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE -> if (!checkBrackets) {
                     if (bracketDepth > 0) bracketDepth--
+                } else {
+                    val open = openBrackets.removeLastOrNull()
+                        ?: throw SyntaxError("unmatched '${tok.text}'", tok.pos)
+                    if (CLOSERS[open.type] != tok.type) {
+                        val openLine = firstLine + src.substring(0, open.pos).count { it == '\n' }
+                        val closeLine = firstLine + src.substring(0, tok.pos).count { it == '\n' }
+                        throw SyntaxError(
+                            "closing parenthesis '${tok.text}' does not match opening parenthesis '${open.text}'" +
+                                    if (openLine != closeLine) " on line $openLine" else "", tok.pos
+                        )
+                    }
+                    bracketDepth--
+                }
                 else -> {}
             }
             out.add(tok)
         }
+        if (checkBrackets) openBrackets.lastOrNull()?.let { throw SyntaxError("'${it.text}' was never closed", it.pos) }
 
         // End of source: close the last logical line and any open blocks.
         if (lineHadContent) out.add(Token(TokenType.NEWLINE, "", i))

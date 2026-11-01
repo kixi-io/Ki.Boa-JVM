@@ -68,7 +68,7 @@ internal object SysModule {
             "exc_info" to BoaCallable("exc_info", 0, 0) { _ ->
                 val e = interp.currentException()
                 if (e == null) BoaTuple(listOf(null, null, null))
-                else Exceptions.instanceFor(e).let { BoaTuple(listOf(it.cls, it, null)) }
+                else Exceptions.instanceFor(e).let { BoaTuple(listOf(it.cls, it, it.dict["__traceback__"])) }
             },
             "exception" to BoaCallable("exception", 0, 0) { _ -> interp.currentException()?.let { Exceptions.instanceFor(it) } },
             "version" to version,
