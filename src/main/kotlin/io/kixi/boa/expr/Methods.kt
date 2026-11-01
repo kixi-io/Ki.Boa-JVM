@@ -1187,7 +1187,55 @@ object Methods {
         is BoaRange -> rangeMethods
         is io.kixi.uom.Quantity<*> -> quantityMethods
         is io.kixi.Measure -> measureMethods
+        is Boolean, is BigInteger -> NumberMethods.INT
+        is Double -> NumberMethods.FLOAT
+        is BoaIterator -> iteratorMethods
         else -> null
+    }
+
+    /** A builtin iterator's own protocol: `it.__next__()` (heapq.merge binds it), `it.__iter__()`. */
+    private val iteratorMethods: Map<String, Impl> = linkedMapOf(
+        "__next__" to { recv, args, kwargs, _ ->
+            noArgs("__next__", args, kwargs)
+            val it = recv as BoaIterator
+            if (it.hasNext()) it.next() else throw StopIteration()
+        },
+        "__iter__" to { recv, args, kwargs, _ -> noArgs("__iter__", args, kwargs); recv }
+    )
+
+    /** The method table of a builtin type's instances, for `str.upper` and its like. */
+    private fun tableForType(t: BoaType): Map<String, Impl>? = when (t) {
+        Builtins.STR -> strMethods
+        Builtins.LIST -> listMethods
+        Builtins.DICT -> dictMethods
+        Builtins.SET -> setMethods
+        Builtins.FROZENSET -> frozensetMethods
+        Builtins.TUPLE -> tupleMethods
+        Builtins.RANGE -> rangeMethods
+        Builtins.INT, Builtins.BOOL -> NumberMethods.INT
+        Builtins.FLOAT -> NumberMethods.FLOAT
+        else -> null
+    }
+
+    /** `dict.fromkeys(iterable, value=None)`. */
+    private val DICT_FROMKEYS = BoaCallable("fromkeys", 1, 2) { args ->
+        val d = BoaDict()
+        val value = if (args.size > 1) args[1] else null
+        for (k in iterate(args[0])) d.setItem(k, value)
+        d
+    }
+
+    /**
+     * An attribute of a builtin type other than its name: a class method
+     * (`dict.fromkeys`, `int.from_bytes`, `float.fromhex`), or a method read
+     * from the type (`str.upper`), a [MethodDescriptor] that takes the
+     * instance first. Null when the type has no such attribute.
+     */
+    private fun typeAttribute(t: BoaType, name: String): Any? {
+        NumberMethods.classMethod(t, name)?.let { return it }
+        if (t === Builtins.DICT && name == "fromkeys") return DICT_FROMKEYS
+        val impl = tableForType(t)?.get(name) ?: return null
+        return MethodDescriptor(t, name, impl)
     }
 
     /**
@@ -1269,6 +1317,7 @@ object Methods {
         if (receiver === Builtins.BYTES && name == "fromhex") return BoaBytes.FROMHEX
         // A static method: `str.maketrans` and `''.maketrans` are the same.
         if ((receiver === Builtins.STR || receiver is String) && name == "maketrans") return maketrans()
+        if (receiver is BoaType && receiver !is BoaClass) typeAttribute(receiver, name)?.let { return it }
         if (receiver === BoaPath.PATH_TYPE || receiver === BoaPath.POSIX_TYPE || receiver === BoaPath.WINDOWS_TYPE) {
             val a = BoaPath.classAttribute(name)
             if (a !== PyObject.NO_ATTR) return a
@@ -1318,6 +1367,8 @@ object Methods {
         // method table, so the delegate resolves or raises immediately.
         if (receiver is BoaMethod) return getAttr(receiver.func, name, pos)
         if (receiver is BoaFunction) return functionAttr(receiver, name)
+        builtinCallableAttr(receiver, name).let { if (it !== PyObject.NO_ATTR) return it }
+        NumberMethods.dataAttribute(receiver, name).let { if (it !== PyObject.NO_ATTR) return it }
         if (receiver is BoaRange) {
             when (name) {
                 "start" -> return receiver.start
@@ -1384,6 +1435,25 @@ object Methods {
         throw AttributeError(
             "'${receiver.cls.name}' object has no attribute '$name'"
         )
+    }
+
+    /** A builtin function's or bound builtin method's `__name__`, `__qualname__`, `__self__`, `__doc__`; NO_ATTR otherwise. */
+    private fun builtinCallableAttr(v: Any?, name: String): Any? = when (v) {
+        is BoaCallable -> when (name) {
+            "__name__", "__qualname__" -> v.name
+            "__self__" -> null
+            "__doc__" -> null
+            "__module__" -> "builtins"
+            else -> PyObject.NO_ATTR
+        }
+        is BoaBoundMethod -> when (name) {
+            "__name__" -> v.name
+            "__qualname__" -> "${v.typeName}.${v.name}"
+            "__self__" -> v.receiver
+            "__doc__" -> null
+            else -> PyObject.NO_ATTR
+        }
+        else -> PyObject.NO_ATTR
     }
 
     internal fun bindTo(v: Any?, receiver: BoaInstance, owner: BoaClass): Any? = when {

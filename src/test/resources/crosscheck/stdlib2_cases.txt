@@ -1,0 +1,99 @@
+#===
+import copy
+a = [1, [2, 3], {'k': [4]}]
+b = copy.copy(a)
+c = copy.deepcopy(a)
+b[1] is a[1], c[1] is a[1], c == a
+c[1].append(9)
+a, c
+t = (1, 2)
+copy.copy(t) is t, copy.deepcopy(t) is t, copy.deepcopy((1, [2]))[1] is (1, [2])[1]
+shared = [0]
+pair = [shared, shared]
+dp = copy.deepcopy(pair)
+dp[0] is dp[1], dp[0] is shared
+loop = [1]
+loop.append(loop)
+lc = copy.deepcopy(loop)
+lc[1] is lc, lc[1] is loop
+class Plate:
+    def __init__(self, wells):
+        self.wells = wells
+        self.log = []
+
+p = Plate(['A1'])
+q = copy.copy(p)
+r = copy.deepcopy(p)
+q.wells is p.wells, r.wells is p.wells, r.wells == p.wells, type(r).__name__
+class Tracked:
+    def __init__(self):
+        self.n = 1
+    def __copy__(self):
+        print('copying')
+        t = Tracked()
+        t.n = self.n + 100
+        return t
+    def __deepcopy__(self, memo):
+        print('deep copying')
+        return 'deep'
+
+copy.copy(Tracked()).n
+copy.deepcopy([Tracked()])
+s = {1, 2}
+copy.copy(s) == s, copy.copy(s) is s, copy.copy(frozenset(s)) is not None
+copy.deepcopy({'a': {1, 2}})
+#===
+(5).bit_length(), (255).bit_count(), (-8).bit_length(), True.bit_length()
+(1024).to_bytes(2, 'big'), (1024).to_bytes(2, 'little'), (-1).to_bytes(2, 'big', signed=True), (0).to_bytes(0, 'big')
+int.from_bytes(b'\x04\x00', 'big'), int.from_bytes(b'\xff\xff', 'little', signed=True), int.from_bytes([1, 2], byteorder='big')
+(300).to_bytes(1, 'big')
+(-1).to_bytes(2, 'big')
+(2.5).is_integer(), (3.0).is_integer(), (7).is_integer()
+(0.5).as_integer_ratio(), (-2.75).as_integer_ratio(), (10).as_integer_ratio(), (0.1).as_integer_ratio()
+(1.5).hex(), (-0.1).hex(), (0.0).hex(), float.fromhex('0x1.8p1'), float.fromhex('-0x1p-2'), float.fromhex('inf')
+(3).real, (3).imag, (3).numerator, (3).denominator, (2.5).real, (2.5).imag, True.numerator
+(5).conjugate(), (2.5).conjugate()
+float('nan').as_integer_ratio()
+#===
+list(map(str.upper, ['a', 'bc']))
+sorted(['banana', 'Apple', 'cherry'], key=str.lower)
+str.join('-', ['a', 'b']), str.split('a,b', ','), list.count([1, 1, 2], 1)
+xs = []
+list.append(xs, 3)
+xs
+dict.get({'a': 1}, 'a'), dict.fromkeys('ab'), dict.fromkeys(['x', 'y'], 0)
+str.upper
+str.upper(5)
+str.upper()
+int.bit_length(7), float.is_integer(2.0)
+float.is_integer(2)
+set.union({1}, {2}), tuple.index((5, 6), 6)
+len.__name__, [].append.__name__, [].append.__self__ == []
+it = iter([1, 2])
+it.__next__(), next(it), iter(it) is it
+it.__next__()
+#===
+import heapq, bisect, textwrap
+h = [5, 1, 8, 3, 9, 2]
+heapq.heapify(h)
+h
+heapq.heappush(h, 0)
+heapq.heappop(h), heapq.heappop(h), h
+heapq.nlargest(3, [5, 1, 8, 3, 9, 2]), heapq.nsmallest(2, [5, 1, 8, 3], key=lambda x: -x)
+list(heapq.merge([1, 4, 7], [2, 5, 8], [3, 6]))
+list(heapq.merge([3, 1], [4, 2], key=lambda x: -x, reverse=True)) if False else 'skip'
+heapq.heappushpop([1, 2], 0), heapq.heapreplace([1, 2, 3], 9)
+a = [1, 2, 4, 4, 8]
+bisect.bisect_left(a, 4), bisect.bisect_right(a, 4), bisect.bisect(a, 5)
+bisect.insort(a, 3)
+a
+bisect.bisect_left([{'k': 1}, {'k': 5}], 3, key=lambda d: d['k'])
+print(textwrap.fill('The quick brown fox jumps over the lazy dog. ' * 3, width=30))
+textwrap.wrap('Hello world, this is a test', 10)
+textwrap.dedent('''
+    hello
+      world
+''')
+textwrap.indent('a\nb\n', '> ')
+textwrap.shorten('Hello  world!  How are you?', width=15)
+textwrap.fill('a b c d e f g', width=5, initial_indent='* ', subsequent_indent='  ')

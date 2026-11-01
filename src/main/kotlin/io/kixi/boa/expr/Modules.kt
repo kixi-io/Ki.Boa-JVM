@@ -85,6 +85,7 @@ object Modules {
         register("typing") { Typing.module() }
         register("operator") { OperatorModule.attributes() }
         register("functools") { FunctoolsModule.attributes() }
+        register("copy") { CopyModule.attributes() }
         register("__future__") { Typing.futureModule() }
         registerFor("sys") { SysModule.attributes(it) }
         register("time") { TimeModule.attributes() }

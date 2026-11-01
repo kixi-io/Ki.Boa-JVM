@@ -132,6 +132,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("typing_cases.txt")) shouldBe load("typing_expected.txt")
     }
 
+    test("copy, int/float methods, unbound methods, heapq, bisect and textwrap suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib2_cases.txt")) shouldBe load("stdlib2_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }
