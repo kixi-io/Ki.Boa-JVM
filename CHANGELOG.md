@@ -1,3 +1,49 @@
+# RevDB and KQ from Boa (Nov 2026)
+
+- `db`, bound by the host (LabNexus): `db.kq(lang KQ { from c in compounds where c.mw < $limit select c.name })`,
+  `db.insert("compounds", lang KD { compound name="aspirin" mw=180.16Da })`, `db.get`, `db.replace`,
+  `db.delete`, `db.import_kd`, `db.create_collection`, `db.explain`, `db.collections()`, `db.count()`.
+  A query built at run time is a string with keyword parameters: `db.kq(text, minimum=1)`.
+- `lang KQ { ... }` and `lang KD { ... }` blocks (Ki syntax), as in KS: the language scans its own
+  block; `$name` and `${expression}` are evaluated in the script and passed as values.
+- KD tags through Python members (`t.name`, `t['mw']`, `t.children`, `t.child('well')`, ...), the same
+  tag the host holds; `ki.kd` (`Tag`, `read`, `read_all`, `write`); `ki.io.read_kd` / `write_kd`.
+- Query rows like `sqlite3.Row`: `row['name']`, `row[0]`, `row.name`, unpacking, `dict(row)`.
+- `BoaHostObject` for objects a host gives scripts, with Python's argument binding.
+- Design: `docs/BoaRevDB-design.md`.
+
+# Decorators, del, slice assignment and := (Nov 2026)
+
+- `@decorator` on `def` and `class` (any expression, PEP 614), applied bottom to top before the name
+  is bound. `property` (with `getter`, `setter`, `deleter`), `staticmethod` and `classmethod`.
+- Function attributes: `__name__`, `__qualname__`, `__doc__`, `__module__`, `__defaults__`,
+  `__dict__`, and any a script sets (`wrapper.calls = 0`, `__wrapped__`).
+- The `del` statement (names, items, slices, attributes, sequences of them); `xs[a:b] = items` and
+  extended slice assignment; `:=` with PEP 572's comprehension scoping; `d[1, 2]` tuple subscripts;
+  `@` as an operator token (`__matmul__` for classes).
+- Tests: cross-check corpora `decorators_cases.txt`, `delete_cases.txt`, `walrus_cases.txt`.
+
+# Generators (Nov 2026)
+
+- `yield`, `yield from`, and the generator protocol (`send`, `throw`, `close`, `StopIteration.value`,
+  PEP 479) with CPython 3.12's messages. A generator's body runs on an explicit stack of the blocks
+  that can pause (`GeneratorRunner`), so `yield` works inside `for`, `while`, `if`, `try`/`except`/
+  `finally`, `with` and `when`.
+- Generator expressions, lazy, compiled to hidden generator functions as CPython compiles them:
+  `sum(x * x for x in xs)`, `any(...)`, `next(x for x in it if ...)`.
+- Documented deviation: `yield` is a statement or an assignment's whole value (`got = yield x`), not
+  part of a larger expression; and a generator dropped while paused does not run its `finally`
+  blocks (CPython closes it when its last reference goes).
+- Test: cross-check corpus `generators_cases.txt`.
+
+# Unpacking (Nov 2026)
+
+- Tuple targets in `for` statements and comprehension clauses (`for i, x in enumerate(xs)`,
+  `for k, v in d.items()`, nested and starred), starred assignment (`first, *rest = xs`), `*` in
+  list, tuple and set displays and `**` in dict displays.
+- Fix: names bound by a tuple target (`a, b = ...`) count as the function's locals.
+- Test: cross-check corpus `unpacking_cases.txt`.
+
 # Paths from a file's own folder (Oct 2026)
 
 - `use ./plates/PlateMap`, `use ../shared/Plate`, `use ../../assays/protein_conc` (Ki

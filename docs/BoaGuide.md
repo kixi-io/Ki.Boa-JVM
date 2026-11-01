@@ -1238,14 +1238,15 @@ IndexError: list assignment index out of range
 ```
 
 Reading a slice produces a **new list** (the original is untouched);
-*assigning* to a slice is not yet implemented and raises loudly rather
-than approximately, per the Appendix B contract:
+*assigning* to a slice replaces that part of the list in place, growing
+or shrinking it, as in Python:
 
 ```
 >>> readings[1:]
 [0.12, 0.38]
->>> readings[0:2] = [1, 2]
-NotImplementedError: slice assignment is not yet supported
+>>> readings[0:2] = [1, 2, 3]
+>>> readings
+[1, 2, 3, 0.38]
 ```
 
 #### The eleven methods
@@ -1321,13 +1322,13 @@ argument:
 ValueError: list.remove(x): x not in list
 ```
 
-`clear()` empties the list in place. Note what is absent: Boa does not
-yet have the `del` statement (Appendix B), so removal is always
-`pop(i)` or `remove(x)`:
+`clear()` empties the list in place, and the `del` statement removes
+by position or by slice:
 
 ```
 >>> del vals[0]
-SyntaxError: invalid syntax
+>>> vals
+[1]
 ```
 
 **Search:** `index(x[, start[, stop]])`, `count(x)`.
@@ -1630,32 +1631,20 @@ string, a range:
 2
 ```
 
-**Two deferrals, one workaround.** Starred targets (`first, *rest =
-samples`) are not yet supported, and neither are tuple targets in a
-`for` header — the flagged deferral §6.7's comprehensions share:
+**Unpacking in a `for` header, and starred targets.** A `for` loop
+unpacks each item into its targets, as an assignment does, and one
+target may be starred to collect the rest as a list:
 
 ```
->>> for well, conc in [('A1', 0.42)]:
-...     print(well)
-... 
-SyntaxError: Boa does not yet support tuple targets in 'for' (planned)
-```
-
-The workaround is the loop-body unpack — take one loop variable, then
-unpack it as the first statement, which is ordinary assignment and
-fully supported:
-
-```
->>> for item in [('A1', 0.42), ('A2', 0.11)]:
-...     well, conc = item
+>>> for well, conc in [('A1', 0.42), ('A2', 0.11)]:
 ...     print(f"{well}: {conc}")
 ... 
 A1: 0.42
 A2: 0.11
+>>> first, *rest = [0.42, 0.11, 0.38]
+>>> rest
+[0.11, 0.38]
 ```
-
-When the lift lands, the header form will be exactly this, folded into
-the `for` itself.
 
 ### 6.4 Dicts
 
@@ -1702,8 +1691,8 @@ KeyError: 2
 
 What counts as "the same key" is §3.5's story: equality, across
 numeric types, with the first-inserted key object retained. And one
-absence to plan around: with no `del` statement yet (§6.2), removal
-is `d.pop(k)`.
+way to remove a key: `del d[k]`, or `d.pop(k)`, which also hands back
+the value.
 
 #### The ten methods
 
@@ -2479,26 +2468,27 @@ multi-level sort key; §6.8 gives that comparison rule in full. The
 final line is the idiom's payoff: one comprehension to project the
 ranked records down to exactly what you need.
 
-#### Two deferrals
+#### Unpacking targets, and generator expressions
 
-**Tuple targets** in a comprehension's `for` clause are the same
-flagged deferral as the `for` statement's (§6.3), with the same
-message — `[v for k, v in pairs]` raises `SyntaxError: Boa does not
-yet support tuple targets in 'for' (planned)`. Until the coupled lift
-lands, index instead:
+A clause's `for` takes the same targets as the `for` statement (§6.3):
 
 ```
 >>> pairs = [('A1', 0.42), ('A2', 0.11)]
->>> [p[1] for p in pairs]
+>>> [conc for well, conc in pairs]
 [0.42, 0.11]
 ```
 
-**Generator expressions** — the lazy sibling written with parentheses,
-`(x * x for x in data)` — are a named follow-up, not yet implemented:
-they require suspended execution, which Boa will not fake eagerly (an
-eager imitation lies the moment the source is infinite). Where you
-would reach for one today, a list comprehension does the job for any
-source that fits in memory.
+**Generator expressions**, the lazy sibling written with parentheses,
+compute one value each time one is asked for, so they work on sources
+too large to hold, or endless. As a call's only argument they need no
+parentheses of their own:
+
+```
+>>> sum(x * x for x in range(5))
+30
+>>> next(n for n in range(1, 1000) if n * n > 50)
+8
+```
 
 ### 6.8 Cross-cutting machinery
 
