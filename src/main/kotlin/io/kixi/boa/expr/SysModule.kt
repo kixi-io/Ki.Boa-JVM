@@ -65,6 +65,12 @@ internal object SysModule {
         val version = "3.12.3 (Boa ${Boa.VERSION})"
         return linkedMapOf(
             "argv" to interp.argv.toMutableList<Any?>(),
+            "exc_info" to BoaCallable("exc_info", 0, 0) { _ ->
+                val e = interp.currentException()
+                if (e == null) BoaTuple(listOf(null, null, null))
+                else Exceptions.instanceFor(e).let { BoaTuple(listOf(it.cls, it, null)) }
+            },
+            "exception" to BoaCallable("exception", 0, 0) { _ -> interp.currentException()?.let { Exceptions.instanceFor(it) } },
             "version" to version,
             "version_info" to versionInfo,
             "hexversion" to int(0x030C03F0),
@@ -89,6 +95,8 @@ internal object SysModule {
             },
             "stdout" to StdStream("<stdout>", interp),
             "stderr" to StdStream("<stderr>", interp),
+            "__stdout__" to StdStream("<stdout>", interp),
+            "__stderr__" to StdStream("<stderr>", interp),
         )
     }
 

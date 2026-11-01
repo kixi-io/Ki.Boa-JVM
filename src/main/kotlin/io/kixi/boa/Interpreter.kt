@@ -576,7 +576,19 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * so concurrent interpreters (an editor's Run on a worker thread beside a
      * REPL) never fight over one process-wide sink.
      */
-    internal val printBuiltin: BoaCallable = Builtins.printCallable { printOut(it) }
+    internal val printBuiltin: BoaCallable = Builtins.printCallable({ printOut(it) }) { stdoutOverride() }
+
+    /** `sys.stdout` when a script has replaced it (an `io.StringIO`, a redirect); null while it is the host's stream. */
+    private fun stdoutOverride(): Any? {
+        val out = modules["sys"]?.attrs?.get("stdout") ?: return null
+        return if (out is io.kixi.boa.expr.StdStream) null else out
+    }
+
+    /** The exception an `except` clause is handling now, innermost, or null: `sys.exc_info()`, `sys.exception()`. */
+    internal fun currentException(): BoaError? = handling.lastOrNull()
+
+    /** `import name` from Kotlin: `importlib.import_module` and `__import__`. */
+    internal fun importModule(name: String): BoaModule = load(name)
 
     /**
      * The builtins that read the calling frame, this interpreter's own as
@@ -586,6 +598,15 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * dict they return does not bind a name.
      */
     internal val frameBuiltins: Map<String, BoaCallable> = mapOf(
+        // `__import__(name, globals, locals, fromlist, level)`: the top package, or with a fromlist the module itself.
+        "__import__" to BoaCallable("__import__", 1, 5, setOf("globals", "locals", "fromlist", "level")) { a, kw, _ ->
+            val name = a[0] as? String ?: throw TypeError("__import__() argument 1 must be str, not ${Py.typeName(a[0])}")
+            val level = Py.asBigInt(a.getOrNull(4) ?: kw["level"] ?: java.math.BigInteger.ZERO) ?: java.math.BigInteger.ZERO
+            if (level.signum() != 0) throw BoaUnsupported("relative __import__ is not supported in Boa")
+            val module = importModule(name)
+            val fromlist = a.getOrNull(3) ?: kw["fromlist"]
+            if (fromlist != null && Py.truthy(fromlist)) module else importModule(name.substringBefore('.'))
+        },
         "globals" to BoaCallable("globals", 0, 0) { _ -> env.moduleFrame.snapshot() },
         "locals" to BoaCallable("locals", 0, 0) { _ -> env.snapshot() },
         "vars" to BoaCallable("vars", 0, 1) { a -> if (a.isEmpty()) env.snapshot() else Builtins.varsOf(a[0]) },

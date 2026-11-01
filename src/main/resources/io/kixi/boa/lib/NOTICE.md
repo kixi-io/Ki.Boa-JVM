@@ -29,6 +29,7 @@ Foundation; All Rights Reserved), as Dan decided on 2026-11-01.
 | `fractions.boa` | CPython 3.12.3 `Lib/fractions.py` | Two comment lines added at the top; no code changes. |
 | `decimal.boa`, `_pydecimal.boa` | CPython 3.12.3 `Lib/decimal.py`, `Lib/_pydecimal.py` | Two comment lines added at the top; no code changes. CPython uses its C `_decimal`; Boa runs the pure-Python one, whose error messages differ from the C module's. |
 | `warnings.boa` | Boa's own, with CPython's API and filter rules | |
+| `traceback.boa` | Boa's own: CPython's exception lines, no frame lines | |
 | `logging.boa` | Boa's own, following CPython 3.12's `Lib/logging/__init__.py` closely (its class structure, formats and level logic), simplified | |
 
 A module taken from CPython keeps its code as it is; where Boa needs a

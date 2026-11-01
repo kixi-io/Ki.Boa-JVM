@@ -1,0 +1,103 @@
+"""Extract, format and print information about Python stack traces.
+
+Boa's traceback: the exception lines are CPython's (`format_exception_only`),
+and `format_exc`, `print_exc`, `format_exception` and `print_exception`
+write CPython's layout without the frame lines, since Boa has no frames to
+show: "Traceback (most recent call last):" is followed directly by the
+exception, its cause and context chained as in CPython.
+"""
+
+import sys
+
+__all__ = ["format_exc", "format_exception", "format_exception_only", "print_exc",
+           "print_exception", "format_tb", "print_tb", "extract_tb", "format_list"]
+
+_cause_message = "\nThe above exception was the direct cause of the following exception:\n\n"
+_context_message = "\nDuring handling of the above exception, another exception occurred:\n\n"
+
+
+def _value_of(exc, value):
+    if value is not None or exc is None:
+        return value
+    return exc if isinstance(exc, BaseException) else None
+
+
+def format_exception_only(exc, /, value=None):
+    """The exception's last line(s): 'ValueError: bad\\n'."""
+    value = _value_of(exc, value)
+    if value is None:
+        etype = exc if isinstance(exc, type) else type(exc)
+        return [etype.__name__ + "\n"] if etype is not None else ["NoneType: None\n"]
+    etype = type(value)
+    name = etype.__qualname__
+    module = getattr(etype, "__module__", None)
+    if module not in (None, "__main__", "builtins"):
+        name = module + "." + name
+    text = str(value)
+    lines = [f"{name}: {text}\n" if text else f"{name}\n"]
+    for note in getattr(value, "__notes__", None) or ():
+        lines.append(f"{note}\n")
+    return lines
+
+
+def _chain(value, seen):
+    out = []
+    cause = getattr(value, "__cause__", None)
+    context = getattr(value, "__context__", None)
+    if cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
+        out += _chain(cause, seen) + [_cause_message]
+    elif (context is not None and not getattr(value, "__suppress_context__", False)
+          and id(context) not in seen):
+        seen.add(id(context))
+        out += _chain(context, seen) + [_context_message]
+    out.append("Traceback (most recent call last):\n")
+    out += format_exception_only(value)
+    return out
+
+
+def format_exception(exc, /, value=None, tb=None, limit=None, chain=True):
+    value = _value_of(exc, value)
+    if value is None:
+        return format_exception_only(exc)
+    if not chain:
+        return ["Traceback (most recent call last):\n"] + format_exception_only(value)
+    return _chain(value, {id(value)})
+
+
+def format_exc(limit=None, chain=True):
+    exc = sys.exception()
+    if exc is None:
+        return "NoneType: None\n"
+    return "".join(format_exception(exc, limit=limit, chain=chain))
+
+
+def print_exception(exc, /, value=None, tb=None, limit=None, file=None, chain=True):
+    if file is None:
+        file = sys.stderr
+    for line in format_exception(exc, value, tb, limit=limit, chain=chain):
+        print(line, file=file, end="")
+
+
+def print_exc(limit=None, file=None, chain=True):
+    exc = sys.exception()
+    if exc is None:
+        print("NoneType: None", file=file if file is not None else sys.stderr)
+        return
+    print_exception(exc, limit=limit, file=file, chain=chain)
+
+
+def format_tb(tb, limit=None):
+    return []
+
+
+def print_tb(tb, limit=None, file=None):
+    pass
+
+
+def extract_tb(tb, limit=None):
+    return []
+
+
+def format_list(extracted_list):
+    return []

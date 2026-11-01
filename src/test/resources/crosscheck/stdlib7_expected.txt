@@ -1,0 +1,12 @@
+=== case 0 ===
+((None, None, None), None)
+ZeroDivisionError division by zero True True
+['ZeroDivisionError: division by zero\n']
+Traceback (most recent call last): ZeroDivisionError: division by zero
+2 ['ValueError: bad key\n']
+'captured 42\n'
+'inside\n'
+=== case 1 ===
+(4.0, 'b.txt')
+(True, 'os', 'collections.abc')
+ModuleNotFoundError: No module named 'no_such_module_x'

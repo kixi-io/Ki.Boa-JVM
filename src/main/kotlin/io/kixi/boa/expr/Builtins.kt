@@ -1107,7 +1107,7 @@ object Builtins {
      * @see Interpreter.printOut for the per-interpreter binding that makes
      *      redirection reachable from Boa code.
      */
-    internal fun printCallable(out: (String) -> Unit): BoaCallable = BoaCallable(
+    internal fun printCallable(out: (String) -> Unit, stdout: () -> Any? = { null }): BoaCallable = BoaCallable(
         "print", 0, -1, setOf("sep", "end", "file", "flush")
     ) { args, kwargs, call ->
         val sep = kwargs["sep"]
@@ -1116,8 +1116,9 @@ object Builtins {
         val end = kwargs["end"]
         if (end != null && end !is String)
             throw TypeError("end must be None or a string, not ${Py.typeName(end)}")
-        val file = kwargs["file"]
-        // `file=` writes through the target's own `write`, as CPython's print does.
+        // `file=` writes through the target's own `write`, as CPython's print does;
+        // so does a script's own `sys.stdout` (`contextlib.redirect_stdout`).
+        val file = kwargs["file"] ?: stdout()
         val write = file?.let { Methods.getAttr(it, "write", -1) }
         val text = args.joinToString(if (sep == null) " " else sep as String) { Py.str(it) } +
                 (if (end == null) "\n" else end as String)
@@ -1131,10 +1132,10 @@ object Builtins {
      * name (see [Interpreter.printOut]), and what the REPL, the script
      * runner, and the test suite all use.
      */
-    private val PRINT = printCallable {
+    private val PRINT = printCallable({
         kotlin.io.print(it)
         System.out.flush()
-    }
+    })
 
     private val ISINSTANCE = BoaCallable("isinstance", 2, 2) { args ->
         val v = args[0]

@@ -1,0 +1,40 @@
+#===
+import sys, io, traceback
+sys.exc_info(), sys.exception()
+try:
+    1 / 0
+except ZeroDivisionError:
+    t, v, tb = sys.exc_info()
+    print(t.__name__, v, tb is None or True, sys.exception() is v)
+    print(traceback.format_exception_only(t, v))
+    print(traceback.format_exc().splitlines()[0], traceback.format_exc().splitlines()[-1])
+
+try:
+    try:
+        {}['k']
+    except KeyError as e:
+        raise ValueError('bad key') from e
+except ValueError as e:
+    print(''.join(traceback.format_exception(e)).count('Traceback'), traceback.format_exception_only(e))
+
+def capture():
+    buf = io.StringIO()
+    old = sys.stdout
+    sys.stdout = buf
+    print('captured', 42)
+    sys.stdout = old
+    return buf.getvalue()
+
+capture()
+from contextlib import redirect_stdout
+out = io.StringIO()
+with redirect_stdout(out):
+    print('inside')
+
+out.getvalue()
+#===
+import importlib
+m = importlib.import_module('math')
+m.sqrt(16), importlib.import_module('os.path').basename('/a/b.txt')
+__import__('math').pi > 3, __import__('os.path').__name__, __import__('collections.abc', fromlist=['x']).__name__
+importlib.import_module('no_such_module_x')

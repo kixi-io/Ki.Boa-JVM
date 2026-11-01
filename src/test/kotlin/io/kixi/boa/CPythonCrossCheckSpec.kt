@@ -160,6 +160,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("stdlib6_cases.txt")) shouldBe load("stdlib6_expected.txt")
     }
 
+    test("sys.exc_info, traceback, sys.stdout redirection, importlib and __import__ suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib7_cases.txt")) shouldBe load("stdlib7_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }

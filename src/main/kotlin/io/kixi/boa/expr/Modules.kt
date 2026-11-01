@@ -99,6 +99,16 @@ object Modules {
         register("uuid") { UuidModule.attributes() }
         register("__future__") { Typing.futureModule() }
         registerFor("sys") { SysModule.attributes(it) }
+        registerFor("importlib") { interp ->
+            linkedMapOf(
+                "import_module" to BoaCallable("import_module", 1, 2, setOf("package")) { a, _, _ ->
+                    val name = a[0] as? String ?: throw TypeError("module name must be str, not ${Py.typeName(a[0])}")
+                    if (name.startsWith(".")) throw BoaUnsupported("relative import_module is not supported in Boa")
+                    interp.importModule(name)
+                },
+                "invalidate_caches" to BoaCallable("invalidate_caches", 0, 0) { _ -> null }
+            )
+        }
         register("time") { TimeModule.attributes() }
         register("datetime") { DateTimeModule.attributes() }
         register("random") { RandomModule.attributes() }

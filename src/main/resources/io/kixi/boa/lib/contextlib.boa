@@ -1,14 +1,15 @@
 """Utilities for with-statement contexts.
 
 Boa's contextlib: contextmanager, ContextDecorator, AbstractContextManager,
-suppress, closing, nullcontext and ExitStack, as CPython 3.12 behaves.
-redirect_stdout and redirect_stderr are not here yet: Boa's print writes to
-the host's output, not to sys.stdout.
+suppress, closing, nullcontext, redirect_stdout, redirect_stderr and
+ExitStack, as CPython 3.12 behaves.
 """
+
+import sys
 
 __all__ = [
     "AbstractContextManager", "ContextDecorator", "ExitStack", "closing",
-    "contextmanager", "nullcontext", "suppress",
+    "contextmanager", "nullcontext", "redirect_stderr", "redirect_stdout", "suppress",
 ]
 
 
@@ -134,6 +135,32 @@ class nullcontext(AbstractContextManager):
 
     def __exit__(self, *excinfo):
         pass
+
+
+class _RedirectStream(AbstractContextManager):
+    _stream = None
+
+    def __init__(self, new_target):
+        self._new_target = new_target
+        self._old_targets = []
+
+    def __enter__(self):
+        self._old_targets.append(getattr(sys, self._stream))
+        setattr(sys, self._stream, self._new_target)
+        return self._new_target
+
+    def __exit__(self, exctype, excinst, exctb):
+        setattr(sys, self._stream, self._old_targets.pop())
+
+
+class redirect_stdout(_RedirectStream):
+    """with redirect_stdout(buffer): print() writes into buffer."""
+    _stream = "stdout"
+
+
+class redirect_stderr(_RedirectStream):
+    """with redirect_stderr(buffer): writes to sys.stderr go into buffer."""
+    _stream = "stderr"
 
 
 class ExitStack(AbstractContextManager):
