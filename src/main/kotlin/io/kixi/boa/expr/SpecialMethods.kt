@@ -69,7 +69,7 @@ internal object SpecialMethods {
      */
     private fun find(cls: BoaClass, name: String): Found? {
         val owner = cls.lookupOwner(name) ?: return null
-        if (owner === BoaClass.OBJECT || Exceptions.isBuiltin(owner)) return null
+        if (owner === BoaClass.OBJECT || owner === BoaClass.TYPE || Exceptions.isBuiltin(owner)) return null
         val value = owner.dict[name]
         if (isObjectMethod(value)) return null
         return Found(owner, value)
@@ -85,17 +85,31 @@ internal object SpecialMethods {
     /** Whether [v]'s class defines [name] itself (or inherits it from a class of the script's). */
     fun defines(v: BoaInstance, name: String): Boolean = find(v.cls, name) != null
 
-    /** [f] bound to [self] as an attribute read binds it: a function gets `self`, a property runs its getter. */
-    private fun bound(self: BoaInstance, name: String, f: Found): Any? = when (val v = f.value) {
+    /**
+     * [f] bound to [self] as an attribute read binds it: a function gets
+     * `self`, a property runs its getter. [self] is an instance of [cls], or
+     * a class whose metaclass is [cls].
+     */
+    private fun bound(self: Any?, cls: BoaClass, name: String, f: Found): Any? = when (val v = f.value) {
         is BoaProperty -> v.get(self, name)
-        else -> Methods.bindTo(v, self, f.owner)
+        else -> ClassMachinery.bindAny(v, self, cls, f.owner)
     }
 
     /** Calls the special method [f] of [self] with [args], through the defining interpreter's call hook. */
-    private fun invoke(self: BoaInstance, name: String, f: Found, args: List<Any?>): Any? {
-        val call = f.owner.call ?: self.cls.call ?: NO_CALL
+    private fun invoke(self: BoaInstance, name: String, f: Found, args: List<Any?>): Any? =
+        invoke(self, self.cls, name, f, args)
+
+    /** [invoke] for a receiver that is an instance of [cls] or a class whose metaclass is [cls]. */
+    private fun invoke(self: Any?, cls: BoaClass, name: String, f: Found, args: List<Any?>): Any? {
+        val call = f.owner.call ?: cls.call ?: NO_CALL
         val v = f.value
-        return if (v is BoaFunction) call(v, listOf(self) + args) else call(bound(self, name, f), args)
+        return if (v is BoaFunction) call(v, listOf(self) + args) else call(bound(self, cls, name, f), args)
+    }
+
+    /** [v]'s [name], which its class must define (`defines`), called with [args]. */
+    fun callSpecial(v: BoaInstance, name: String, args: List<Any?>): Any? {
+        val f = find(v.cls, name) ?: throw AttributeError(name)
+        return invoke(v, name, f, args)
     }
 
     /** [self]'s [name] called with [args], or NotImplemented when its class has no such method. */
@@ -653,7 +667,7 @@ internal object SpecialMethods {
      */
     fun callTarget(v: BoaInstance): Any? {
         val f = find(v.cls, "__call__") ?: return PyObject.NO_ATTR
-        return bound(v, "__call__", f)
+        return bound(v, v.cls, "__call__", f)
     }
 
     /**
@@ -671,5 +685,100 @@ internal object SpecialMethods {
             if (!raised(e, Exceptions.ATTRIBUTE_ERROR)) throw e
             invoke(v, "__getattr__", f, listOf(name))
         }
+    }
+
+    // ── classes with a metaclass ────────────────────────────────────────────
+    //
+    // A class whose metaclass is a script's (`class Color(Enum)`, whose
+    // metaclass is EnumType) is an instance of that metaclass, so the
+    // protocols ask the metaclass for its special methods with the class as
+    // `self`: `for c in Color`, `len(Color)`, `Color['RED']`, `x in Color`,
+    // `reversed(Color)`, `repr(Color)`, `isinstance(x, Color)`.
+
+    /** [name] on [cls]'s metaclass when a script's metaclass defines it. */
+    private fun findMeta(cls: BoaClass, name: String): Found? = cls.meta?.let { find(it, name) }
+
+    /** Calls the metaclass's [f] with the class as `self`. */
+    private fun invokeMeta(cls: BoaClass, name: String, f: Found, args: List<Any?>): Any? =
+        invoke(cls, cls.metaclass(), name, f, args)
+
+    /** `repr(cls)` by its metaclass's `__repr__`, or null for the default `<class 'X'>`. */
+    fun classRepr(cls: BoaClass): String? {
+        val f = findMeta(cls, "__repr__") ?: return null
+        val r = invokeMeta(cls, "__repr__", f, emptyList())
+        return r as? String ?: throw TypeError("__repr__ returned non-string (type ${Py.typeName(r)})")
+    }
+
+    /** `iter(cls)` by its metaclass's `__iter__`, or by its `__getitem__` as a sequence. */
+    fun classIter(cls: BoaClass): Any? {
+        val name = cls.metaclass().name
+        val f = findMeta(cls, "__iter__")
+        if (f != null) {
+            if (f.value == null) throw TypeError("'$name' object is not iterable")
+            val res = invokeMeta(cls, "__iter__", f, emptyList())
+            if (!isIterator(res)) throw TypeError("iter() returned non-iterator of type '${Py.typeName(res)}'")
+            return res
+        }
+        throw TypeError("'$name' object is not iterable")
+    }
+
+    /** `for x in cls`: [classIter] read as a Kotlin iterator. */
+    fun classIterator(cls: BoaClass): Iterator<Any?> = when (val it = classIter(cls)) {
+        is BoaInstance -> NextIterator(it)
+        else -> Py.iterator(it)
+    }
+
+    /** `len(cls)` by its metaclass's `__len__`, with [len]'s checks. */
+    fun classLen(cls: BoaClass): BigInteger {
+        val f = findMeta(cls, "__len__") ?: throw TypeError("object of type '${cls.metaclass().name}' has no len()")
+        val res = invokeMeta(cls, "__len__", f, emptyList())
+        val n = Py.index(res) ?: throw TypeError("'${Py.typeName(res)}' object cannot be interpreted as an integer")
+        if (n.signum() < 0) throw ValueError("__len__() should return >= 0")
+        return n
+    }
+
+    /** `cls[index]` by its metaclass's `__getitem__`, or [PyObject.NO_ATTR] when it has none (`__class_getitem__` follows). */
+    fun classGetItem(cls: BoaClass, index: Any?): Any? {
+        val f = findMeta(cls, "__getitem__") ?: return PyObject.NO_ATTR
+        return invokeMeta(cls, "__getitem__", f, listOf(index))
+    }
+
+    /** `item in cls` by its metaclass's `__contains__`, else by iterating it. */
+    fun classContains(cls: BoaClass, item: Any?): Boolean {
+        val f = findMeta(cls, "__contains__")
+        if (f != null) return Py.truthy(invokeMeta(cls, "__contains__", f, listOf(item)))
+        if (findMeta(cls, "__iter__") == null) throw TypeError("argument of type '${cls.metaclass().name}' is not iterable")
+        val it = classIterator(cls)
+        while (it.hasNext()) if (Py.elemEq(it.next(), item)) return true
+        return false
+    }
+
+    /** `reversed(cls)` by its metaclass's `__reversed__`. */
+    fun classReversed(cls: BoaClass): Any? {
+        val f = findMeta(cls, "__reversed__") ?: throw TypeError("'${cls.metaclass().name}' object is not reversible")
+        return invokeMeta(cls, "__reversed__", f, emptyList())
+    }
+
+    /** `bool(cls)`: its metaclass's `__bool__`, then `__len__`; a class is true otherwise. */
+    fun classTruthy(cls: BoaClass): Boolean {
+        val f = findMeta(cls, "__bool__")
+        if (f != null) {
+            val res = invokeMeta(cls, "__bool__", f, emptyList())
+            return res as? Boolean ?: throw TypeError("__bool__ should return bool, returned ${Py.typeName(res)}")
+        }
+        if (findMeta(cls, "__len__") != null) return classLen(cls).signum() != 0
+        return true
+    }
+
+    /** `isinstance(v, t)` by [t]'s metaclass's `__instancecheck__`, or null when it has none. */
+    fun classInstanceCheck(t: BoaClass, v: Any?): Boolean? {
+        val f = findMeta(t, "__instancecheck__") ?: return null
+        return Py.truthy(invokeMeta(t, "__instancecheck__", f, listOf(v)))
+    }
+
+    /** `issubclass(c, t)` by [t]'s metaclass's `__subclasscheck__`, or null when it has none. */
+    fun classSubclassCheck(t: BoaClass, c: Any?): Boolean? {
+        val f = findMeta(t, "__subclasscheck__") ?: return null
+        return Py.truthy(invokeMeta(t, "__subclasscheck__", f, listOf(c)))
     }
 }

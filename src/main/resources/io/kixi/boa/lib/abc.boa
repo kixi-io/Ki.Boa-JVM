@@ -1,0 +1,176 @@
+"""Abstract Base Classes (ABCs) according to PEP 3119.
+
+Boa's abc, written in Boa after CPython's pure-Python `_py_abc`. A class
+whose metaclass is `ABCMeta` (usually by deriving from `ABC`) records the
+names of its abstract methods in `__abstractmethods__`; instantiating it
+while any are left is CPython's TypeError, which the runtime raises from
+`object.__new__`. `register()` adds virtual subclasses, which `isinstance`
+and `issubclass` see through `ABCMeta.__instancecheck__` and
+`__subclasscheck__`.
+
+The registry holds its classes strongly (CPython uses weak sets), and the
+checks are not cached.
+"""
+
+__all__ = [
+    "ABC", "ABCMeta", "abstractmethod", "abstractclassmethod", "abstractstaticmethod",
+    "abstractproperty", "get_cache_token", "update_abstractmethods",
+]
+
+
+def abstractmethod(funcobj):
+    """A decorator indicating abstract methods.
+
+    Requires that the metaclass is ABCMeta or derived from it. A class that
+    has a metaclass derived from ABCMeta cannot be instantiated unless all of
+    its abstract methods are overridden. The abstract methods can be called
+    using any of the normal 'super' call mechanisms. abstractmethod() may be
+    used to declare abstract methods for properties and descriptors.
+    """
+    funcobj.__isabstractmethod__ = True
+    return funcobj
+
+
+def abstractclassmethod(callable):
+    """A decorator indicating abstract classmethods (deprecated: use
+    'classmethod' with 'abstractmethod' instead)."""
+    callable.__isabstractmethod__ = True
+    return classmethod(callable)
+
+
+def abstractstaticmethod(callable):
+    """A decorator indicating abstract staticmethods (deprecated: use
+    'staticmethod' with 'abstractmethod' instead)."""
+    callable.__isabstractmethod__ = True
+    return staticmethod(callable)
+
+
+def abstractproperty(fget=None, fset=None, fdel=None, doc=None):
+    """A decorator indicating abstract properties (deprecated: use
+    'property' with 'abstractmethod' instead)."""
+    for f in (fget, fset, fdel):
+        if f is not None:
+            f.__isabstractmethod__ = True
+    return property(fget, fset, fdel, doc)
+
+
+def get_cache_token():
+    """Returns the current ABC cache token.
+
+    The token is an opaque object (supporting equality testing) identifying
+    the current version of the ABC cache for virtual subclasses. The token
+    changes with every call to ``register()`` on any ABC.
+    """
+    return ABCMeta._abc_invalidation_counter
+
+
+def _is_abstract(value):
+    return getattr(value, "__isabstractmethod__", False)
+
+
+class ABCMeta(type):
+    """Metaclass for defining Abstract Base Classes (ABCs).
+
+    Use this metaclass to create an ABC. An ABC can be subclassed directly,
+    and then acts as a mix-in class. You can also register unrelated
+    concrete classes (even built-in classes) and unrelated ABCs as 'virtual
+    subclasses' -- these and their descendants will be considered subclasses
+    of the registering ABC by the built-in issubclass() function, but the
+    registering ABC won't show up in their MRO (Method Resolution Order) nor
+    will method implementations defined by the registering ABC be callable
+    (not even via super()).
+    """
+
+    _abc_invalidation_counter = 0
+
+    def __new__(mcls, name, bases, namespace, **kwargs):
+        cls = super().__new__(mcls, name, bases, namespace, **kwargs)
+        abstracts = {key for key, value in namespace.items() if _is_abstract(value)}
+        for base in bases:
+            for key in getattr(base, "__abstractmethods__", set()):
+                value = getattr(cls, key, None)
+                if _is_abstract(value):
+                    abstracts.add(key)
+        cls.__abstractmethods__ = frozenset(abstracts)
+        cls._abc_registry = []
+        return cls
+
+    def register(cls, subclass):
+        """Register a virtual subclass of an ABC.
+
+        Returns the subclass, to allow usage as a class decorator.
+        """
+        if not isinstance(subclass, type):
+            raise TypeError("Can only register classes")
+        if issubclass(subclass, cls):
+            return subclass  # Already a subclass
+        if issubclass(cls, subclass):
+            raise RuntimeError("Refusing to create an inheritance cycle")
+        if not any(subclass is r for r in cls._abc_registry):
+            cls._abc_registry.append(subclass)
+        ABCMeta._abc_invalidation_counter += 1
+        return subclass
+
+    def _abc_registry_clear(cls):
+        """Clear the registry (for debugging or testing)."""
+        cls._abc_registry.clear()
+
+    def _abc_caches_clear(cls):
+        """Clear the caches (for debugging or testing): Boa keeps none."""
+
+    def __instancecheck__(cls, instance):
+        """Override for isinstance(instance, cls)."""
+        return cls.__subclasscheck__(type(instance))
+
+    def __subclasscheck__(cls, subclass):
+        """Override for issubclass(subclass, cls)."""
+        if not isinstance(subclass, type):
+            raise TypeError('issubclass() arg 1 must be a class')
+        ok = cls.__subclasshook__(subclass)
+        if ok is not NotImplemented:
+            if not isinstance(ok, bool):
+                raise AssertionError
+            return ok
+        if type.__subclasscheck__(cls, subclass):
+            return True
+        for rcls in cls._abc_registry:
+            if issubclass(subclass, rcls):
+                return True
+        for scls in cls.__subclasses__():
+            if issubclass(subclass, scls):
+                return True
+        return False
+
+
+def update_abstractmethods(cls):
+    """Recalculate the set of abstract methods of an abstract class.
+
+    If a class has had one of its abstract methods implemented after the
+    class was created, the method will not be considered implemented until
+    this function is called. Alternatively, if a new abstract method has been
+    added to the class, it will only be considered an abstract method of the
+    class after this function is called.
+
+    Returns cls, to allow usage as a class decorator. If cls is not an
+    instance of ABCMeta, does nothing.
+    """
+    if not hasattr(cls, '__abstractmethods__'):
+        return cls
+    abstracts = set()
+    for scls in cls.__bases__:
+        for name in getattr(scls, '__abstractmethods__', ()):
+            value = getattr(cls, name, None)
+            if _is_abstract(value):
+                abstracts.add(name)
+    for name, value in cls.__dict__.items():
+        if _is_abstract(value):
+            abstracts.add(name)
+    cls.__abstractmethods__ = frozenset(abstracts)
+    return cls
+
+
+class ABC(metaclass=ABCMeta):
+    """Helper class that provides a standard way to create an ABC using
+    inheritance.
+    """
+    __slots__ = ()

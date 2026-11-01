@@ -1,0 +1,394 @@
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+    BLUE = 3
+
+print(Color.RED, repr(Color.RED), Color.RED.name, Color.RED.value)
+print(Color(2), Color['BLUE'], list(Color), len(Color))
+print(Color, repr(Color), type(Color.RED), type(Color).__name__, isinstance(Color.RED, Color))
+print(Color.RED in Color, 1 in Color, 5 in Color, Color.RED is Color(1), Color.RED == Color.RED, Color.RED == 1)
+print([c.name for c in reversed(Color)], f'{Color.GREEN}', f'{Color.GREEN:>14}|', str(Color.BLUE))
+print(Color.__members__)
+print(hash(Color.RED) == hash('RED'), {Color.RED: 'r'}[Color.RED], bool(Color), bool(Color.RED))
+print(Color.RED.__class__.__name__, Color.__name__, Color.RED._name_, Color.RED._value_)
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color(7)
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color['PINK']
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color.RED = 2
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+del Color.RED
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color.RED < Color.RED
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color.RED.value = 5
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+class More(Color):
+    PINK = 2
+#===
+# auto, aliases, methods and properties
+from enum import Enum, auto
+class Planet(Enum):
+    MERCURY = (3.303e+23, 2.4397e6)
+    EARTH = (5.976e+24, 6.37814e6)
+    def __init__(self, mass, radius):
+        self.mass = mass
+        self.radius = radius
+    @property
+    def gravity(self):
+        return 6.673e-11 * self.mass / (self.radius * self.radius)
+    def describe(self):
+        return f'{self.name} weighs {self.mass:.3e}'
+
+print(Planet.EARTH.value, round(Planet.EARTH.gravity, 2), Planet.MERCURY.describe())
+class Status(Enum):
+    ACTIVE = auto()
+    INACTIVE = auto()
+    PENDING = 10
+    DONE = auto()
+    ON = 1
+
+print(list(Status), Status.ON, Status.ON is Status.ACTIVE, Status['ON'], len(Status))
+print(list(Status.__members__))
+class Ordinal(Enum):
+    def _generate_next_value_(name, start, count, last_values):
+        return name.title() + str(count)
+    NORTH = auto()
+    SOUTH = auto()
+
+print(list(Ordinal))
+#===
+from enum import Enum
+class Shape(Enum):
+    SQUARE = 2
+    DIAMOND = 1
+    CIRCLE = 3
+    ALIAS_FOR_SQUARE = 2
+    @classmethod
+    def biggest(cls):
+        return max(cls, key=lambda s: s.value)
+    @staticmethod
+    def kinds():
+        return 'shapes'
+
+print(Shape.biggest(), Shape.kinds(), Shape.ALIAS_FOR_SQUARE, Shape(2).name)
+#===
+from enum import Enum, unique
+@unique
+class Mistake(Enum):
+    ONE = 1
+    TWO = 2
+    THREE = 3
+    FOUR = 3
+#===
+from enum import Enum, unique
+@unique
+class Fine(Enum):
+    ONE = 1
+    TWO = 2
+
+print(Fine.TWO)
+#===
+# _missing_ and lookups
+from enum import Enum
+class Answer(Enum):
+    YES = 'y'
+    NO = 'n'
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            for member in cls:
+                if member.value == value.lower():
+                    return member
+        return None
+
+print(Answer('Y'), Answer('n'), Answer(Answer.YES))
+Answer('maybe')
+#===
+from enum import Enum
+class Bad(Enum):
+    A = 1
+    @classmethod
+    def _missing_(cls, value):
+        return 5
+
+Bad(3)
+#===
+# IntEnum
+from enum import IntEnum
+class Priority(IntEnum):
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+
+print(Priority.HIGH, repr(Priority.HIGH), str(Priority.LOW), f'{Priority.MEDIUM}', format(Priority.HIGH, '03d'))
+print(Priority.HIGH > Priority.LOW, Priority.HIGH == 3, Priority.LOW + 1, isinstance(Priority.LOW, int), sorted([Priority.HIGH, 2, Priority.LOW]))
+print(['a', 'b', 'c', 'd'][Priority.MEDIUM], Priority(3), int(Priority.HIGH), Priority.HIGH * 2, hash(Priority.LOW) == hash(1))
+print(Priority.__mro__)
+#===
+# StrEnum
+from enum import StrEnum, auto
+class Http(StrEnum):
+    GET = auto()
+    POST = 'POST'
+
+print(Http.GET, repr(Http.GET), Http.POST.upper(), Http.GET == 'get', isinstance(Http.GET, str), Http('get'))
+print(f'method={Http.POST}', Http.GET + '!', len(Http.POST), Http.GET.value)
+class BadStr(StrEnum):
+    X = 1
+#===
+# Flag
+from enum import Flag, auto
+class Perm(Flag):
+    R = auto()
+    W = auto()
+    X = auto()
+    RW = R | W
+
+print(Perm.R, repr(Perm.R), Perm.R | Perm.W, repr(Perm.R | Perm.X), Perm.RW)
+print(list(Perm), len(Perm), [p.name for p in Perm.R | Perm.X], len(Perm.R | Perm.W | Perm.X))
+print(Perm.R in Perm.RW, Perm.X in Perm.RW, bool(Perm(0)), repr(Perm(0)), str(Perm(0)))
+print(repr(~Perm.R), Perm.RW & Perm.W, Perm.RW ^ Perm.R, repr(~Perm.RW), Perm(7))
+print(Perm.__members__.keys())
+Perm(8)
+#===
+from enum import Flag
+class Perm(Flag):
+    R = 4
+    W = 2
+    X = 1
+
+print(Perm(5), repr(Perm(6)), list(Perm(7)))
+1 in Perm.R
+#===
+# IntFlag
+from enum import IntFlag
+class Perm(IntFlag):
+    R = 4
+    W = 2
+    X = 1
+
+print(Perm.R | Perm.W, repr(Perm.R | Perm.W), Perm.R | 8, repr(Perm.R | 8), Perm.R + 1, Perm.R == 4, Perm(0))
+print(isinstance(Perm.R, int), repr(~Perm.R), Perm(12), repr(Perm(12)))
+#===
+# the functional API
+from enum import Enum, IntEnum
+Animal = Enum('Animal', 'ANT BEE CAT')
+print(list(Animal), Animal.BEE.value)
+Shape = Enum('Shape', [('SQUARE', 4), ('TRIANGLE', 3)])
+print(Shape.TRIANGLE, Shape(4))
+Num = IntEnum('Num', {'ONE': 1, 'TWO': 2})
+print(Num.TWO + 1, repr(Num.ONE))
+Empty = Enum('Empty', ())
+print(len(Empty), list(Empty))
+Enum('Nope')
+#===
+# nonmember, member, _ignore_, and descriptors that are not members
+from enum import Enum, member, nonmember
+class Opts(Enum):
+    _ignore_ = ['tmp']
+    tmp = 5
+    A = 1
+    B = nonmember(2)
+    def helper(self):
+        return 'help'
+    @member
+    def call(x):
+        return x * 3
+
+print([o.name for o in Opts], Opts.B, Opts.A.helper(), Opts.call.value(4))
+print(hasattr(Opts, 'tmp'))
+#===
+from enum import Enum
+class Bad(Enum):
+    _sunder_ = 1
+#===
+from enum import Enum
+class Weekday(Enum):
+    _order_ = 'MON TUE'
+    TUE = 2
+    MON = 1
+#===
+from enum import Enum
+class Item(Enum):
+    def __new__(cls, code, label):
+        obj = object.__new__(cls)
+        obj._value_ = code
+        obj.label = label
+        return obj
+    APPLE = (1, 'an apple')
+    PEAR = (2, 'a pear')
+
+print(Item.APPLE, Item(2).label, Item.APPLE.value)
+#===
+from enum import Enum
+class Mood(Enum):
+    FUNKY = 1
+    HAPPY = 3
+    def describe(self):
+        return self.name, self.value
+    def __str__(self):
+        return 'my custom str! {0}'.format(self.value)
+    @classmethod
+    def favorite_mood(cls):
+        return cls.HAPPY
+
+print(Mood.favorite_mood(), Mood.HAPPY.describe(), str(Mood.FUNKY), f'{Mood.FUNKY}')
+#===
+from enum import Enum, IntEnum, Flag, IntFlag, StrEnum, ReprEnum, EnumType, EnumMeta, auto
+print(EnumMeta is EnumType, issubclass(IntEnum, int), issubclass(IntFlag, Flag), issubclass(StrEnum, ReprEnum))
+print(auto(), Enum.__name__, type(Enum) is EnumType)
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 1
+
+Color.name
+#===
+from enum import Enum
+class Dup(Enum):
+    A = 1
+    A = 2
+#===
+from enum import Enum, auto
+class Late(Enum):
+    A = auto()
+    def _generate_next_value_(name, start, count, last_values):
+        return 5
+#===
+from enum import Enum
+class Field(Enum):
+    name = 1
+    value = 2
+
+print(Field.name, Field.value, Field.name.name, Field.name.value, Field.value.name, list(Field))
+#===
+# an enum base with methods, extended
+from enum import Enum
+class Described(Enum):
+    def describe(self):
+        return f'{self.name.lower()}={self.value}'
+    @classmethod
+    def names(cls):
+        return [m.name for m in cls]
+
+class Size(Described):
+    S = 1
+    M = 2
+
+print(Size.M.describe(), Size.names(), isinstance(Size.S, Described), Size.__mro__)
+#===
+from enum import Enum, IntEnum, StrEnum
+import json
+class Level(IntEnum):
+    LOW = 1
+    HIGH = 2
+
+class Mode(StrEnum):
+    FAST = 'fast'
+
+print(json.dumps({'level': Level.HIGH, 'mode': Mode.FAST, Mode.FAST: Level.LOW, Level.HIGH: [Level.LOW]}))
+class Plain(Enum):
+    A = 1
+
+json.dumps(Plain.A)
+#===
+from enum import Flag, IntFlag, auto, CONFORM, EJECT, STRICT, KEEP
+class Conform(Flag, boundary=CONFORM):
+    A = 1
+    B = 2
+
+class Eject(Flag, boundary=EJECT):
+    A = 1
+    B = 2
+
+print(repr(Conform(7)), Eject(7), type(Eject(7)).__name__, Conform._boundary_, Eject._boundary_ is EJECT)
+class Color(IntFlag):
+    RED = auto()
+    GREEN = auto()
+    BLUE = auto()
+    WHITE = RED | GREEN | BLUE
+
+print(repr(Color.WHITE), list(Color.WHITE), Color.RED | Color.GREEN, repr(~Color.RED), len(Color.WHITE), Color.RED in Color.WHITE)
+print(Color(0) == 0, bool(Color(0)), repr(Color(9)), Color.WHITE.value, Color._member_names_)
+#===
+from enum import Enum, auto
+class Pair(Enum):
+    A = (auto(), 'x')
+    B = (auto(), 'y')
+
+print(Pair.A.value, Pair.B.value)
+#===
+from enum import Enum
+class Color(Enum):
+    RED = 'r'
+    GREEN = 'g'
+
+class Other(Enum):
+    RED = 'r'
+
+print(Color.RED == Other.RED, Color.RED is Color('r'), Color.RED != Color.GREEN, Color['GREEN'].value)
+print(sorted(Color, key=lambda c: c.value), max(Color, key=lambda c: c.name))
+print({c: c.value for c in Color}, Color.__members__['RED'], dict(Color.__members__.items()) == {'RED': Color.RED, 'GREEN': Color.GREEN})
+#===
+from enum import Enum
+class Unhash(Enum):
+    A = [1, 2]
+    B = [3]
+
+print(Unhash([1, 2]), [1, 2] in Unhash, Unhash.B.value)
+#===
+from enum import IntEnum
+class Num(IntEnum):
+    ONE = 1
+    TWO = 2
+
+print(Num.ONE + Num.TWO, Num.TWO * 'ab', range(Num.TWO), Num.ONE < 1.5, divmod(Num.TWO, 2), -Num.TWO, Num.TWO ** 3, Num.TWO / 4)
+print('%d items' % Num.TWO, f'{Num.TWO:x}', abs(Num.ONE))
+print(Num.ONE.__class__.__name__, Num.TWO.bit_length(), type(Num.ONE + 1).__name__)
+#===
+from enum import StrEnum, IntEnum
+class M(StrEnum):
+    A = 'alpha'
+    B = 'beta'
+
+class N(IntEnum):
+    ONE = 1
+
+print(', '.join([M.A, M.B]))
+print('al' in M.A, M.A in 'xalphax', 'xalphax'.find(M.A), 'alpha'.startswith(M.A), M.A.startswith('al'))
+print(int(N.ONE), float(N.ONE), str(M.A).upper(), max(N.ONE, 0), round(N.ONE), [1, 2, 3][N.ONE:])
+print(M.A == 'alpha', M('beta'), sorted([M.B, M.A]), M.A < 'b', len({M.A, 'alpha'}))
+import math
+print(math.sqrt(N.ONE))

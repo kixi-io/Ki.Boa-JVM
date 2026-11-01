@@ -405,7 +405,9 @@ object Ops {
         is String ->
             // Str.indexOf rather than char contains: a lone-surrogate item
             // must not match inside a surrogate pair (see Str.indexOf KDoc).
+            // A str subclass (a StrEnum member) is searched for as its text.
             if (item is String) Str.indexOf(container, item, 0, Str.len(container)) >= 0
+            else if (item is BoaInstance && item.payload is String) contains(container, item.payload)
             else throw TypeError("'in <string>' requires string as left operand, not ${Py.typeName(item)}")
         is BoaTuple -> container.items.any { Py.elemEq(it, item) }
         is List<*> -> container.any { Py.elemEq(it, item) }
@@ -416,6 +418,7 @@ object Ops {
         is BoaRange -> if (item is BoaInstance) container.iterator().asSequence().any { Py.elemEq(it, item) }
         else rangeContains(container, item)
         is BoaInstance -> SpecialMethods.contains(container, item)
+        is BoaClass -> SpecialMethods.classContains(container, item)
         is BoaIterator -> {
             // Membership over an iterator searches (and consumes) it, like CPython.
             var found = false
@@ -484,6 +487,10 @@ object Ops {
                 if (j.signum() < 0 || j >= target.length)
                     throw IndexError("range object index out of range")
                 target.elementAt(j)
+            }
+            // A class: its metaclass's `__getitem__` (`Color['RED']`), else `__class_getitem__`.
+            is BoaClass -> SpecialMethods.classGetItem(target, index).let {
+                if (it !== PyObject.NO_ATTR) it else Typing.subscript(target, index)
             }
             is BoaType -> Typing.subscript(target, index)
             is PyObject -> {

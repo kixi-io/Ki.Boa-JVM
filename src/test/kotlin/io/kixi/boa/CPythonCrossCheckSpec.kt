@@ -202,6 +202,30 @@ class CPythonCrossCheckSpec : FunSpec({
         actual shouldBe load("csv_expected.txt")
     }
 
+    test("classes suite (metaclasses, __new__, __init_subclass__, __set_name__, descriptors, __setattr__, __dict__, int/str/float bases, slots) matches CPython 3.12") {
+        val actual = boaReplOutput(load("classes_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "classes.txt").writeText(actual) }
+        actual shouldBe load("classes_expected.txt")
+    }
+
+    test("abc suite (ABC, ABCMeta, abstractmethod, register, __subclasshook__) matches CPython 3.12") {
+        val actual = boaReplOutput(load("abc_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "abc.txt").writeText(actual) }
+        actual shouldBe load("abc_expected.txt")
+    }
+
+    test("enum suite (Enum, IntEnum, StrEnum, Flag, IntFlag, auto, unique, functional API, errors) matches CPython 3.12") {
+        val actual = boaReplOutput(load("enum_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "enum.txt").writeText(actual) }
+        actual shouldBe load("enum_expected.txt")
+    }
+
+    test("dataclasses suite (@dataclass options, field, InitVar, KW_ONLY, asdict, replace, make_dataclass, errors) matches CPython 3.12") {
+        val actual = boaReplOutput(load("dataclasses_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "dataclasses.txt").writeText(actual) }
+        actual shouldBe load("dataclasses_expected.txt")
+    }
+
     // Quarantined until Boa implements the `complex` type: these cases produce
     // complex results in CPython, where Boa currently raises
     // NotImplementedError by design. When complex lands, flip xtest → test and

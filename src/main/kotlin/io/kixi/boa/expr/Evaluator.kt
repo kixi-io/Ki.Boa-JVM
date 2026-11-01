@@ -246,15 +246,14 @@ class Evaluator(var env: Environment) {
      *
      * ## Classes and methods (C1)
      *
-     * `is BoaClass` must precede `is BoaType` — a class *is* a type, and a
-     * `when` matches in order. Construction allocates the instance directly
-     * (`__new__` is not consulted in C1, documented) and runs `__init__`
-     * found across the MRO with the instance prepended and the full keyword
-     * map passed through. A class with no `__init__` anywhere gets CPython's
-     * `Person() takes no arguments` when arguments are supplied, and
-     * `__init__` is re-dispatched through this same function, so a
-     * non-function `__init__` (`__init__ = 5`) fails with the ordinary
-     * `'int' object is not callable`, as in CPython.
+     * `is BoaClass` must precede `is BoaType`: a class *is* a type, and a
+     * `when` matches in order. Calling a class is [ClassMachinery.classCall]:
+     * a script's metaclass's `__call__`, else `type.__call__`, which runs
+     * `__new__` and then `__init__` with the full keyword map, with
+     * CPython's checks (`Person() takes no arguments`). `__init__` is
+     * re-dispatched through this same function, so a non-function
+     * `__init__` (`__init__ = 5`) fails with the ordinary `'int' object is
+     * not callable`, as in CPython.
      *
      * A [BoaMethod] prepends its receiver and delegates to the function
      * machinery — which is all "bound" means.
@@ -281,32 +280,8 @@ class Evaluator(var env: Environment) {
             if (target === PyObject.NO_ATTR) throw TypeError("'${Py.typeName(f)}' object is not callable", pos)
             invokeCallee(target, args, kwargs, pos)
         }
-        is BoaClass -> {
-            // `OSError(2, 'x')` constructs the subclass its errno names, as in CPython.
-            val cls = if (f === Exceptions.OS_ERROR && args.size in 2..5) Exceptions.osErrorClassFor(args[0]) else f
-            val instance = BoaInstance(cls)
-            // An exception gets its `args` before any `__init__` runs, as
-            // CPython's `BaseException.__new__` gives them, so a subclass
-            // `__init__` that never calls up still has `e.args`.
-            if (Exceptions.isExceptionClass(f)) {
-                Exceptions.prepare(instance, args)
-                if (kwargs.isNotEmpty() && Exceptions.isBuiltin(f.lookupOwner("__init__")))
-                    throw TypeError("${f.name}() takes no keyword arguments")
-            }
-            val owner = f.lookupOwner("__init__")
-            if (owner == null) {
-                if (args.isNotEmpty() || kwargs.isNotEmpty())
-                    throw TypeError("${f.name}() takes no arguments")
-            } else {
-                val result = invokeCallee(
-                    owner.dict["__init__"], listOf(instance) + args, kwargs, pos
-                )
-                if (result != null) throw TypeError(
-                    "__init__() should return None, not '${Py.typeName(result)}'"
-                )
-            }
-            instance
-        }
+        // A class: its metaclass's `__call__`, else `__new__` then `__init__` (ClassMachinery).
+        is BoaClass -> ClassMachinery.classCall(f, args, kwargs, callHook)
         is BoaType -> {
             val ctorKw = f.constructKw
             if (ctorKw != null) ctorKw(args, kwargs, callHook)
@@ -343,7 +318,7 @@ class Evaluator(var env: Environment) {
      * `sorted(key=f)`, `iter(f, sentinel)`). Captured by lazy iterators at
      * creation time, keeping them bound to their creating interpreter.
      */
-    internal val callHook: BoaCall = { f, args -> invokeCallee(f, args, emptyMap()) }
+    internal val callHook: BoaCall = KwCallHook { f, args, kwargs -> invokeCallee(f, args, kwargs) }
 
     fun evalSubscript(node: Subscript): Any? =
         Ops.getItem(eval(node.target), evalIndex(node.index))

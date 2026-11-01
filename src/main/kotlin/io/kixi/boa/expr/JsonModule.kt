@@ -225,6 +225,12 @@ internal object JsonModule {
                 is BoaTuple -> list(v, v.items, level)
                 is List<*> -> list(v, v, level)
                 is BoaDict -> dict(v, level)
+                // An int, str or float subclass (an IntEnum or StrEnum member) is written as its value.
+                is BoaInstance -> if (v.payload != null) encode(v.payload, level) else {
+                    mark(v)
+                    encode(default(v), level)
+                    unmark(v)
+                }
                 else -> {
                     mark(v)
                     encode(default(v), level)
@@ -277,7 +283,8 @@ internal object JsonModule {
                 sorted.map { it.items[0] to it.items[1] }
             } else d.entries()
             var first = true
-            for ((key, value) in entries) {
+            for ((key0, value) in entries) {
+                val key = BuiltinBases.unwrap(key0)
                 val k = when (key) {
                     is String -> key
                     is Double -> float(key, o.allowNan)

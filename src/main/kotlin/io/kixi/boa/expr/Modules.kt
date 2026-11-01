@@ -94,6 +94,7 @@ object Modules {
         register("re") { ReModule.attributes() }
         register("json") { JsonModule.attributes() }
         register("csv") { CsvModule.attributes() }
+        register("types") { TypesModule.attributes() }
     }
 
     /**
@@ -173,6 +174,12 @@ internal object MathModule {
 
     /** A real argument as a double, with CPython's TypeError for anything else. */
     private fun real(v: Any?): Double = when (v) {
+        // An int or float subclass (an IntEnum member) as its value; another object by `__float__` or `__index__`.
+        is BoaInstance -> when {
+            v.payload != null -> real(v.payload)
+            SpecialMethods.defines(v, "__float__") || SpecialMethods.defines(v, "__index__") -> SpecialMethods.toFloat(v)
+            else -> throw TypeError("must be real number, not ${Py.typeName(v)}")
+        }
         is Boolean -> if (v) 1.0 else 0.0
         is BigInteger -> {
             val d = v.toDouble()
@@ -185,7 +192,7 @@ internal object MathModule {
     }
 
     /** An integer argument, with CPython's message for a float. */
-    private fun integer(v: Any?): BigInteger = Py.asBigInt(v)
+    private fun integer(v: Any?): BigInteger = Py.asBigInt(BuiltinBases.unwrap(v))
         ?: throw TypeError("'${Py.typeName(v)}' object cannot be interpreted as an integer")
 
     /** A float result: NaN from a non-NaN input is a domain error, ∞ from finite inputs a range error. */
