@@ -140,9 +140,11 @@ class ComprehensionsSpec : FunSpec({
 
     // ── errors and deferrals ────────────────────────────────────────────────
 
-    test("tuple targets are the for statement's flagged deferral, same message") {
-        shouldThrow<SyntaxError> { run("[x for a, b in [(1, 2)]]") }
-            .detail shouldBe "Boa does not yet support tuple targets in 'for' (planned)"
+    test("a clause's target unpacks, as the for statement's does, and does not leak") {
+        run("[a * b for a, b in [(1, 2), (3, 4)]]") shouldBe listOf("[2, 12]")
+        run("{k: v for k, v in [('a', 1)]}") shouldBe listOf("{'a': 1}")
+        run("[b for *a, b in [[1, 2, 3]]]") shouldBe listOf("[3]")
+        shouldThrow<NameError> { run("[1 for a, b in [(1, 2)]]\na") }
     }
 
     test("a non-iterable source raises CPython's TypeError") {

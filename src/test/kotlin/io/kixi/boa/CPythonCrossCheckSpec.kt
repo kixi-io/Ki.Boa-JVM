@@ -114,6 +114,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("dunders_cases.txt")) shouldBe load("dunders_expected.txt")
     }
 
+    test("unpacking suite (for targets, starred targets, displays, comprehension targets) matches CPython 3.12") {
+        boaReplOutput(load("unpacking_cases.txt")) shouldBe load("unpacking_expected.txt")
+    }
+
     test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {
         boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
     }

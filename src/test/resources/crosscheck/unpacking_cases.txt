@@ -1,0 +1,118 @@
+#===
+for i, x in enumerate('ab'):
+    print(i, x)
+
+d = {'A1': 0.42, 'A2': 0.11}
+for well, conc in d.items():
+    print(well, conc)
+
+for i, (k, v) in enumerate(d.items()):
+    print(i, k, v)
+
+for [a, b] in [(1, 2)]:
+    print(a, b)
+
+for x, in [[7], (8,)]:
+    print(x)
+
+i, x
+#===
+for first, *rest in [[1, 2, 3], [4], 'xyz']:
+    print(first, rest)
+
+for *init, last in [(1, 2, 3)]:
+    print(init, last)
+
+for a, *mid, z in ['abcd', 'ab']:
+    print(a, mid, z)
+
+for a, b in [(1, 2, 3)]:
+    pass
+
+for a, b, c in [(1, 2)]:
+    pass
+
+for a, b in [5]:
+    pass
+
+for a, *b, c in [[1]]:
+    pass
+
+#===
+a, *b = [1, 2, 3]
+a, b
+*a, b = 'xyz'
+a, b
+a, *b, c = range(5)
+a, b, c
+[x, *y] = (1,)
+x, y
+a, *(b, c) = 1, 2, 3
+a, b, c
+a, *b = 1
+a, *b, c = [1]
+first, *rest = iter([10, 20])
+first, rest
+#===
+class P:
+    pass
+
+p = P()
+d = {}
+xs = [0, 0]
+p.x, d['k'], xs[1] = 1, 2, 3
+p.x, d, xs
+for p.y, d['j'] in [(5, 6)]:
+    pass
+
+p.y, d
+#===
+[*range(3), *'ab', 9]
+(*'xy',)
+x = *'ab', 1
+x
+sorted({*'aab', 'c'})
+{**{'a': 1}, 'b': 2, **{'a': 3}}
+{'z': 0, **dict(y=1)}
+[*5]
+(*None,)
+{*5}
+{**5}
+{**[1]}
+def f(*args):
+    return args
+
+f(*[1, 2], *'c')
+#===
+pairs = [('A1', 0.42), ('A2', 0.11)]
+[v for k, v in pairs]
+{k: v * 2 for k, v in pairs}
+sorted({k for k, _ in pairs})
+[(i, w) for i, (w, _) in enumerate(pairs)]
+[b for *a, b in [[1, 2, 3], [4, 5]]]
+[x for x, in [[1], [2]]]
+#===
+def f():
+    a, b = 1, 2
+    return a + b
+
+a = 10
+f(), a
+def g():
+    for k, v in [(1, 2)]:
+        pass
+    return k, v
+
+g()
+def h():
+    print(n)
+    n, m = 1, 2
+
+h()
+def outer():
+    x, y = 1, 2
+    def inner():
+        return x + y
+    return inner()
+
+outer()

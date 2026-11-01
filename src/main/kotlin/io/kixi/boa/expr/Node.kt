@@ -46,17 +46,25 @@ data class Compare(val first: Node, val ops: List<CmpOp>, val comparators: List<
 /** Conditional expression `a if cond else b`. */
 data class IfExp(val condition: Node, val then: Node, val orElse: Node) : Node
 
-/** List display `[a, b, c]`. */
+/** List display `[a, b, c]`; an item may be a [Starred] `*iterable`, unpacked in place. */
 data class ListLit(val items: List<Node>) : Node
 
-/** Tuple display `(a, b)` or bare `a, b`. */
+/**
+ * Tuple display `(a, b)` or bare `a, b`; an item may be a [Starred]
+ * `*iterable`. As an assignment or `for` target it unpacks, with at most one
+ * [Starred] item collecting the rest as a list (`first, *rest = samples`).
+ */
 data class TupleLit(val items: List<Node>) : Node
 
-/** Set display `{a, b}`. */
+/** Set display `{a, b}`; an item may be a [Starred] `*iterable`. */
 data class SetLit(val items: List<Node>) : Node
 
-/** Dict display `{k1: v1, k2: v2}`. */
-data class DictLit(val keys: List<Node>, val values: List<Node>) : Node
+/**
+ * Dict display `{k1: v1, k2: v2}`. A null key marks `**mapping`, whose
+ * entries are merged in at that point (`{**defaults, 'temp': 37°C}`), with
+ * its mapping in [values].
+ */
+data class DictLit(val keys: List<Node?>, val values: List<Node>) : Node
 
 /** Subscript `target[index]`; [index] may be a [SliceNode]. */
 data class Subscript(val target: Node, val index: Node, val pos: Int) : Node
@@ -95,7 +103,11 @@ data class Call(
 /** A keyword argument at a call site; null [name] means `**mapping`. */
 data class Keyword(val name: String?, val value: Node)
 
-/** `*expr` unpacking inside a call's positional arguments. */
+/**
+ * `*expr`: unpacking inside a call's positional arguments or a display
+ * (`[*a, *b]`), or the target that collects the rest of an unpacking
+ * (`head, *tail = xs`). Anywhere else the parser rejects it, as CPython does.
+ */
 data class Starred(val value: Node, val pos: Int) : Node
 
 // ── Statements ──────────────────────────────────────────────────────────────
@@ -137,11 +149,13 @@ data class While(val condition: Node, val body: List<Stmt>, val orElse: List<Stm
 
 /**
  * `for target in iterable:` loop. [orElse] runs when the loop exhausts the
- * iterable without `break`. Targets are currently limited to a single [Name]
- * (tuple-unpacking targets are a flagged deferral).
+ * iterable without `break`. [target] is anything an assignment can bind: a
+ * [Name], a [Subscript] or [Attribute], or a [TupleLit] / [ListLit] that
+ * unpacks each item (`for well, conc in readings:`, `for i, (k, v) in
+ * enumerate(d.items()):`, `for first, *rest in rows:`).
  */
 data class For(
-    val target: Name,
+    val target: Node,
     val iterable: Node,
     val body: List<Stmt>,
     val orElse: List<Stmt>

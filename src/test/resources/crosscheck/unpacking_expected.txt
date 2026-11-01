@@ -1,0 +1,59 @@
+=== case 0 ===
+0 a
+1 b
+A1 0.42
+A2 0.11
+0 A1 0.42
+1 A2 0.11
+1 2
+7
+8
+(1, 8)
+=== case 1 ===
+1 [2, 3]
+4 []
+x ['y', 'z']
+[1, 2] 3
+a ['b', 'c'] d
+a [] b
+ValueError: too many values to unpack (expected 2)
+ValueError: not enough values to unpack (expected 3, got 2)
+TypeError: cannot unpack non-iterable int object
+ValueError: not enough values to unpack (expected at least 2, got 1)
+=== case 2 ===
+(1, [2, 3])
+(['x', 'y'], 'z')
+(0, [1, 2, 3], 4)
+(1, [])
+(1, 2, 3)
+TypeError: cannot unpack non-iterable int object
+ValueError: not enough values to unpack (expected at least 2, got 1)
+(10, [20])
+=== case 3 ===
+(1, {'k': 2}, [0, 3])
+(5, {'k': 2, 'j': 6})
+=== case 4 ===
+[0, 1, 2, 'a', 'b', 9]
+('x', 'y')
+('a', 'b', 1)
+['a', 'b', 'c']
+{'a': 3, 'b': 2}
+{'z': 0, 'y': 1}
+TypeError: Value after * must be an iterable, not int
+TypeError: Value after * must be an iterable, not NoneType
+TypeError: 'int' object is not iterable
+TypeError: 'int' object is not a mapping
+TypeError: 'list' object is not a mapping
+(1, 2, 'c')
+=== case 5 ===
+[0.42, 0.11]
+{'A1': 0.84, 'A2': 0.22}
+['A1', 'A2']
+[(0, 'A1'), (1, 'A2')]
+[3, 5]
+[1, 2]
+=== case 6 ===
+(3, 10)
+(1, 2)
+UnboundLocalError: cannot access local variable 'n' where it is not associated with a value
+3

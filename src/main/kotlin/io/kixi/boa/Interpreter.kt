@@ -647,7 +647,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val it = Py.iterator(evaluator.eval(stmt.iterable))
                 var broke = false
                 while (it.hasNext()) {
-                    env.assign(stmt.target.id, it.next())
+                    assignTo(stmt.target, it.next())
                     try {
                         execStmts(stmt.body, echo)
                     } catch (e: BreakSignal) {
@@ -1605,8 +1605,10 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      * `a, (b, c) = 1, (2, 3)` work, and each element may itself be a name, a
      * subscript, or another sequence.
      *
-     * Counts must match exactly. Starred targets (`a, *rest = xs`) are not
-     * supported, so there is no variable-width slot to reconcile.
+     * Without a starred target the counts must match exactly. One starred
+     * target (`head, *tail = xs`, `*init, last = xs`) takes what the others
+     * leave, as a list, possibly empty; the others then need at least their
+     * own count. CPython's messages for both shapes.
      */
     private fun unpackTo(targets: List<Node>, value: Any?) {
         val iterator = try {
@@ -1616,6 +1618,21 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             // "not iterable", and this is the message a user sees for
             // `a, b = 5`.
             throw TypeError("cannot unpack non-iterable ${Py.typeName(value)} object")
+        }
+
+        val star = targets.indexOfFirst { it is Starred }
+        if (star >= 0) {
+            val items = ArrayList<Any?>()
+            while (iterator.hasNext()) items.add(iterator.next())
+            val fixed = targets.size - 1
+            if (items.size < fixed) throw ValueError(
+                "not enough values to unpack (expected at least $fixed, got ${items.size})"
+            )
+            val after = targets.size - star - 1
+            for (k in 0 until star) assignTo(targets[k], items[k])
+            assignTo((targets[star] as Starred).value, ArrayList(items.subList(star, items.size - after)))
+            for (k in 0 until after) assignTo(targets[star + 1 + k], items[items.size - after + k])
+            return
         }
 
         val items = ArrayList<Any?>(targets.size)

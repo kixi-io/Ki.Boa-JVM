@@ -787,6 +787,7 @@ class Parser(
             is Name -> bound.add(target.id)
             is TupleLit -> target.items.forEach { targetNames(it, bound) }
             is ListLit -> target.items.forEach { targetNames(it, bound) }
+            is Starred -> targetNames(target.value, bound)
             else -> {}
         }
     }
@@ -805,7 +806,7 @@ class Parser(
         }
         for (s in stmts) when (s) {
             is Assign -> {
-                for (t in s.targets) if (t is Name) bound.add(t.id)
+                for (t in s.targets) targetNames(t, bound)
                 expr(s.value)
             }
             is AnnAssign -> bound.add(s.target.id)
@@ -814,7 +815,7 @@ class Parser(
                 expr(s.value)
             }
             is For -> {
-                bound.add(s.target.id)
+                targetNames(s.target, bound)
                 collectBindings(s.body, bound, globals, nonlocals)
                 collectBindings(s.orElse, bound, globals, nonlocals)
             }
@@ -1094,21 +1095,43 @@ class Parser(
 
     private fun forStmt(): Stmt {
         next() // 'for'
-        val t = peek()
-        if (t.type != TokenType.NAME) throw SyntaxError("invalid syntax", t.pos)
-        next()
-        if (peek().type == TokenType.COMMA)
-            throw SyntaxError(
-                "Boa does not yet support tuple targets in 'for' (planned)", peek().pos
-            )
-        val target = Name(t.value as String, t.pos)
+        val target = forTargets()
         expect(TokenType.IN)
-        val iterable = testlist()
+        val iterable = noBareStar(testlist())
         loopDepth++
         val body = suite("'for' statement")
         loopDepth--
         val orElse = elseClauseOrEmpty()
         return For(target, iterable, body, orElse)
+    }
+
+    /**
+     * The target list of a `for` statement or a comprehension's `for`
+     * clause, up to its `in`: `x`, `i, x`, `(k, v)`, `i, (k, v)`,
+     * `first, *rest`, or `x,` (a one-item unpacking). Items parse at
+     * [postfix] level, so the `in` that ends the list is never read as the
+     * membership operator; a parenthesized or bracketed group is an ordinary
+     * display, which [asTarget] then accepts as a nested target.
+     */
+    private fun forTargets(): Node {
+        val items = ArrayList<Node>()
+        var trailingComma = false
+        while (true) {
+            val t = peek()
+            items.add(
+                if (t.type == TokenType.STAR) {
+                    next()
+                    Starred(postfix(), t.pos)
+                } else postfix()
+            )
+            if (peek().type != TokenType.COMMA) break
+            next()
+            if (peek().type == TokenType.IN) {
+                trailingComma = true
+                break
+            }
+        }
+        return asTarget(if (items.size == 1 && !trailingComma) items[0] else TupleLit(items))
     }
 
     /** The optional `else:` clause of a loop. `break`/`continue` are not legal in it. */
@@ -1162,7 +1185,7 @@ class Parser(
                 if (funcDepth == 0) throw SyntaxError("'return' outside function", t.pos)
                 // assignRhs, not testlist: `return when score:` is natural Boa,
                 // so return-position accepts a when-expression like an assignment RHS.
-                val value = if (peek().type in EXPR_START) assignRhs() else null
+                val value = if (peek().type in EXPR_START || peek().type == TokenType.STAR) assignRhs() else null
                 return Return(value, t.pos)
             }
             TokenType.GLOBAL -> {
@@ -1215,7 +1238,7 @@ class Parser(
                 next()
                 AugAssign(asTarget(first), AUG_OPS[t.type]!!, assignRhs(), t.pos)
             }
-            else -> ExprStmt(first)
+            else -> ExprStmt(noBareStar(first))
         }
     }
 
@@ -1228,36 +1251,74 @@ class Parser(
      * recursively, so an invalid element is rejected here at parse time
      * rather than part-way through binding at runtime.
      *
-     * Starred targets (`a, *rest = xs`) are not supported: [Starred] is only
-     * legal inside a call today, and it would need the interpreter to split
-     * the unpack around a variable-width slot.
+     * One item of a sequence target may be starred (`first, *rest = xs`,
+     * `*init, last = xs`): it collects what the other items leave, as a
+     * list. CPython's three errors are raised here: a second starred item,
+     * a starred target outside a sequence (`*a = xs`), and a starred
+     * expression anywhere else ([noBareStar]).
      */
     private fun asTarget(node: Node): Node = when (node) {
         is Name, is Subscript, is Attribute -> node
-        is TupleLit -> { node.items.forEach { asTarget(it) }; node }
-        is ListLit -> { node.items.forEach { asTarget(it) }; node }
+        is TupleLit -> { sequenceTargets(node.items); node }
+        is ListLit -> { sequenceTargets(node.items); node }
+        is Starred -> throw SyntaxError("starred assignment target must be in a list or tuple", node.pos)
         is Literal -> throw SyntaxError("cannot assign to literal", -1)
         else -> throw SyntaxError("cannot assign to expression here. Maybe you meant '==' instead of '='?", -1)
     }
 
-    /** `ternary (',' ternary)* [',']` — 2+ items (or a trailing comma) build a tuple. */
+    /** The items of a sequence target: each one a target, at most one of them starred. */
+    private fun sequenceTargets(items: List<Node>) {
+        var starred = false
+        for (item in items) {
+            if (item is Starred) {
+                if (starred) throw SyntaxError("multiple starred expressions in assignment", item.pos)
+                starred = true
+                asTarget(item.value)
+            } else asTarget(item)
+        }
+    }
+
+    /**
+     * `star_expr (',' star_expr)* [',']`: 2+ items (or a trailing comma)
+     * build a tuple, and any item may be `*iterable` (`x = *a, 1`). A lone
+     * `*x` with no comma comes back bare: as an assignment target [asTarget]
+     * reports it, anywhere else the caller rejects it with [noBareStar].
+     */
     private fun testlist(): Node {
-        val first = ternary()
+        val first = starExpr()
         if (peek().type != TokenType.COMMA) return first
         val items = arrayListOf(first)
         while (peek().type == TokenType.COMMA) {
             next()
-            if (!startsExpression(peek().type)) break // trailing comma
-            items.add(ternary())
+            if (!startsExpression(peek().type) && peek().type != TokenType.STAR) break // trailing comma
+            items.add(starExpr())
         }
         return TupleLit(items)
+    }
+
+    /** An item of a tuple, list or set display: `'*' bitor` (unpacked in place) or an expression. */
+    private fun starExpr(): Node {
+        val t = peek()
+        if (t.type != TokenType.STAR) return ternary()
+        next()
+        return Starred(bitor(), t.pos)
+    }
+
+    /**
+     * Rejects a lone `*x` where a value is needed (`x = *a`, a bare `*a`
+     * statement, `for v in *a:`), with CPython's message. Inside a display
+     * or a call the same expression is fine, and as a target it unpacks.
+     */
+    private fun noBareStar(node: Node, message: String = "can't use starred expression here"): Node {
+        if (node is Starred) throw SyntaxError(message, node.pos)
+        return node
     }
 
     // ── expressions ─────────────────────────────────────────────────────────
 
     /** Parses a complete expression and requires EOF (public, for `Evaluator.eval`). */
     fun parseExpr(): Node {
-        val node = testlist()
+        val node = noBareStar(testlist())
         if (peek().type == TokenType.NEWLINE) next()
         expect(TokenType.EOF)
         return node
@@ -1690,7 +1751,7 @@ class Parser(
                     next()
                     return TupleLit(emptyList())
                 }
-                val inner = testlist()
+                val inner = noBareStar(testlist(), "cannot use starred expression here")
                 expect(TokenType.RPAREN)
                 inner
             }
@@ -1700,9 +1761,9 @@ class Parser(
                     next()
                     return ListLit(emptyList())
                 }
-                val first = ternary()
+                val first = starExpr()
                 if (peek().type == TokenType.FOR)
-                    return comprehension("<listcomp>", first, null, TokenType.RBRACKET, tok.pos)
+                    return comprehension("<listcomp>", noComprehensionStar(first), null, TokenType.RBRACKET, tok.pos)
                 val items = itemList(TokenType.RBRACKET, first)
                 expect(TokenType.RBRACKET)
                 ListLit(items)
@@ -1725,36 +1786,67 @@ class Parser(
             next()
             return DictLit(emptyList(), emptyList())
         }
-        val first = ternary()
-        return if (peek().type == TokenType.COLON) {
+        if (peek().type == TokenType.DSTAR) return dictDisplay(null, null)
+        val first = starExpr()
+        return if (first !is Starred && peek().type == TokenType.COLON) {
             next()
             val firstValue = ternary()
             if (peek().type == TokenType.FOR)
                 return comprehension("<dictcomp>", first, firstValue, TokenType.RBRACE, pos)
-            val keys = arrayListOf(first)
-            val values = arrayListOf(firstValue)
-            while (peek().type == TokenType.COMMA) {
-                next()
-                if (peek().type == TokenType.RBRACE) break
-                keys.add(ternary())
-                expect(TokenType.COLON)
-                values.add(ternary())
-            }
-            expect(TokenType.RBRACE)
-            DictLit(keys, values)
+            dictDisplay(first, firstValue)
         } else {
             if (peek().type == TokenType.FOR)
-                return comprehension("<setcomp>", first, null, TokenType.RBRACE, pos)
+                return comprehension("<setcomp>", noComprehensionStar(first), null, TokenType.RBRACE, pos)
             val items = arrayListOf(first)
             while (peek().type == TokenType.COMMA) {
                 next()
                 if (peek().type == TokenType.RBRACE) break
-                items.add(ternary())
+                items.add(starExpr())
             }
             expect(TokenType.RBRACE)
             SetLit(items)
         }
     }
+
+    /**
+     * The entries of a dict display through its closing brace, after the
+     * first `key: value` when [firstValue] is given, else from a leading
+     * `**mapping`. A `**mapping` entry is a null key with the mapping as its
+     * value ([DictLit]); entries are evaluated and merged left to right, so
+     * a later key wins, as in CPython.
+     */
+    private fun dictDisplay(firstKey: Node?, firstValue: Node?): Node {
+        val keys = ArrayList<Node?>()
+        val values = ArrayList<Node>()
+        fun entry() {
+            if (peek().type == TokenType.DSTAR) {
+                next()
+                keys.add(null)
+                values.add(bitor())
+                if (peek().type == TokenType.FOR)
+                    throw SyntaxError("dict unpacking cannot be used in dict comprehension", peek().pos)
+            } else {
+                keys.add(ternary())
+                expect(TokenType.COLON)
+                values.add(ternary())
+            }
+        }
+        if (firstValue != null) {
+            keys.add(firstKey)
+            values.add(firstValue)
+        } else entry()
+        while (peek().type == TokenType.COMMA) {
+            next()
+            if (peek().type == TokenType.RBRACE) break
+            entry()
+        }
+        expect(TokenType.RBRACE)
+        return DictLit(keys, values)
+    }
+
+    /** A comprehension's element may not be `*x` (CPython's message). */
+    private fun noComprehensionStar(elem: Node): Node =
+        noBareStar(elem, "iterable unpacking cannot be used in comprehension")
 
     /**
      * A comprehension — `[x * 2 for x in xs if x > 0]`, `{c for c in s}`,
@@ -1792,9 +1884,9 @@ class Parser(
      *
      * The clause grammar is CPython's: iterables and conditions parse at
      * [or] level, so a bare conditional expression or lambda in either
-     * position needs parentheses. Tuple targets are rejected with the same
-     * message as the `for` statement's ([forStmt]), so the two deferrals
-     * lift together when tuple targets land.
+     * position needs parentheses. A clause's target is anything a `for`
+     * statement takes ([forTargets]): `[v for k, v in pairs]`,
+     * `[x for i, (x, y) in enumerate(points)]`.
      */
     private fun comprehension(
         name: String,
@@ -1803,7 +1895,7 @@ class Parser(
         closer: TokenType,
         pos: Int
     ): Node {
-        class ForClause(val target: Name, val iterable: Node)
+        class ForClause(val target: Node, val iterable: Node)
 
         val clauses = ArrayList<Any>() // ForClause | Node (an `if` condition)
         val localNames = HashSet<String>()
@@ -1811,18 +1903,10 @@ class Parser(
             when (peek().type) {
                 TokenType.FOR -> {
                     next()
-                    val t = peek()
-                    if (t.type != TokenType.NAME) throw SyntaxError("invalid syntax", t.pos)
-                    next()
-                    if (peek().type == TokenType.COMMA)
-                        throw SyntaxError(
-                            "Boa does not yet support tuple targets in 'for' (planned)",
-                            peek().pos
-                        )
-                    val target = Name(t.value as String, t.pos)
+                    val target = forTargets()
                     expect(TokenType.IN)
                     clauses.add(ForClause(target, or()))
-                    localNames.add(target.id)
+                    targetNames(target, localNames)
                 }
                 TokenType.IF -> {
                     next()
@@ -1891,12 +1975,12 @@ class Parser(
         if (first != null) items.add(first)
         else {
             if (peek().type == closer) return items
-            items.add(ternary())
+            items.add(starExpr())
         }
         while (peek().type == TokenType.COMMA) {
             next()
             if (peek().type == closer) break
-            items.add(ternary())
+            items.add(starExpr())
         }
         return items
     }
@@ -1924,7 +2008,7 @@ class Parser(
             val e = whenExpr()
             rhsBlockClosed = true
             e
-        } else testlist()
+        } else noBareStar(testlist())
 
     // ── token helpers ───────────────────────────────────────────────────────
 

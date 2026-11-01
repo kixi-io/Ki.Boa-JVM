@@ -112,9 +112,8 @@ class FlowControlSpec : FunSpec({
         }.detailShouldBe("'break' outside loop")
     }
 
-    test("tuple targets in for loops are a flagged deferral") {
-        shouldThrow<SyntaxError> { run("for a, b in [(1, 2)]:\n    pass") }
-            .detailShouldBe("Boa does not yet support tuple targets in 'for' (planned)")
+    test("tuple targets in for loops unpack each item (UnpackingSpec has the rest)") {
+        run("for a, b in [(1, 2), (3, 4)]:\n    a + b") shouldBe listOf("3", "7")
     }
 
     test("iterating a non-iterable raises CPython's TypeError") {

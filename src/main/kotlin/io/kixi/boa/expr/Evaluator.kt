@@ -72,16 +72,30 @@ class Evaluator(var env: Environment) {
 
         is IfExp -> if (Py.truthy(eval(node.condition))) eval(node.then) else eval(node.orElse)
 
-        is ListLit -> node.items.mapTo(ArrayList()) { eval(it) }
-        is TupleLit -> BoaTuple(node.items.map { eval(it) })
+        is ListLit -> displayItems(node.items)
+        is TupleLit -> BoaTuple(displayItems(node.items))
         is SetLit -> {
             val s = BoaSet()
-            for (item in node.items) s.add(eval(item))
+            for (item in node.items) {
+                if (item is Starred) {
+                    // CPython's set display reports a plain "not iterable" here,
+                    // where list and tuple displays name the `*`.
+                    val it = Py.iterator(eval(item.value))
+                    while (it.hasNext()) s.add(it.next())
+                } else s.add(eval(item))
+            }
             s
         }
         is DictLit -> {
             val d = BoaDict()
-            for (i in node.keys.indices) d.setItem(eval(node.keys[i]), eval(node.values[i]))
+            for (i in node.keys.indices) {
+                val key = node.keys[i]
+                if (key == null) {
+                    val m = eval(node.values[i])
+                    if (m !is BoaDict) throw TypeError("'${Py.typeName(m)}' object is not a mapping")
+                    for ((k, v) in m.entries()) d.setItem(k, v)
+                } else d.setItem(eval(key), eval(node.values[i]))
+            }
             d
         }
 
@@ -159,8 +173,28 @@ class Evaluator(var env: Environment) {
         }
 
         is SliceNode -> throw SyntaxError("invalid syntax") // only legal inside [ ]
-        is Starred -> throw SyntaxError("invalid syntax")   // only legal inside a call
+        is Starred -> throw SyntaxError("can't use starred expression here") // rejected by the parser
         else -> throw IllegalStateException("unknown node $node")
+    }
+
+    /**
+     * The values of a list or tuple display, left to right, with each
+     * [Starred] item's iterable unpacked in place (`[*plates, extra]`).
+     */
+    private fun displayItems(items: List<Node>): ArrayList<Any?> {
+        val out = ArrayList<Any?>(items.size)
+        for (item in items) {
+            if (item is Starred) {
+                val v = eval(item.value)
+                val it = try {
+                    Py.iterator(v)
+                } catch (e: TypeError) {
+                    throw TypeError("Value after * must be an iterable, not ${Py.typeName(v)}")
+                }
+                while (it.hasNext()) out.add(it.next())
+            } else out.add(eval(item))
+        }
+        return out
     }
 
     /**
