@@ -452,5 +452,77 @@ internal object OsModule {
             val p = BoaIO.resolve(name)
             BigInteger.valueOf(io(name) { Files.size(p) } as Long)
         },
+        "getmtime" to f("getmtime", 1, 1) { a -> fileTime(path(a[0]), "lastModifiedTime") },
+        "getatime" to f("getatime", 1, 1) { a -> fileTime(path(a[0]), "lastAccessTime") },
+        "getctime" to f("getctime", 1, 1) { a -> fileTime(path(a[0]), "creationTime") },
+        "islink" to f("islink", 1, 1) { a -> Files.isSymbolicLink(BoaIO.resolve(path(a[0]))) },
+        "lexists" to f("lexists", 1, 1) { a -> Files.exists(BoaIO.resolve(path(a[0])), java.nio.file.LinkOption.NOFOLLOW_LINKS) },
+        "isjunction" to f("isjunction", 1, 1) { _ -> false },
+        "ismount" to f("ismount", 1, 1) { a -> normpath(path(a[0])) == SEP },
+        "samefile" to f("samefile", 2, 2) { a ->
+            io(path(a[0])) { Files.isSameFile(BoaIO.resolve(path(a[0])), BoaIO.resolve(path(a[1]))) }
+        },
+        "realpath" to f("realpath", 1, 1) { a ->
+            val p = BoaIO.resolve(path(a[0]))
+            (try { p.toRealPath() } catch (e: IOException) { p.toAbsolutePath().normalize() }).toString()
+        },
+        "relpath" to f("relpath", 1, 2) { a ->
+            val p = path(a[0])
+            if (p.isEmpty()) throw ValueError("no path specified")
+            val start = if (a.size > 1 && a[1] != null) path(a[1]) else BoaIO.context().cwd.toString()
+            fun abs(x: String) = normpath(if (x.startsWith(SEP)) x else join(listOf(BoaIO.context().cwd.toString(), x)))
+            val from = abs(start).split(SEP).filter { it.isNotEmpty() }
+            val to = abs(p).split(SEP).filter { it.isNotEmpty() }
+            var i = 0
+            while (i < from.size && i < to.size && from[i] == to[i]) i++
+            val rel = List(from.size - i) { ".." } + to.drop(i)
+            if (rel.isEmpty()) "." else rel.joinToString(SEP)
+        },
+        "commonprefix" to f("commonprefix", 1, 1) { a ->
+            val items = Py.iterator(a[0]).asSequence().map { path(it) }.toList()
+            if (items.isEmpty()) "" else {
+                val lo = items.min()
+                val hi = items.max()
+                var i = 0
+                while (i < lo.length && i < hi.length && lo[i] == hi[i]) i++
+                lo.substring(0, i)
+            }
+        },
+        "commonpath" to f("commonpath", 1, 1) { a ->
+            val items = Py.iterator(a[0]).asSequence().map { path(it) }.toList()
+            if (items.isEmpty()) throw ValueError("commonpath() arg is an empty sequence")
+            val absolute = items.map { it.startsWith(SEP) }.toSet()
+            if (absolute.size > 1) throw ValueError("Can't mix absolute and relative paths")
+            val split = items.map { p -> p.split(SEP).filter { it.isNotEmpty() && it != "." } }
+            val first = split.minByOrNull { it.size }!!
+            var n = 0
+            while (n < first.size && split.all { it[n] == first[n] }) n++
+            (if (absolute.first()) SEP else "") + first.take(n).joinToString(SEP)
+        },
+        "normcase" to f("normcase", 1, 1) { a -> path(a[0]) },
+        "splitdrive" to f("splitdrive", 1, 1) { a -> BoaTuple(listOf("", path(a[0]))) },
+        "splitroot" to f("splitroot", 1, 1) { a ->
+            val p = path(a[0])
+            when {
+                !p.startsWith(SEP) -> BoaTuple(listOf("", "", p))
+                p.startsWith("$SEP$SEP") && !p.startsWith("$SEP$SEP$SEP") -> BoaTuple(listOf("", "$SEP$SEP", p.substring(2)))
+                else -> BoaTuple(listOf("", SEP, p.substring(1)))
+            }
+        },
+        "expandvars" to f("expandvars", 1, 1) { a ->
+            Regex("""\$(\w+|\{[^}]*\})""").replace(path(a[0])) { m ->
+                val name = m.groupValues[1].removePrefix("{").removeSuffix("}")
+                System.getenv(name) ?: m.value
+            }
+        },
+        "curdir" to ".", "pardir" to "..", "extsep" to ".", "pathsep" to ":", "altsep" to null,
+        "defpath" to "/bin:/usr/bin", "devnull" to "/dev/null", "supports_unicode_filenames" to false,
     )
+
+    /** A file's time attribute as seconds since the epoch, a float as in CPython. */
+    private fun fileTime(name: String, attribute: String): Double {
+        val p = BoaIO.resolve(name)
+        val t = io(name) { Files.getAttribute(p, attribute) } as java.nio.file.attribute.FileTime
+        return t.to(java.util.concurrent.TimeUnit.NANOSECONDS) / 1e9
+    }
 }

@@ -1409,11 +1409,47 @@ object Methods {
             if (m !== Bags.NO_MEMBER) return m
         }
         val impl = tableFor(receiver)?.get(name)
+            ?: builtinDunders[name]?.takeIf { dunderApplies(receiver, name) }
             ?: throw AttributeError(
                 "'${Py.typeName(receiver)}' object has no attribute '$name'"
             )
         return BoaBoundMethod(name, Py.typeName(receiver), receiver, impl)
     }
+
+    /** True when [receiver]'s type has the special method [name] in CPython: containers have the container protocol, every value the rest. */
+    private fun dunderApplies(receiver: Any?, name: String): Boolean {
+        val container = receiver is String || receiver is List<*> || receiver is BoaDict || receiver is BoaSet ||
+                receiver is BoaRange || receiver is BoaBytes || receiver is BoaDictView
+        val mutable = (receiver is MutableList<*> && receiver !is BoaTuple) || receiver is BoaDict
+        return when (name) {
+            "__contains__", "__len__", "__iter__" -> container
+            "__getitem__" -> container && receiver !is BoaSet && receiver !is BoaDictView
+            "__setitem__", "__delitem__" -> mutable
+            else -> true
+        }
+    }
+
+    /**
+     * A builtin value's special methods read as attributes (`isjunk =
+     * junk.__contains__`, `d.__getitem__`, `x.__eq__(y)`), each the
+     * operation it names, as CPython's slot wrappers are.
+     */
+    private val builtinDunders: Map<String, Impl> = linkedMapOf(
+        "__contains__" to { r, a, k, _ -> exactlyOne("__contains__", a, k); Ops.contains(r, a[0]) },
+        "__getitem__" to { r, a, k, _ -> exactlyOne("__getitem__", a, k); Ops.getItem(r, a[0]) },
+        "__setitem__" to { r, a, k, _ ->
+            if (k.isNotEmpty() || a.size != 2) throw TypeError("expected 2 arguments, got ${a.size}")
+            Ops.setItem(r, a[0], a[1]); null
+        },
+        "__delitem__" to { r, a, k, _ -> exactlyOne("__delitem__", a, k); Ops.delItem(r, a[0]); null },
+        "__len__" to { r, a, k, call -> noArgs("__len__", a, k); call(Builtins.python["len"], listOf(r)) },
+        "__iter__" to { r, a, k, call -> noArgs("__iter__", a, k); call(Builtins.python["iter"], listOf(r)) },
+        "__repr__" to { r, a, k, _ -> noArgs("__repr__", a, k); Py.repr(r) },
+        "__str__" to { r, a, k, _ -> noArgs("__str__", a, k); Py.str(r) },
+        "__hash__" to { r, a, k, _ -> noArgs("__hash__", a, k); BigInteger.valueOf(Py.hash(r).toLong()) },
+        "__eq__" to { r, a, k, _ -> exactlyOne("__eq__", a, k); Py.eq(r, a[0]) },
+        "__ne__" to { r, a, k, _ -> exactlyOne("__ne__", a, k); !Py.eq(r, a[0]) }
+    )
 
     /**
      * A class attribute [v] read through an instance: a user function binds

@@ -1,3 +1,5 @@
+# Adapted for Boa from CPython 3.12.3's Lib/_collections_abc.py. Copyright (c) 2001 Python Software Foundation;
+# All Rights Reserved. PSF License Agreement: LICENSE-PSF.txt in io/kixi/boa/lib.
 """Abstract Base Classes (ABCs) for collections, according to PEP 3119.
 
 Boa's `collections.abc`, ported from CPython 3.12's `_collections_abc`.

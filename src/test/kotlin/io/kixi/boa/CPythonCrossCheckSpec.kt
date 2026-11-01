@@ -144,6 +144,10 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("stdlib3_cases.txt")) shouldBe load("stdlib3_expected.txt")
     }
 
+    test("difflib, shlex, fnmatch, colorsys, graphlib, os.path and builtin special-method attributes suite matches CPython 3.12") {
+        boaReplOutput(load("stdlib4_cases.txt")) shouldBe load("stdlib4_expected.txt")
+    }
+
     test("itertools suite matches CPython 3.12") {
         boaReplOutput(load("itertools_cases.txt")) shouldBe load("itertools_expected.txt")
     }

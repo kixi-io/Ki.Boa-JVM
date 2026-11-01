@@ -1,0 +1,32 @@
+=== case 0 ===
+--- before
++++ after
+@@ -1,4 +1,4 @@
+ aspirin
+-caffeine
++caffeine (anhydrous)
+ ibuprofen
+-naproxen
++metformin
+
+  one
+- two
++ tree
+
+['apple', 'ape']
+(0.75, [Match(a=1, b=0, size=3), Match(a=4, b=4, size=0)], [('delete', 0, 1, 0, 0), ('equal', 1, 4, 0, 3), ('insert', 4, 4, 3, 4)])
+['*** \n', '--- \n', '***************\n', '*** 1,2 ****\n']
+=== case 1 ===
+['plate', '--wells', 'A1 B2', '-n', '3']
+('\'it\'"\'"\'s here\'', "echo 'a b'")
+(True, False, False)
+(['a.csv', 'c.csv'], '(?s:.*\\.c.v)\\Z')
+((0.5, 0.5, 0.4), (0.25, 0.7499999999999999, 0.75))
+['weigh', 'calibrate', 'dilute', 'measure', 'report']
+CycleError: ('nodes are in a cycle', ['a', 'b', 'a'])
+=== case 2 ===
+(False, True, True, True, False, False)
+(True, 'b', 2, 1, True)
+{'k': 1}
+('b/c', '../..', '/a/b', 'inter')
+(('', '/x/y'), ('', '/', 'x/y'), ('', '', 'x/y'), 'A/B', '.', '..', ':')

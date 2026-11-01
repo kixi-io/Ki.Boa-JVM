@@ -80,6 +80,7 @@ object Modules {
         register("pathlib") { BoaPath.module() }
         register("os") { OsModule.os() + ("path" to BoaModule("os.path", LinkedHashMap(OsModule.path()))) }
         register("os.path") { OsModule.path() }
+        register("posixpath") { OsModule.path() }
         register("ki.io") { KiIO.attributes() }
         register("ki.kd") { BoaTag.module() }
         register("typing") { Typing.module() }
