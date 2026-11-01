@@ -49,7 +49,12 @@ object Ops {
         TokenType.STAR -> times(l, r)
         TokenType.SLASH -> checkedNumeric("/", op, l, r)
         TokenType.DSLASH -> checkedNumeric("//", op, l, r)
-        TokenType.PERCENT -> checkedNumeric("%", op, l, r)
+        // A str or bytes on the left formats (printf style); anything else is modulo.
+        TokenType.PERCENT -> when (l) {
+            is String -> StrFormat.printf(l, r)
+            is BoaBytes -> StrFormat.printf(l, r)
+            else -> checkedNumeric("%", op, l, r)
+        }
         TokenType.DSTAR -> checkedNumeric("** or pow()", op, l, r)
         TokenType.PIPE -> pipe(l, r)
         TokenType.AMP -> amp(l, r)
@@ -183,11 +188,8 @@ object Ops {
      * symbol for `/`, `//` and `%`, but `** or pow()` for exponentiation —
      * `unsupported operand type(s) for ** or pow(): 'str' and 'int'`.
      *
-     * Documented deviation: `str % x` lands here too. CPython implements
-     * printf-style formatting on str (`"%s" % x`), so its error for a
-     * malformed use comes from the formatting machinery (`not all arguments
-     * converted during string formatting`); Boa has no `str.__mod__` yet and
-     * reports the honest unsupported-operand TypeError until it does.
+     * `str % x` and `bytes % x` never reach it: [pythonBinary] sends them to
+     * printf-style formatting ([StrFormat.printf]), as CPython does.
      */
     private fun checkedNumeric(sym: String, op: TokenType, l: Any?, r: Any?): Any {
         if (!Py.isNumber(l) || !Py.isNumber(r)) unsupported(sym, l, r)

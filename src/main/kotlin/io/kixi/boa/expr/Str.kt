@@ -140,4 +140,287 @@ object Str {
     private fun boundary(s: String, k: Int): Boolean =
         k <= 0 || k >= s.length ||
                 !(Character.isHighSurrogate(s[k - 1]) && Character.isLowSurrogate(s[k]))
+
+    /** [s]'s code points as an array: the form the formatting engines walk. */
+    fun cpArray(s: String): IntArray = s.codePoints().toArray()
+
+    /** The one-code-point string for [cp]. */
+    fun chr(cp: Int): String = String(Character.toChars(cp))
+
+    /** [count] copies of the code point [cp]. */
+    fun fill(cp: Int, count: Int): String = if (count <= 0) "" else chr(cp).repeat(count)
+
+    // ── character classes, as CPython 3.12 defines them ─────────────────────
+    //
+    // Java 21 and CPython 3.12 both use Unicode 15.0, and Java's
+    // `Character` properties agree with CPython's for every code point
+    // these predicates read (checked across all 0x110000 code points),
+    // with two exceptions kept small on purpose:
+    //
+    // - `isdigit` and `isnumeric` need CPython's Numeric_Type, which Java
+    //   does not expose: the superscripts, circled digits and the like
+    //   ([DIGIT_RANGES], 20 ranges) and the CJK ideographs that Unihan gives
+    //   a numeric value ([CJK_NUMERALS]: 一, 三, 万, 億, ...).
+    // - `isidentifier` uses Java's ID_Start / ID_Continue where CPython uses
+    //   XID_Start / XID_Continue. They differ on 24 rare code points (U+037A,
+    //   U+0E33, U+0EB3, U+2E2F, U+309B, U+309C, U+FC5E..U+FC63, U+FDFA,
+    //   U+FDFB, the six even code points U+FE70..U+FE7E, U+FF9E, U+FF9F),
+    //   which Boa accepts and CPython does not. A documented deviation.
+
+    /**
+     * CPython's whitespace (`str.isspace`, `split()`, `strip()`): bidi class
+     * WS, B or S, or category Zs. Wider than Java's `isWhitespace`: it takes
+     * U+0085 and the no-break spaces too.
+     */
+    fun isSpace(cp: Int): Boolean =
+        if (cp < 0x80) cp == 0x20 || cp in 0x09..0x0D || cp in 0x1C..0x1F
+        else cp == 0x85 || cp == 0x2028 || cp == 0x2029 ||
+                Character.getType(cp).toByte() == Character.SPACE_SEPARATOR
+
+    /** The line boundaries `str.splitlines` splits on (`\r\n` is handled by the caller). */
+    fun isLineBreak(cp: Int): Boolean =
+        cp == 0x0A || cp == 0x0D || cp == 0x0B || cp == 0x0C || cp in 0x1C..0x1E ||
+                cp == 0x85 || cp == 0x2028 || cp == 0x2029
+
+    /** Unicode's Cased property: Uppercase, Lowercase or a titlecase letter. */
+    fun isCased(cp: Int): Boolean =
+        Character.isUpperCase(cp) || Character.isLowerCase(cp) || Character.isTitleCase(cp)
+
+    /**
+     * Unicode's Case_Ignorable property: marks, format characters, modifier
+     * letters and symbols, and the Word_Break MidLetter, MidNumLet and
+     * Single_Quote characters ([CASE_IGNORABLE_PUNCT]).
+     */
+    fun isCaseIgnorable(cp: Int): Boolean = when (Character.getType(cp).toByte()) {
+        Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT,
+        Character.MODIFIER_LETTER, Character.MODIFIER_SYMBOL -> true
+        else -> cp in CASE_IGNORABLE_PUNCT
+    }
+
+    /** `str.isdecimal` for one code point: general category Nd. */
+    fun isDecimal(cp: Int): Boolean = Character.getType(cp).toByte() == Character.DECIMAL_DIGIT_NUMBER
+
+    /** `str.isdigit` for one code point: Numeric_Type Decimal or Digit. */
+    fun isDigit(cp: Int): Boolean {
+        if (isDecimal(cp)) return true
+        var k = 0
+        while (k < DIGIT_RANGES.size) {
+            if (cp >= DIGIT_RANGES[k] && cp <= DIGIT_RANGES[k + 1]) return true
+            k += 2
+        }
+        return false
+    }
+
+    /** `str.isnumeric` for one code point: any Numeric_Type. */
+    fun isNumeric(cp: Int): Boolean {
+        if (isDigit(cp)) return true
+        val t = Character.getType(cp).toByte()
+        return t == Character.LETTER_NUMBER || t == Character.OTHER_NUMBER || CJK_NUMERALS.contains(cp)
+    }
+
+    /** `str.isalpha` for one code point: the letter categories Lu, Ll, Lt, Lm, Lo. */
+    fun isAlpha(cp: Int): Boolean = Character.isLetter(cp)
+
+    /** `str.isalnum` for one code point, CPython's `isalpha or isdecimal or isdigit or isnumeric`. */
+    fun isAlnum(cp: Int): Boolean = isAlpha(cp) || isNumeric(cp)
+
+    /** The first code point of an identifier: `_` or ID_Start (see the note above on XID). */
+    fun isIdentifierStart(cp: Int): Boolean = cp == '_'.code || Character.isUnicodeIdentifierStart(cp)
+
+    /** Any later code point of an identifier: ID_Continue (see the note above on XID). */
+    fun isIdentifierPart(cp: Int): Boolean =
+        cp == '_'.code || (Character.isUnicodeIdentifierPart(cp) && !Character.isIdentifierIgnorable(cp))
+
+    // ── case mappings, full (SpecialCasing) as in CPython ───────────────────
+
+    /**
+     * `str.upper`: Java's root-locale uppercasing applies the same full
+     * mappings per code point (`'ß'` to `'SS'`) and has no context rules.
+     */
+    fun upper(s: String): String = s.uppercase()
+
+    /** `str.lower`, with CPython's final-sigma rule and `'İ'` to `'i̇'`. */
+    fun lower(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            appendLower(sb, s, i, cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
+
+    /** `str.casefold`: full case folding, per code point ([appendFolded]). */
+    fun casefold(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            appendFolded(sb, cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
+
+    /** `str.swapcase`: uppercase code points lowered (final sigma included), lowercase ones uppered. */
+    fun swapcase(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            when {
+                Character.isUpperCase(cp) -> appendLower(sb, s, i, cp)
+                Character.isLowerCase(cp) -> sb.append(chr(cp).uppercase())
+                else -> sb.appendCodePoint(cp)
+            }
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
+
+    /**
+     * `str.title`: a code point after a cased one is lowered, any other is
+     * titlecased. "Cased", not "letter": `'中a'.title()` is `'中A'`, and
+     * `"they're"` becomes `"They'Re"`, exactly as CPython has it.
+     */
+    fun title(s: String): String {
+        val sb = StringBuilder(s.length)
+        var previousCased = false
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            if (previousCased) appendLower(sb, s, i, cp) else appendTitle(sb, cp)
+            previousCased = isCased(cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
+
+    /** `str.capitalize`: the first code point titlecased (CPython 3.8+), the rest lowered. */
+    fun capitalize(s: String): String {
+        if (s.isEmpty()) return s
+        val sb = StringBuilder(s.length)
+        val first = s.codePointAt(0)
+        appendTitle(sb, first)
+        var i = Character.charCount(first)
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            appendLower(sb, s, i, cp)
+            i += Character.charCount(cp)
+        }
+        return sb.toString()
+    }
+
+    /** The full lowercase of [cp] at char offset [i] of [s]: `Σ` reads its context. */
+    private fun appendLower(sb: StringBuilder, s: String, i: Int, cp: Int) {
+        when (cp) {
+            0x3A3 -> sb.appendCodePoint(if (finalSigma(s, i)) 0x3C2 else 0x3C3)
+            0x130 -> sb.append("i̇")
+            else -> sb.appendCodePoint(Character.toLowerCase(cp))
+        }
+    }
+
+    /**
+     * CPython's Final_Sigma test for the `Σ` at char offset [i]: a cased
+     * code point before it and none after it, case-ignorable ones skipped.
+     */
+    private fun finalSigma(s: String, i: Int): Boolean {
+        var j = i
+        var before = -1
+        while (j > 0) {
+            val c = s.codePointBefore(j)
+            j -= Character.charCount(c)
+            if (!isCaseIgnorable(c)) { before = c; break }
+        }
+        if (before < 0 || !isCased(before)) return false
+        j = i + 1
+        while (j < s.length) {
+            val c = s.codePointAt(j)
+            if (!isCaseIgnorable(c)) return !isCased(c)
+            j += Character.charCount(c)
+        }
+        return true
+    }
+
+    /**
+     * The full titlecase of [cp]. Java gives the simple mapping; where that
+     * leaves a lowercase letter alone but its full uppercase is several
+     * code points (`ß`, `ﬁ`), the titlecase is that uppercase's first code
+     * point and the rest lowered (`Ss`, `Fi`). [TITLE_SPECIAL] holds the ten
+     * SpecialCasing entries that rule does not produce.
+     */
+    private fun appendTitle(sb: StringBuilder, cp: Int) {
+        TITLE_SPECIAL[cp]?.let { sb.append(it); return }
+        val t = Character.toTitleCase(cp)
+        if (t == cp && !Character.isTitleCase(cp)) {
+            val u = chr(cp).uppercase()
+            if (u.codePointCount(0, u.length) > 1) {
+                val first = u.codePointAt(0)
+                sb.appendCodePoint(first)
+                var k = Character.charCount(first)
+                while (k < u.length) {
+                    val c = u.codePointAt(k)
+                    sb.appendCodePoint(Character.toLowerCase(c))
+                    k += Character.charCount(c)
+                }
+                return
+            }
+        }
+        sb.appendCodePoint(t)
+    }
+
+    /**
+     * The full case folding of [cp]: its full uppercase, lowered code point
+     * by code point (`ß` to `ss`, `ς` to `σ`), except where CaseFolding.txt
+     * says otherwise: `İ` folds to `i̇`, `ı` stays, `ẞ` folds to `ss`, and
+     * Cherokee folds to its uppercase letters. Exact for Unicode 15.0.
+     */
+    private fun appendFolded(sb: StringBuilder, cp: Int) {
+        when {
+            cp == 0x130 -> sb.append("i̇")
+            cp == 0x131 -> sb.appendCodePoint(cp)
+            cp == 0x1E9E -> sb.append("ss")
+            cp in 0x13A0..0x13FD || cp in 0xAB70..0xABBF -> sb.appendCodePoint(Character.toUpperCase(cp))
+            else -> {
+                val u = chr(cp).uppercase()
+                var k = 0
+                while (k < u.length) {
+                    val c = u.codePointAt(k)
+                    sb.appendCodePoint(Character.toLowerCase(c))
+                    k += Character.charCount(c)
+                }
+            }
+        }
+    }
+
+    /** Word_Break MidLetter, MidNumLet and Single_Quote: the punctuation in Case_Ignorable. */
+    private val CASE_IGNORABLE_PUNCT = setOf(
+        0x27, 0x2E, 0x3A, 0xB7, 0x387, 0x55F, 0x5F4, 0x2018, 0x2019, 0x2024, 0x2027,
+        0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A
+    )
+
+    /** Numeric_Type Digit code points outside category Nd, as inclusive ranges. */
+    private val DIGIT_RANGES = intArrayOf(
+        0xB2, 0xB3, 0xB9, 0xB9, 0x1369, 0x1371, 0x19DA, 0x19DA, 0x2070, 0x2070,
+        0x2074, 0x2079, 0x2080, 0x2089, 0x2460, 0x2468, 0x2474, 0x247C, 0x2488, 0x2490,
+        0x24EA, 0x24EA, 0x24F5, 0x24FD, 0x24FF, 0x24FF, 0x2776, 0x277E, 0x2780, 0x2788,
+        0x278A, 0x2792, 0x10A40, 0x10A43, 0x10E60, 0x10E68, 0x11052, 0x1105A, 0x1F100, 0x1F10A
+    )
+
+    /** CJK ideographs with a Unihan numeric value, which CPython counts as numeric. */
+    private val CJK_NUMERALS: Set<Int> = (
+        "㐅㒃㠪㭍一七万三九二五亖亿什仟仨伍佰億兆兩八六十千卄卅卌叁参參叄四壱壹幺廾廿弌弍弎弐拾捌柒漆玖百肆萬貮貳贰阡陆陌陸零" +
+                "參拾兩零六陸什" +
+                "𠀁𠁤𠃢𠄡𠤪𠦃𠦌𠦜" +
+                "𠫪𠫽𠬙𢎐𢦘𣬛𦉭廾"
+            ).codePoints().toArray().toHashSet()
+
+    /** SpecialCasing titlecase entries that [appendTitle]'s rule does not derive. */
+    private val TITLE_SPECIAL: Map<Int, String> = mapOf(
+        0x149 to "ʼN",
+        0x1FB2 to "Ὰͅ", 0x1FB4 to "Άͅ", 0x1FB7 to "ᾼ͂",
+        0x1FC2 to "Ὴͅ", 0x1FC4 to "Ήͅ", 0x1FC7 to "ῌ͂",
+        0x1FF2 to "Ὼͅ", 0x1FF4 to "Ώͅ", 0x1FF7 to "ῼ͂"
+    )
 }

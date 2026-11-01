@@ -466,31 +466,97 @@ object Methods {
 
     // ── dispatch ────────────────────────────────────────────────────────────
 
-    /** The method table for a receiver, or null when its type has none (yet). */
     // ── str ─────────────────────────────────────────────────────────────────
 
     private fun asStr(recv: Any?): String = recv as String
 
     /**
-     * CPython's arity shape for str methods with optional arguments:
-     * `str.replace() takes at least 2 arguments (1 given)` /
-     * `str.strip() takes at most 1 argument (2 given)`.
+     * The find family's arity (`count`, `find`, `index`, `rfind`, `rindex`,
+     * `startswith`, `endswith`), in CPython's wording for it:
+     * `find() takes at least 1 argument (0 given)`.
      */
-    private fun strArity(
-        qual: String, min: Int, max: Int,
-        args: List<Any?>, kwargs: Map<String, Any?>
-    ) {
-        if (kwargs.isNotEmpty()) throw TypeError("$qual() takes no keyword arguments")
+    private fun findArity(name: String, args: List<Any?>, kwargs: Map<String, Any?>) {
+        if (kwargs.isNotEmpty()) throw TypeError("str.$name() takes no keyword arguments")
+        if (args.isEmpty()) throw TypeError("$name() takes at least 1 argument (0 given)")
+        if (args.size > 3) throw TypeError("$name() takes at most 3 arguments (${args.size} given)")
+    }
+
+    /**
+     * CPython's `_PyArg_CheckPositional` for positional-only str methods:
+     * `center expected at least 1 argument, got 0`,
+     * `strip expected at most 1 argument, got 2`.
+     */
+    private fun positional(name: String, min: Int, max: Int, args: List<Any?>, kwargs: Map<String, Any?>) {
+        if (kwargs.isNotEmpty()) throw TypeError("str.$name() takes no keyword arguments")
         if (args.size < min) throw TypeError(
-            "$qual() takes at least $min argument${if (min == 1) "" else "s"} (${args.size} given)"
+            "$name expected ${if (min == max) "" else "at least "}$min argument${if (min == 1) "" else "s"}, got ${args.size}"
         )
         if (args.size > max) throw TypeError(
-            "$qual() takes at most $max argument${if (max == 1) "" else "s"} (${args.size} given)"
+            "$name expected ${if (min == max) "" else "at most "}$max argument${if (max == 1) "" else "s"}, got ${args.size}"
         )
+    }
+
+    /**
+     * Argument Clinic's first check for a method with keyword parameters:
+     * more arguments in all than it has parameters is
+     * `split() takes at most 2 arguments (3 given)`, keywords counted.
+     */
+    private fun clinicCount(name: String, max: Int, args: List<Any?>, kwargs: Map<String, Any?>) {
+        val n = args.size + kwargs.size
+        if (n > max) throw TypeError("$name() takes at most $max argument${if (max == 1) "" else "s"} ($n given)")
     }
 
     private fun requireStr(v: Any?, message: String): String =
         v as? String ?: throw TypeError("$message, not ${Py.typeName(v)}")
+
+    /**
+     * An Argument Clinic str check, `removeprefix() argument must be str,
+     * not int`, which names None as `None` rather than `NoneType`.
+     */
+    private fun clinicStr(v: Any?, what: String): String =
+        v as? String ?: throw TypeError("$what must be str, not ${if (v == null) "None" else Py.typeName(v)}")
+
+    /**
+     * A width or size argument as an Int (`Py_ssize_t` in CPython): a
+     * non-int is CPython's TypeError, beyond 64 bits its OverflowError, and
+     * a size no JVM string can reach a MemoryError.
+     */
+    private fun ssize(v: Any?): Int {
+        val n = asIndex(v)
+        if (n.bitLength() > 63) throw OverflowError("Python int too large to convert to C ssize_t")
+        return when {
+            n > BigInteger.valueOf(Int.MAX_VALUE.toLong()) -> throw BoaRaise(Exceptions.create(Exceptions.MEMORY_ERROR, emptyList()))
+            n < BigInteger.valueOf(Int.MIN_VALUE.toLong()) -> Int.MIN_VALUE
+            else -> n.toInt()
+        }
+    }
+
+    /** The fill argument of `center`, `ljust` and `rjust`: exactly one code point. */
+    private fun fillChar(args: List<Any?>): Int {
+        if (args.size < 2) return ' '.code
+        val f = args[1] as? String
+            ?: throw TypeError("The fill character must be a unicode character, not ${Py.typeName(args[1])}")
+        if (Str.len(f) != 1) throw TypeError("The fill character must be exactly one character long")
+        return f.codePointAt(0)
+    }
+
+    /**
+     * `center`, `ljust` and `rjust`: [s] padded with [fill] to [width] code
+     * points, aligned as [how] says (`<`, `>` or `^`). CPython's centering
+     * puts the odd pad on the left when both the padding and the width are
+     * odd.
+     */
+    private fun pad(s: String, width: Int, fill: Int, how: Char): String {
+        val len = Str.len(s)
+        if (width <= len) return s
+        val total = width - len
+        val left = when (how) {
+            '<' -> 0
+            '>' -> total
+            else -> total / 2 + (total and width and 1)
+        }
+        return Str.fill(fill, left) + s + Str.fill(fill, total - left)
+    }
 
     /**
      * Resolves the optional `start` / `end` arguments the search methods share,
@@ -538,8 +604,28 @@ object Methods {
         return n
     }
 
-    /** True when every code point of [s] satisfies [pred]. */
+    /**
+     * The last occurrence of [sub] within `s[start, end)`, as a code-point
+     * index, or -1: `rfind` and `rindex`. An empty [sub] matches at [end].
+     */
+    private fun lastIndexIn(s: String, sub: String, start: Int, end: Int): Int {
+        if (sub.isEmpty()) return end
+        var found = -1
+        var i = start
+        while (true) {
+            val j = Str.indexOf(s, sub, i, end)
+            if (j < 0) return found
+            found = j
+            i = j + 1
+        }
+    }
+
+    /**
+     * A string predicate as CPython writes them: false for the empty string,
+     * else true when every code point satisfies [pred].
+     */
     private inline fun allCodePoints(s: String, pred: (Int) -> Boolean): Boolean {
+        if (s.isEmpty()) return false
         var i = 0
         while (i < s.length) {
             val cp = s.codePointAt(i)
@@ -550,18 +636,28 @@ object Methods {
     }
 
     /**
-     * `strip`/`lstrip`/`rstrip` with an explicit chars argument — membership
-     * per *code point*, so `"😁".strip("😀")` doesn't shear the high
-     * surrogate the two emoji share the way a char-set trim would.
+     * `strip`/`lstrip`/`rstrip`: whitespace ([Str.isSpace]) when [chars] is
+     * null, else membership per *code point*, so `"😁".strip("😀")` doesn't
+     * shear the high surrogate the two emoji share the way a char-set trim
+     * would.
      */
-    private fun cpStrip(s: String, chars: String, left: Boolean, right: Boolean): String {
-        val set = Str.codePoints(chars).toHashSet()
+    private fun cpStrip(s: String, chars: String?, left: Boolean, right: Boolean): String {
+        val set = chars?.let { Str.codePoints(it).toHashSet() }
         val cps = Str.codePoints(s)
+        fun strips(c: String) = if (set == null) Str.isSpace(c.codePointAt(0)) else c in set
         var a = 0
         var b = cps.size
-        if (left) while (a < b && cps[a] in set) a++
-        if (right) while (b > a && cps[b - 1] in set) b--
+        if (left) while (a < b && strips(cps[a])) a++
+        if (right) while (b > a && strips(cps[b - 1])) b--
         return Str.sub(s, a, b)
+    }
+
+    /** `strip`, `lstrip` and `rstrip`, which differ only in the ends they trim. */
+    private fun stripMethod(name: String, left: Boolean, right: Boolean): Impl = { recv, args, kwargs, _ ->
+        positional(name, 0, 1, args, kwargs)
+        val chars = args.getOrNull(0)
+        if (chars != null && chars !is String) throw TypeError("$name arg must be None or str")
+        cpStrip(asStr(recv), chars as String?, left, right)
     }
 
     /** `startswith` / `endswith` accept one str or a tuple of them. */
@@ -578,22 +674,271 @@ object Methods {
     }
 
     /**
-     * String methods.
+     * `split` and `rsplit` (keywords `sep` and `maxsplit`, as in CPython).
+     * With no separator, runs of whitespace separate and the ends produce no
+     * empty fields, so `''.split()` is `[]` where `''.split(',')` is `['']`;
+     * `maxsplit` counts the splits made, from the left or the right.
+     */
+    private fun splitMethod(name: String, fromRight: Boolean): Impl = { recv, args, kwargs, _ ->
+        clinicCount(name, 2, args, kwargs)
+        val p = Args(name, listOf("sep", "maxsplit"), 0, args, kwargs)
+        val s = asStr(recv)
+        val sep = p["sep"]
+        val maxsplit = if (p.has("maxsplit")) asIndex(p["maxsplit"]).let {
+            if (it.bitLength() > 31) (if (it.signum() < 0) -1 else Int.MAX_VALUE) else it.toInt()
+        } else -1
+        val cps = Str.codePoints(s)
+        val out = ArrayList<Any?>()
+        if (sep == null) {
+            fun space(k: Int) = Str.isSpace(cps[k].codePointAt(0))
+            fun join(a: Int, b: Int) = cps.subList(a, b).joinToString("")
+            var splits = 0
+            if (!fromRight) {
+                var i = 0
+                while (i < cps.size) {
+                    while (i < cps.size && space(i)) i++
+                    if (i >= cps.size) break
+                    // The rest, leading whitespace skipped and trailing kept, as in CPython.
+                    if (maxsplit >= 0 && splits >= maxsplit) {
+                        out.add(join(i, cps.size))
+                        break
+                    }
+                    val start = i
+                    while (i < cps.size && !space(i)) i++
+                    out.add(join(start, i))
+                    splits++
+                }
+            } else {
+                var i = cps.size
+                while (i > 0) {
+                    while (i > 0 && space(i - 1)) i--
+                    if (i <= 0) break
+                    if (maxsplit >= 0 && splits >= maxsplit) {
+                        out.add(join(0, i))
+                        break
+                    }
+                    val end = i
+                    while (i > 0 && !space(i - 1)) i--
+                    out.add(join(i, end))
+                    splits++
+                }
+                out.reverse()
+            }
+        } else {
+            val d = requireStr(sep, "must be str or None")
+            if (d.isEmpty()) throw ValueError("empty separator")
+            val dLen = Str.len(d)
+            val sLen = Str.len(s)
+            var splits = 0
+            if (!fromRight) {
+                var i = 0
+                while (maxsplit < 0 || splits < maxsplit) {
+                    val j = Str.indexOf(s, d, i, sLen)
+                    if (j < 0) break
+                    out.add(Str.sub(s, i, j))
+                    i = j + dLen
+                    splits++
+                }
+                out.add(Str.sub(s, i, sLen))
+            } else {
+                var end = sLen
+                while (maxsplit < 0 || splits < maxsplit) {
+                    val j = lastIndexIn(s, d, 0, end)
+                    if (j < 0) break
+                    out.add(Str.sub(s, j + dLen, end))
+                    end = j
+                    splits++
+                }
+                out.add(Str.sub(s, 0, end))
+                out.reverse()
+            }
+        }
+        out
+    }
+
+    /** `partition` and `rpartition`: a 3-tuple around the first or last [sep]. */
+    private fun partitionMethod(name: String, fromRight: Boolean): Impl = { recv, args, kwargs, _ ->
+        exactlyOne("str.$name", args, kwargs)
+        val s = asStr(recv)
+        val sep = requireStr(args[0], "must be str")
+        if (sep.isEmpty()) throw ValueError("empty separator")
+        val len = Str.len(s)
+        val j = if (fromRight) lastIndexIn(s, sep, 0, len) else Str.indexOf(s, sep, 0, len)
+        when {
+            j >= 0 -> BoaTuple(listOf(Str.sub(s, 0, j), sep, Str.sub(s, j + Str.len(sep), len)))
+            fromRight -> BoaTuple(listOf("", "", s))
+            else -> BoaTuple(listOf(s, "", ""))
+        }
+    }
+
+    /** `find`, `index`, `rfind` and `rindex`. */
+    private fun findMethod(name: String, fromRight: Boolean, raises: Boolean): Impl = { recv, args, kwargs, _ ->
+        findArity(name, args, kwargs)
+        val s = asStr(recv)
+        val sub = requireStr(args[0], "must be str")
+        val (start, end, inRange) = cpBounds(s, args, 1)
+        val idx = when {
+            !inRange -> -1
+            fromRight -> lastIndexIn(s, sub, start, end)
+            else -> Str.indexOf(s, sub, start, end)
+        }
+        if (idx < 0 && raises) throw ValueError("substring not found")
+        BigInteger.valueOf(idx.toLong())
+    }
+
+    /** A predicate method: no arguments, [test] on the whole string. */
+    private fun predicate(name: String, test: (String) -> Boolean): Impl = { recv, args, kwargs, _ ->
+        noArgs("str.$name", args, kwargs)
+        test(asStr(recv))
+    }
+
+    /** A case method: no arguments, [map] on the whole string. */
+    private fun caseMethod(name: String, map: (String) -> String): Impl = { recv, args, kwargs, _ ->
+        noArgs("str.$name", args, kwargs)
+        map(asStr(recv))
+    }
+
+    /**
+     * `str.islower` / `str.isupper`: no code point of the other case (or
+     * titlecase), and at least one of this case.
+     */
+    private fun caseCheck(s: String, lower: Boolean): Boolean {
+        var cased = false
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            val mine = if (lower) Character.isLowerCase(cp) else Character.isUpperCase(cp)
+            val other = if (lower) Character.isUpperCase(cp) else Character.isLowerCase(cp)
+            if (other || Character.isTitleCase(cp)) return false
+            if (mine) cased = true
+            i += Character.charCount(cp)
+        }
+        return cased
+    }
+
+    /**
+     * `str.istitle`: every uppercase or titlecase code point follows an
+     * uncased one, every lowercase one follows a cased one, and there is at
+     * least one cased code point.
+     */
+    private fun isTitle(s: String): Boolean {
+        var cased = false
+        var previousCased = false
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            if (Character.isUpperCase(cp) || Character.isTitleCase(cp)) {
+                if (previousCased) return false
+                previousCased = true
+                cased = true
+            } else if (Character.isLowerCase(cp)) {
+                if (!previousCased) return false
+                previousCased = true
+                cased = true
+            } else previousCased = false
+            i += Character.charCount(cp)
+        }
+        return cased
+    }
+
+    /** `str.isidentifier`: `_` or ID_Start, then ID_Continue (see [Str.isIdentifierStart]). */
+    private fun isIdentifier(s: String): Boolean {
+        if (s.isEmpty() || !Str.isIdentifierStart(s.codePointAt(0))) return false
+        var i = Character.charCount(s.codePointAt(0))
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            if (!Str.isIdentifierPart(cp)) return false
+            i += Character.charCount(cp)
+        }
+        return true
+    }
+
+    /**
+     * `str.translate(table)`: each code point is looked up as `table[ord(c)]`;
+     * a missing entry (KeyError or IndexError) keeps it, None drops it, a str
+     * replaces it and an int is a code point.
+     */
+    private fun translate(s: String, table: Any?): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            i += Character.charCount(cp)
+            val mapped = try {
+                Ops.getItem(table, BigInteger.valueOf(cp.toLong()))
+            } catch (e: KeyError) {
+                sb.appendCodePoint(cp); continue
+            } catch (e: IndexError) {
+                sb.appendCodePoint(cp); continue
+            }
+            when (mapped) {
+                null -> {}
+                is String -> sb.append(mapped)
+                is Boolean, is BigInteger -> {
+                    val n = Py.asBigInt(mapped)!!
+                    if (n.signum() < 0 || n > BigInteger.valueOf(0x10FFFF))
+                        throw ValueError("character mapping must be in range(0x110000)")
+                    sb.appendCodePoint(n.toInt())
+                }
+                else -> throw TypeError("character mapping must return integer, None or str")
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * `str.maketrans(x[, y[, z]])`, a static method: reached as
+     * `str.maketrans` and `''.maketrans` alike ([getAttr]), the receiver
+     * ignored. One argument is a dict whose one-character str keys become
+     * code points; two equal-length strs map code point to code point; a
+     * third str lists code points to delete.
+     */
+    private val MAKETRANS: Impl = { _, args, kwargs, _ ->
+        positional("maketrans", 1, 3, args, kwargs)
+        if (args.size > 1 && args[1] !is String) throw TypeError("maketrans() argument 2 must be str, not ${Py.typeName(args[1])}")
+        if (args.size > 2 && args[2] !is String) throw TypeError("maketrans() argument 3 must be str, not ${Py.typeName(args[2])}")
+        val out = BoaDict()
+        if (args.size == 1) {
+            val d = args[0] as? BoaDict
+                ?: throw TypeError("if you give only one argument to maketrans it must be a dict")
+            for ((k, v) in d.entries()) when (k) {
+                is String -> {
+                    if (Str.len(k) != 1) throw ValueError("string keys in translate table must be of length 1")
+                    out.setItem(BigInteger.valueOf(k.codePointAt(0).toLong()), v)
+                }
+                is Boolean, is BigInteger -> out.setItem(k, v)
+                else -> throw TypeError("keys in translate table must be strings or integers")
+            }
+        } else {
+            val x = args[0] as? String
+                ?: throw TypeError("first maketrans argument must be a string if there is a second argument")
+            val xs = Str.cpArray(x)
+            val ys = Str.cpArray(args[1] as String)
+            if (xs.size != ys.size) throw ValueError("the first two maketrans arguments must have equal length")
+            for (k in xs.indices) out.setItem(BigInteger.valueOf(xs[k].toLong()), BigInteger.valueOf(ys[k].toLong()))
+            if (args.size > 2) for (cp in Str.cpArray(args[2] as String)) out.setItem(BigInteger.valueOf(cp.toLong()), null)
+        }
+        out
+    }
+
+    /** `str.maketrans` as CPython shows it: a method of the `str` type object. */
+    private fun maketrans(): BoaBoundMethod = BoaBoundMethod("maketrans", "type", Builtins.STR, MAKETRANS)
+
+    /**
+     * String methods: all of CPython 3.12's public `str` methods, with its
+     * results per *code point* ([Str]: lengths, widths, offsets and fill
+     * characters count code points, so astral characters pad and split
+     * whole) and its error messages, arity wording included (CPython mixes
+     * `find() takes at least 1 argument (0 given)`, `center expected at
+     * least 1 argument, got 0` and `str.zfill() takes exactly one argument
+     * (0 given)`, method by method).
      *
-     * Kotlin's string API disagrees with Python's on nearly every one of these,
-     * so almost nothing delegates directly: `split` with no separator collapses
-     * whitespace runs and drops the outer empties, `strip(chars)` removes any
-     * character in a set rather than a prefix, `join` takes the separator as
-     * its receiver, and the search methods return Boa ints (`BigInteger`), not
-     * Kotlin `Int`.
-     *
-     * Deferred, and raising `has no attribute` meanwhile: `format` (a
-     * formatting mini-language, and f-strings are absent too), `encode` (needs
-     * a bytes type), and the `is*` predicates beyond the three below.
-     *
-     * Keyword arguments are rejected throughout. CPython accepts them for a
-     * few of these (`split(sep=..., maxsplit=...)`); positional-only is the
-     * documented deviation.
+     * Keyword arguments are taken where CPython takes them (`split`,
+     * `rsplit`, `splitlines`, `expandtabs`, `encode`, `format`) and refused
+     * elsewhere with CPython's `str.x() takes no keyword arguments`.
+     * Unicode properties are Java's, which agree with CPython 3.12's; see
+     * [Str] for the one documented deviation (`isidentifier` on 24 rare code
+     * points).
      */
     private val strMethods: Map<String, Impl> = linkedMapOf(
 
@@ -605,150 +950,59 @@ object Methods {
         },
 
         // ── case ────────────────────────────────────────────────────────
-        "upper" to { recv, args, kwargs, _ ->
-            noArgs("str.upper", args, kwargs)
-            asStr(recv).uppercase()
-        },
-        "lower" to { recv, args, kwargs, _ ->
-            noArgs("str.lower", args, kwargs)
-            asStr(recv).lowercase()
-        },
-        "capitalize" to { recv, args, kwargs, _ ->
-            noArgs("str.capitalize", args, kwargs)
-            val s = asStr(recv)
-            if (s.isEmpty()) s
-            else {
-                // First *code point* titlecased (CPython 3.8+: 'ǆon' →
-                // 'ǅon', not 'Ǆon'), remainder lowercased. Char-wise
-                // uppercasing broke both the titlecase rule and astral
-                // cased letters ('𐐨bc' → '𐐀bc').
-                val first = s.codePointAt(0)
-                String(Character.toChars(Character.toTitleCase(first))) +
-                        s.substring(Character.charCount(first)).lowercase()
-            }
-        },
-        "title" to { recv, args, kwargs, _ ->
-            noArgs("str.title", args, kwargs)
-            // A character is title-cased when the one before it is not a
-            // letter, which is CPython's rule using "cased" characters —
-            // walked per code point so astral cased letters case correctly.
-            val sb = StringBuilder()
-            var prevIsLetter = false
-            val s = asStr(recv)
-            var i = 0
-            while (i < s.length) {
-                val cp = s.codePointAt(i)
-                sb.appendCodePoint(
-                    if (prevIsLetter) Character.toLowerCase(cp) else Character.toTitleCase(cp)
-                )
-                prevIsLetter = Character.isLetter(cp)
-                i += Character.charCount(cp)
-            }
-            sb.toString()
-        },
+        "upper" to caseMethod("upper", Str::upper),
+        "lower" to caseMethod("lower", Str::lower),
+        "casefold" to caseMethod("casefold", Str::casefold),
+        "swapcase" to caseMethod("swapcase", Str::swapcase),
+        "capitalize" to caseMethod("capitalize", Str::capitalize),
+        "title" to caseMethod("title", Str::title),
 
-        // ── trimming ────────────────────────────────────────────────────
-        "strip" to { recv, args, kwargs, _ ->
-            strArity("str.strip", 0, 1, args, kwargs)
+        // ── trimming and affixes ────────────────────────────────────────
+        "strip" to stripMethod("strip", left = true, right = true),
+        "lstrip" to stripMethod("lstrip", left = true, right = false),
+        "rstrip" to stripMethod("rstrip", left = false, right = true),
+        "removeprefix" to { recv, args, kwargs, _ ->
+            exactlyOne("str.removeprefix", args, kwargs)
             val s = asStr(recv)
-            val chars = args.getOrNull(0)
-            if (chars == null) s.trim()
-            else {
-                val set = requireStr(chars, "strip arg must be None or str")
-                cpStrip(s, set, left = true, right = true)
-            }
+            val p = clinicStr(args[0], "removeprefix() argument")
+            if (p.isNotEmpty() && Str.len(s) >= Str.len(p) && Str.sub(s, 0, Str.len(p)) == p)
+                Str.sub(s, Str.len(p), Str.len(s)) else s
         },
-        "lstrip" to { recv, args, kwargs, _ ->
-            strArity("str.lstrip", 0, 1, args, kwargs)
+        "removesuffix" to { recv, args, kwargs, _ ->
+            exactlyOne("str.removesuffix", args, kwargs)
             val s = asStr(recv)
-            val chars = args.getOrNull(0)
-            if (chars == null) s.trimStart()
-            else {
-                val set = requireStr(chars, "lstrip arg must be None or str")
-                cpStrip(s, set, left = true, right = false)
-            }
-        },
-        "rstrip" to { recv, args, kwargs, _ ->
-            strArity("str.rstrip", 0, 1, args, kwargs)
-            val s = asStr(recv)
-            val chars = args.getOrNull(0)
-            if (chars == null) s.trimEnd()
-            else {
-                val set = requireStr(chars, "rstrip arg must be None or str")
-                cpStrip(s, set, left = false, right = true)
-            }
+            val p = clinicStr(args[0], "removesuffix() argument")
+            val len = Str.len(s)
+            val pLen = Str.len(p)
+            if (p.isNotEmpty() && len >= pLen && Str.sub(s, len - pLen, len) == p) Str.sub(s, 0, len - pLen) else s
         },
 
         // ── splitting and joining ───────────────────────────────────────
-        "split" to { recv, args, kwargs, _ ->
-            strArity("str.split", 0, 2, args, kwargs)
-            val s = asStr(recv)
-            val sep = args.getOrNull(0)
-            val maxsplit = if (args.size > 1) asIndex(args[1]).toInt() else -1
-            val out = ArrayList<Any?>()
-
-            if (sep == null) {
-                // Whitespace mode: runs of whitespace are one separator, and
-                // leading and trailing whitespace produce no empty fields. So
-                // "".split() is [] where "".split(" ") is [""].
-                var i = 0
-                var splits = 0
-                while (i < s.length) {
-                    while (i < s.length && s[i].isWhitespace()) i++
-                    if (i >= s.length) break
-                    if (maxsplit >= 0 && splits >= maxsplit) {
-                        out.add(s.substring(i))
-                        break
-                    }
-                    val start = i
-                    while (i < s.length && !s[i].isWhitespace()) i++
-                    out.add(s.substring(start, i))
-                    splits++
-                }
-            } else {
-                val d = requireStr(sep, "must be str or None")
-                if (d.isEmpty()) throw ValueError("empty separator")
-                // Str.indexOf rather than Kotlin split: separators found at
-                // code-point boundaries only, and maxsplit counts splits
-                // performed, per CPython.
-                val dLen = Str.len(d)
-                val sLen = Str.len(s)
-                var i = 0
-                var splits = 0
-                while (maxsplit < 0 || splits < maxsplit) {
-                    val j = Str.indexOf(s, d, i, sLen)
-                    if (j < 0) break
-                    out.add(Str.sub(s, i, j))
-                    i = j + dLen
-                    splits++
-                }
-                out.add(Str.sub(s, i, sLen))
-            }
-            out
-        },
+        "split" to splitMethod("split", fromRight = false),
+        "rsplit" to splitMethod("rsplit", fromRight = true),
         "splitlines" to { recv, args, kwargs, _ ->
-            strArity("str.splitlines", 0, 1, args, kwargs)
+            clinicCount("splitlines", 1, args, kwargs)
+            val keepEnds = Py.truthy(Args("splitlines", listOf("keepends"), 0, args, kwargs)["keepends"] ?: false)
+            // Every line boundary CPython knows, with \r\n as one.
             val s = asStr(recv)
-            val keepEnds = args.getOrNull(0)?.let { Py.truthy(it) } ?: false
             val out = ArrayList<Any?>()
             var i = 0
             var lineStart = 0
             while (i < s.length) {
-                val c = s[i]
-                if (c == '\n' || c == '\r') {
-                    val breakLen = if (c == '\r' && i + 1 < s.length && s[i + 1] == '\n') 2 else 1
-                    out.add(
-                        if (keepEnds) s.substring(lineStart, i + breakLen)
-                        else s.substring(lineStart, i)
-                    )
+                val cp = s.codePointAt(i)
+                if (Str.isLineBreak(cp)) {
+                    val breakLen = if (cp == 0x0D && i + 1 < s.length && s[i + 1] == '\n') 2 else 1
+                    out.add(if (keepEnds) s.substring(lineStart, i + breakLen) else s.substring(lineStart, i))
                     i += breakLen
                     lineStart = i
-                } else i++
+                } else i += Character.charCount(cp)
             }
             // A trailing line break produces no final empty line.
             if (lineStart < s.length) out.add(s.substring(lineStart))
             out
         },
+        "partition" to partitionMethod("partition", fromRight = false),
+        "rpartition" to partitionMethod("rpartition", fromRight = true),
         "join" to { recv, args, kwargs, _ ->
             exactlyOne("str.join", args, kwargs)
             val sep = asStr(recv)
@@ -766,16 +1020,18 @@ object Methods {
 
         // ── searching and replacing ─────────────────────────────────────
         "replace" to { recv, args, kwargs, _ ->
-            strArity("str.replace", 2, 3, args, kwargs)
+            positional("replace", 2, 3, args, kwargs)
             val s = asStr(recv)
-            val old = requireStr(args[0], "replace() argument 1 must be str")
-            val new = requireStr(args[1], "replace() argument 2 must be str")
-            val count = if (args.size > 2) asIndex(args[2]).toInt() else -1
+            val old = clinicStr(args[0], "replace() argument 1")
+            val new = clinicStr(args[1], "replace() argument 2")
+            val count = if (args.size > 2) asIndex(args[2]).let {
+                if (it.bitLength() > 31) (if (it.signum() < 0) -1 else Int.MAX_VALUE) else it.toInt()
+            } else -1
 
             // One code-point loop for both the counted and uncounted
             // forms (negative count means replace all, as in CPython). An
             // empty pattern matches before every code point and at the end:
-            // "a\uD83D\uDE00b".replace("", "-") is "-a-\uD83D\uDE00-b-",
+            // "a😀b".replace("", "-") is "-a-😀-b-",
             // never a split surrogate pair.
             val sLen = Str.len(s)
             val sb = StringBuilder()
@@ -803,32 +1059,19 @@ object Methods {
                 sb.toString()
             }
         },
-        "find" to { recv, args, kwargs, _ ->
-            strArity("str.find", 1, 3, args, kwargs)
-            val s = asStr(recv)
-            val sub = requireStr(args[0], "must be str")
-            val (start, end, inRange) = cpBounds(s, args, 1)
-            val idx = if (!inRange) -1 else Str.indexOf(s, sub, start, end)
-            BigInteger.valueOf(idx.toLong())
-        },
-        "index" to { recv, args, kwargs, _ ->
-            strArity("str.index", 1, 3, args, kwargs)
-            val s = asStr(recv)
-            val sub = requireStr(args[0], "must be str")
-            val (start, end, inRange) = cpBounds(s, args, 1)
-            val idx = if (!inRange) -1 else Str.indexOf(s, sub, start, end)
-            if (idx < 0) throw ValueError("substring not found")
-            BigInteger.valueOf(idx.toLong())
-        },
+        "find" to findMethod("find", fromRight = false, raises = false),
+        "index" to findMethod("index", fromRight = false, raises = true),
+        "rfind" to findMethod("rfind", fromRight = true, raises = false),
+        "rindex" to findMethod("rindex", fromRight = true, raises = true),
         "count" to { recv, args, kwargs, _ ->
-            strArity("str.count", 1, 3, args, kwargs)
+            findArity("count", args, kwargs)
             val s = asStr(recv)
             val sub = requireStr(args[0], "must be str")
             val (start, end, inRange) = cpBounds(s, args, 1)
             BigInteger.valueOf((if (!inRange) 0 else countIn(s, sub, start, end)).toLong())
         },
         "startswith" to { recv, args, kwargs, _ ->
-            strArity("str.startswith", 1, 3, args, kwargs)
+            findArity("startswith", args, kwargs)
             val s = asStr(recv)
             val candidates = affixCandidates(args[0], "startswith")
             val (start, end, inRange) = cpBounds(s, args, 1)
@@ -840,7 +1083,7 @@ object Methods {
             }
         },
         "endswith" to { recv, args, kwargs, _ ->
-            strArity("str.endswith", 1, 3, args, kwargs)
+            findArity("endswith", args, kwargs)
             val s = asStr(recv)
             val candidates = affixCandidates(args[0], "endswith")
             val (start, end, inRange) = cpBounds(s, args, 1)
@@ -849,30 +1092,44 @@ object Methods {
                 end - pLen >= start && Str.sub(s, end - pLen, end) == p
             }
         },
+        "translate" to { recv, args, kwargs, _ ->
+            exactlyOne("str.translate", args, kwargs)
+            translate(asStr(recv), args[0])
+        },
+        "maketrans" to MAKETRANS,
 
         // ── predicates ──────────────────────────────────────────────────
-        // All three are false for the empty string, matching CPython.
-        "isdigit" to { recv, args, kwargs, _ ->
-            noArgs("str.isdigit", args, kwargs)
-            val s = asStr(recv)
-            s.isNotEmpty() && allCodePoints(s) { Character.isDigit(it) }
-        },
-        "isalpha" to { recv, args, kwargs, _ ->
-            noArgs("str.isalpha", args, kwargs)
-            val s = asStr(recv)
-            s.isNotEmpty() && allCodePoints(s) { Character.isLetter(it) }
-        },
-        "isspace" to { recv, args, kwargs, _ ->
-            noArgs("str.isspace", args, kwargs)
-            val s = asStr(recv)
-            s.isNotEmpty() && s.all { it.isWhitespace() }
-        },
+        // False for the empty string, except isascii and isprintable.
+        "isalpha" to predicate("isalpha") { s -> allCodePoints(s, Str::isAlpha) },
+        "isalnum" to predicate("isalnum") { s -> allCodePoints(s, Str::isAlnum) },
+        "isdecimal" to predicate("isdecimal") { s -> allCodePoints(s, Str::isDecimal) },
+        "isdigit" to predicate("isdigit") { s -> allCodePoints(s, Str::isDigit) },
+        "isnumeric" to predicate("isnumeric") { s -> allCodePoints(s, Str::isNumeric) },
+        "isspace" to predicate("isspace") { s -> allCodePoints(s, Str::isSpace) },
+        "isascii" to predicate("isascii") { s -> s.all { it.code < 0x80 } },
+        "isprintable" to predicate("isprintable") { s -> s.isEmpty() || allCodePoints(s, Py::printable) },
+        "isidentifier" to predicate("isidentifier", ::isIdentifier),
+        "islower" to predicate("islower") { s -> caseCheck(s, lower = true) },
+        "isupper" to predicate("isupper") { s -> caseCheck(s, lower = false) },
+        "istitle" to predicate("istitle", ::isTitle),
 
-        // ── padding ─────────────────────────────────────────────────────
+        // ── padding and tabs ────────────────────────────────────────────
+        "center" to { recv, args, kwargs, _ ->
+            positional("center", 1, 2, args, kwargs)
+            pad(asStr(recv), ssize(args[0]), fillChar(args), '^')
+        },
+        "ljust" to { recv, args, kwargs, _ ->
+            positional("ljust", 1, 2, args, kwargs)
+            pad(asStr(recv), ssize(args[0]), fillChar(args), '<')
+        },
+        "rjust" to { recv, args, kwargs, _ ->
+            positional("rjust", 1, 2, args, kwargs)
+            pad(asStr(recv), ssize(args[0]), fillChar(args), '>')
+        },
         "zfill" to { recv, args, kwargs, _ ->
             exactlyOne("str.zfill", args, kwargs)
             val s = asStr(recv)
-            val width = asIndex(args[0]).toInt()
+            val width = ssize(args[0])
             val len = Str.len(s)
             if (len >= width) s
             else {
@@ -881,12 +1138,46 @@ object Methods {
                 val sign = if (s.isNotEmpty() && (s[0] == '+' || s[0] == '-')) s.substring(0, 1) else ""
                 sign + "0".repeat(width - len) + s.substring(sign.length)
             }
+        },
+        "expandtabs" to { recv, args, kwargs, _ ->
+            clinicCount("expandtabs", 1, args, kwargs)
+            val p = Args("expandtabs", listOf("tabsize"), 0, args, kwargs)
+            val tabsize = if (p.has("tabsize")) ssize(p["tabsize"]) else 8
+            // Columns count code points; only \n and \r start a new line.
+            val s = asStr(recv)
+            val sb = StringBuilder(s.length)
+            var column = 0
+            var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i)
+                i += Character.charCount(cp)
+                if (cp == '\t'.code) {
+                    if (tabsize > 0) {
+                        val n = tabsize - column % tabsize
+                        for (k in 0 until n) sb.append(' ')
+                        column += n
+                    }
+                } else {
+                    sb.appendCodePoint(cp)
+                    column++
+                    if (cp == '\n'.code || cp == '\r'.code) column = 0
+                }
+            }
+            sb.toString()
+        },
+
+        // ── formatting ──────────────────────────────────────────────────
+        "format" to { recv, args, kwargs, _ -> StrFormat.format(asStr(recv), args, kwargs) },
+        "format_map" to { recv, args, kwargs, _ ->
+            exactlyOne("str.format_map", args, kwargs)
+            StrFormat.formatMap(asStr(recv), args[0])
         }
     )
 
     /** The method names a builtin value answers to, for `dir()`. */
     fun publicNames(receiver: Any?): List<String> = tableFor(receiver)?.keys?.toList() ?: emptyList()
 
+    /** The method table for a receiver, or null when its type has none (yet). */
     private fun tableFor(receiver: Any?): Map<String, Impl>? = when (receiver) {
         is BoaTuple -> tupleMethods
         is MutableList<*> -> listMethods
@@ -983,6 +1274,8 @@ object Methods {
         }
         if (receiver is BoaType && name == "__name__") return receiver.name
         if (receiver === Builtins.BYTES && name == "fromhex") return BoaBytes.FROMHEX
+        // A static method: `str.maketrans` and `''.maketrans` are the same.
+        if ((receiver === Builtins.STR || receiver is String) && name == "maketrans") return maketrans()
         if (receiver === BoaPath.PATH_TYPE || receiver === BoaPath.POSIX_TYPE || receiver === BoaPath.WINDOWS_TYPE) {
             val a = BoaPath.classAttribute(name)
             if (a !== PyObject.NO_ATTR) return a

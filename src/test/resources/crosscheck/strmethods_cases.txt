@@ -1,0 +1,592 @@
+#===
+s = 'Hello, World'
+s.upper()
+s.lower()
+s.swapcase()
+s.casefold()
+s.title()
+s.capitalize()
+'hello world'.title()
+"they're bill's friends".title()
+'ǆǆ ǆ'.title()
+'中a1b'.title()
+'ﬃx'.capitalize()
+'aBC dEF'.capitalize()
+'ß'.upper()
+'ß'.title()
+'ß'.casefold()
+'Straße ẞ ı İ ꭰ'.casefold()
+'Straße'.swapcase()
+'İ'.lower()
+'ŉ'.title()
+'ᾳ ᾲ'.title()
+#===
+'ΑΣ'.lower()
+'Σ'.lower()
+'ΑΣ Α'.lower()
+'ΑΣΑ'.lower()
+'Α.Σ'.lower()
+'ΑΣ.'.lower()
+"Α'Σ'".lower()
+'aΣ'.swapcase()
+'ΑΣ ΑΣ'.title()
+'ΑΣ'.capitalize()
+'ΣΑΣ'.casefold()
+#===
+'a😀b'.upper()
+'😀'.title()
+'𐐨bc'.capitalize()
+'𐐀𐐨'.swapcase()
+'𐐀'.lower()
+'𐐨'.casefold()
+'x𐐨y'.istitle()
+'𐐀𐐨'.istitle()
+#===
+''.isalpha(), ''.isalnum(), ''.isdecimal(), ''.isdigit(), ''.isnumeric(), ''.isspace()
+''.isascii(), ''.isprintable(), ''.isidentifier(), ''.islower(), ''.isupper(), ''.istitle()
+'abc'.isalpha(), 'ab1'.isalpha(), 'é'.isalpha(), '𐐨'.isalpha(), '😀'.isalpha()
+'a1'.isalnum(), 'a 1'.isalnum(), '²'.isalnum(), '½'.isalnum()
+'123'.isdecimal(), '٣'.isdecimal(), '²'.isdecimal(), '𝟘'.isdecimal()
+'²'.isdigit(), '①'.isdigit(), '½'.isdigit(), '𝟘'.isdigit()
+'½'.isnumeric(), '三'.isnumeric(), 'Ⅻ'.isnumeric(), '一二三'.isnumeric(), 'x'.isnumeric()
+' \t\n'.isspace(), '\x85'.isspace(), '\xa0'.isspace(), '​'.isspace(), '\x1c'.isspace()
+'abc'.isascii(), 'é'.isascii(), '\x7f'.isascii()
+'abc'.isprintable(), '\n'.isprintable(), '\xa0'.isprintable(), '😀'.isprintable(), '​'.isprintable()
+'_a1'.isidentifier(), '1a'.isidentifier(), 'é'.isidentifier(), 'a-b'.isidentifier(), 'class'.isidentifier()
+'abc'.islower(), 'aBc'.islower(), 'a1'.islower(), '1'.islower(), 'ǅ'.islower()
+'ABC'.isupper(), 'A1'.isupper(), 'AbC'.isupper(), 'ǅ'.isupper()
+'Ab Cd'.istitle(), 'AB'.istitle(), 'A1b'.istitle(), 'ǅa'.istitle(), 'A b'.istitle(), 'They\'Re'.istitle()
+#===
+'abc'.center(9)
+'abc'.center(9, '*')
+'abc'.center(6, '*')
+'ab'.center(5)
+'a'.center(4)
+'abc'.center(2)
+'abc'.ljust(6, '.')
+'abc'.rjust(6, '.')
+'abc'.ljust(-1)
+'😀'.center(5, '*')
+'a'.center(5, '😀')
+'a😀'.ljust(4, '😀')
+'a😀'.rjust(4)
+'42'.zfill(5)
+'-42'.zfill(5)
+'+42'.zfill(5)
+'-'.zfill(3)
+''.zfill(3)
+'😀'.zfill(3)
+'abc'.zfill(2)
+#===
+'a'.center()
+'a'.center(1, 2, 3)
+'a'.center('x')
+'a'.center(5, 1)
+'a'.center(5, 'ab')
+'a'.center(5, '')
+'a'.center(width=5)
+'a'.ljust(5, None)
+'a'.rjust(2.0)
+'a'.zfill()
+'a'.zfill(5, 6)
+'a'.zfill('x')
+'a'.zfill(width=5)
+'a'.ljust(2**70)
+#===
+'a\tb'.expandtabs()
+'a\tbc\td\n\tx\r\ty'.expandtabs()
+'a\tb'.expandtabs(4)
+'a\tb'.expandtabs(tabsize=2)
+'a\tb'.expandtabs(0)
+'a\tb'.expandtabs(-1)
+'😀\tb'.expandtabs(4)
+'\t'.expandtabs(3)
+'a\tb'.expandtabs(1, 2)
+'a\tb'.expandtabs('x')
+'a\tb'.expandtabs(tabsize=4.0)
+'a\tb'.expandtabs(foo=1)
+'a\tb'.expandtabs(4, tabsize=4)
+#===
+'abcbd'.partition('b')
+'abcbd'.rpartition('b')
+'abc'.partition('x')
+'abc'.rpartition('x')
+'a😀b😀c'.partition('😀')
+'a😀b😀c'.rpartition('😀')
+'k=v=w'.partition('=')
+'a'.partition('')
+'a'.partition(1)
+'a'.rpartition(None)
+'a'.partition()
+'a'.partition('a', 'b')
+#===
+'abc'.removeprefix('ab')
+'abc'.removesuffix('bc')
+'abc'.removeprefix('')
+'abc'.removesuffix('x')
+'😀a'.removeprefix('😀')
+'a😀'.removesuffix('😀')
+'abc'.removeprefix('abcd')
+'a'.removeprefix()
+'a'.removeprefix(1)
+'a'.removesuffix(None)
+#===
+'  a  b  c  '.split()
+'  a  b  c  '.split(None, 1)
+'  a  b  c  '.rsplit()
+'  a  b  c  '.rsplit(None, 1)
+'a,b,,c'.split(',')
+'a,b,,c'.rsplit(',', 2)
+'a,b,,c'.split(',', 0)
+'a b c'.split(maxsplit=1)
+'a b c'.rsplit(maxsplit=1)
+'a-b-c'.rsplit(sep='-', maxsplit=1)
+'a-b-c'.split('-', -1)
+''.split()
+''.rsplit()
+''.split(',')
+''.rsplit(',')
+'   '.split(None, 0)
+'  a b '.split(None, 0)
+'  a b '.rsplit(None, 0)
+'\x85a b\x1cc'.split()
+'a\xa0b'.split()
+'a😀b😀c'.rsplit('😀', 1)
+'a😀b'.split()
+#===
+'a b'.split(1)
+'a b'.rsplit(1)
+'a b'.split('')
+'a b'.rsplit('')
+'a b'.split(' ', 'x')
+'a b'.split(' ', 1, 2)
+'a b'.rsplit(' ', 1, 2)
+'a b'.split(foo=1)
+'a b'.split(' ', sep=' ')
+'a b'.split(maxsplit=1.5)
+#===
+'a\nb\r\nc\rd'.splitlines()
+'a\nb\r\n'.splitlines(True)
+'a\nb\r\n'.splitlines(keepends=True)
+'a\x0bb\x0cc\x1cd\x1de\x1ef\x85g h i'.splitlines()
+''.splitlines()
+'\n'.splitlines()
+'a\n\nb'.splitlines()
+'a\nb'.splitlines(keepends='x')
+'a\nb'.splitlines(True, 1)
+'a\nb'.splitlines(foo=1)
+#===
+'  a  '.strip()
+'\x85 a \x1f\xa0'.strip()
+'\x85 a \x1f'.lstrip()
+'\x85 a \x1f'.rstrip()
+'xxaxx'.strip('x')
+'xyaxy'.lstrip('yx')
+'😀a😀'.strip('😀')
+'a'.strip(None)
+'a'.strip(1)
+'a'.strip('a', 'b')
+'a'.strip(chars='a')
+#===
+'abcabc'.find('b')
+'abcabc'.rfind('b')
+'abcabc'.rfind('b', 0, 4)
+'abcabc'.rfind('b', -2)
+'abc'.rfind('')
+'abc'.rfind('', 1, 2)
+'abc'.rfind('', 4)
+'abc'.rindex('c')
+'abc'.rindex('x')
+'a😀b😀'.rfind('😀')
+'a😀b😀'.rindex('b')
+'abc'.find('a', None, None)
+'a'.find()
+'a'.rfind()
+'a'.rindex('a', 1, 2, 3)
+'a'.count()
+'a'.startswith()
+'a'.endswith('a', 1, 2, 3)
+'a'.find(x=1)
+'abc'.rfind(1)
+#===
+'abc'.replace('b', 'x')
+'aaa'.replace('a', 'b', 2)
+'abc'.replace('', '-')
+'a'.replace()
+'a'.replace('a', 'b', 1, 2)
+'a'.replace('a', 'b', count=1)
+'a'.replace(None, 'x')
+'a'.replace('a', 1)
+#===
+'abc'.translate({97: 'x', 98: None, 99: 100})
+'abc'.translate({97: '😀'})
+'a😀b'.translate({0x1F600: 'smile'})
+'abc'.translate('xyz')
+'abc'.translate([None, 'x'])
+'abc'.translate({})
+'abc'.translate({97: 1.5})
+'abc'.translate({97: 0x110000})
+'abc'.translate({97: -1})
+'abc'.translate({97: b'x'})
+'abc'.translate(1)
+'a'.translate()
+t = str.maketrans('ab', 'xy', 'c')
+t
+'abcabc'.translate(t)
+str.maketrans({'a': 1, 98: 'x'})
+''.maketrans('a', 'b')
+str.maketrans('😀', 'a')
+str.maketrans()
+str.maketrans(1)
+str.maketrans({'ab': 1})
+str.maketrans({1.5: 1})
+str.maketrans('ab', 'c')
+str.maketrans('ab', 1)
+str.maketrans(1, 'a')
+str.maketrans('a', 'b', 1)
+str.maketrans('a', 'b', 'c', 'd')
+str.maketrans(x='a')
+callable(str.maketrans), callable(''.maketrans)
+#===
+'{} {}'.format(1, 'a')
+'{0} {1} {0}'.format('x', 'y')
+'{name} is {age}'.format(name='Ann', age=7)
+'{0[0]} {0[1]}'.format([10, 20])
+'{d[key]} {d[1]}'.format(d={'key': 'v', 1: 'one'})
+'{0[k]}'.format({'k': 5})
+'{x.start} {x.stop}'.format(x=range(2, 9))
+'{!r} {!s} {!a}'.format('é', 'é', 'é')
+'{0!r:>8}'.format('a')
+'{{}} {{{0}}}'.format(7)
+'{:>8.3f}'.format(3.14159)
+'{:{width}.{prec}f}'.format(3.14159, width=10, prec=2)
+'{:{}{}}'.format(42, '>', 6)
+'{0:{1}}'.format('a', 5)
+'{:,}'.format(1234567)
+'{:_x}'.format(0xdeadbeef)
+'{:08.3f}|{:<6}|{:^7}|{:+d}'.format(-1.5, 'ab', 'mid', 3)
+'{:%}'.format(0.25)
+'{:e}'.format(12345.678)
+'{0}{1}{0}'.format('ab', '😀')
+'{:😀^7}'.format('x')
+'{}'.format(None)
+'{:}'.format([1, 2])
+'{0[1]}'.format('a😀b')
+'{0[-1]}'.format({'-1': 'neg'})
+''.format()
+'plain'.format(1, x=2)
+#===
+'{0} {}'.format(1, 2)
+'{} {0}'.format(1, 2)
+'{1}'.format(1)
+'{}'.format()
+'{:{}}'.format(1)
+'{name}'.format()
+'{name}'.format(x=1)
+'}'.format()
+'a } b'.format()
+'{'.format()
+'x {'.format()
+'{0'.format(1)
+'{0!'.format(1)
+'{0!r'.format(1)
+'{0!x}'.format(1)
+'{0!rx}'.format(1)
+'{0:'.format(1)
+'{0:{1}'.format(1, 2)
+'{a{b}'.format()
+'{0[}'.format(1)
+'{0.}'.format(1)
+'{0[]}'.format([1])
+'{0[0]x}'.format([1])
+'{0.nope}'.format(1)
+'{0[5]}'.format([1])
+'{0[a]}'.format([1])
+'{0[0]}'.format(5)
+'{:{:{}}}'.format(1, 2, 3)
+'{0!😀}'.format(1)
+'{:d}'.format('a')
+'{:s}'.format(1)
+'{:>5}'.format(None)
+'{:x}'.format(1.5)
+'{99999999999999999999}'.format(1)
+#===
+'{a} and {b}'.format_map({'a': 1, 'b': 2})
+'{0[x]}'.format_map({0: 1})
+'{a[0]}'.format_map({'a': 'xyz'})
+'{a:>{w}}'.format_map({'a': 'q', 'w': 4})
+'{a}'.format_map({})
+'{0}'.format_map({})
+'{}'.format_map({})
+'{a}'.format_map(5)
+'{a}'.format_map([1])
+'abc'.format_map()
+'{a}'.format_map({'a': 1}, 2)
+'{a}'.format_map(mapping={})
+#===
+class P:
+    def __init__(self, x):
+        self.x = x
+    def __repr__(self):
+        return f'P({self.x})'
+    def __str__(self):
+        return f'<{self.x}>'
+    def __format__(self, spec):
+        return f'[{self.x}:{spec}]'
+
+p = P(3)
+'{}'.format(p)
+'{:>5}'.format(p)
+'{!s}'.format(p)
+'{!r:>8}'.format(p)
+'{0.x}'.format(p)
+'%s %r' % (p, p)
+'%s' % p
+'{:{}}'.format(p, 'abc')
+f'{p:>5}' == '{:>5}'.format(p) == format(p, '>5')
+#===
+class Q:
+    pass
+
+q = Q()
+'{}'.format(q) == str(q) == format(q, '') == f'{q}'
+'{:>5}'.format(q)
+'%s' % q == str(q)
+#===
+x = 3.14159
+f'{x:>8.3f}' == '{:>8.3f}'.format(x) == format(x, '>8.3f')
+f'{x:.2e}' == '{:.2e}'.format(x) == '%.2e' % x
+'{:.2f} {:.2f} {:.2f}'.format(2.675, 0.125, 0.375)
+'{:.1f} {:.0f} {:.0f} {:.0f}'.format(0.05, 0.5, 1.5, 2.5)
+'{} {} {}'.format(0.1, 1e16, 1e-5)
+'{:.3} {:.3} {:.0} {:.0}'.format(1234.5, 0.0001234, 1.5, 0.5)
+'{:g} {:g} {:g} {:g}'.format(100000.0, 1000000.0, 0.0001, 0.00001)
+'{:#g} {:#.0f} {:#.0e} {:#x}'.format(1.0, 2.5, 1.5, 255)
+'{:n} {:n} {:n}'.format(1234567, 1234.5, 1e20)
+'{:z.1f} {:z.1f} {:+z.0f}'.format(-0.04, 0.04, -0.0)
+'{:.2f} {:f} {:e} {:%}'.format(float('inf'), float('-inf'), float('nan'), float('inf'))
+'{:010} {:<6} {:+}'.format(float('inf'), float('nan'), float('inf'))
+'{:F} {:E} {:G}'.format(float('inf'), 1.5, 1e-10)
+'{:.100f}'.format(0.1)
+'{:.60g}'.format(0.1)
+'{:f}'.format(1e22)
+'{:.0f}'.format(1e300)
+'{:.17e}'.format(0.1)
+'{:,.2f} {:_.1f} {:010,.1f}'.format(1234567.891, 12345.678, 1234.5)
+'{:%} {:.0%} {:.1%}'.format(1, 0.5, 1e-7)
+'{:e} {:f} {:g}'.format(5, 5, 5)
+'{:f}'.format(10**400)
+'{:e}'.format(True)
+#===
+'{:d} {:5d} {:<5d}| {:^5d} {:=+5d}'.format(42, 42, 42, 42, 42)
+'{:05d} {:05d} {:0>5} {:0<5} {:x<8}'.format(42, -42, -5, 7, 1)
+'{:b} {:o} {:x} {:X} {:#b} {:#o} {:#x} {:#X}'.format(10, 10, 255, 255, 10, 10, 255, 255)
+'{:#010x} {:#010b} {:+#x} {:#x}'.format(255, 5, 255, -255)
+'{:,} {:_} {:08,} {:010,} {:,d}'.format(1234567, 1234567, 1234, 1234, -1234567)
+'{:_x} {:_b} {:#_x} {:010_x} {:#012_x}'.format(0xabcdef, 255, 0xabcdef, 0xabcdef, 0xabcdef)
+'{:c} {:c} {:5c}|'.format(65, 0x1F600, 66)
+'{:} {:d} {:x} {:>3}'.format(True, True, True, True)
+'{:n} {:n}'.format(1234567, -5)
+'{:=^5} {:^=5}'.format(1, 1)
+'{:٣}|'.format(1)
+#===
+format(1, '.2')
+format(1, '.2d')
+format(1, '.')
+format(1.0, '.')
+format(1, 'z')
+format(1, ',_')
+format(1, '_,')
+format(1, ',x')
+format(1, ',b')
+format(1, ',n')
+format(1.5, '_n')
+format(65, '+c')
+format(65, '#c')
+format(65, ',c')
+format(65, '.2c')
+format(-1, 'c')
+format(0x110000, 'c')
+format(2**64, 'c')
+format(1, 'abc')
+format(1, 'q')
+format(1.0, 'q')
+format(1.5, 'd')
+format(True, 's')
+format(True, 'abc')
+format(1, '99999999999999999999')
+format(1.5, '.99999999999999999999f')
+format(1.5, 'z+.1f')
+format(10**400, 'e')
+format(1, '5.')
+#===
+format('abc', '>6')
+format('abc', '^7')
+format('abc', '*<6')
+format('abc', '.2')
+format('abc', '6.2')
+format('abc', '05')
+format('abc', '.0')
+format('a😀bc', '.2')
+format('😀', '^5')
+format('a', '😀>3')
+format('a', '=5')
+format('a', '0=5')
+format('a', '+5')
+format('a', ' 5')
+format('a', '-5')
+format('a', 'z5')
+format('a', '#5')
+format('a', ',')
+format('a', '_')
+format('a', ',d')
+format('a', 'd')
+format('a', 'q')
+format('a', '5.s')
+format(None, '')
+format(None, '>5')
+format([1], '')
+format([1], 's')
+format(b'x', '>3')
+format((1,), '')
+#===
+'%d %s' % (1, 'a')
+'%s' % 5
+'%s' % 'x'
+'%(name)s is %(age)d' % {'name': 'Ann', 'age': 7}
+'%i %u %d' % (3, 4, -5)
+'%x %X %o %#x %#X %#o' % (255, 255, 8, 255, 255, 8)
+'%#5x|%-#8x|%#08x|%#.5x' % (255, 255, 255, 255)
+'%x %#x' % (-255, -255)
+'%+d % d %05d %-5d| % 05d|%-05d|' % (5, 5, -5, 5, 3, 3)
+'%.3d|%5.3d|%-6.3x|' % (5, -5, 255)
+'%e %E %f %F %g %G' % (1.5, 1.5, 1.5, 1.5, 1.5, 1.5)
+'%.0e %.0f %.0g %#.0f %#.0e %#g' % (1.5, 2.5, 1.5, 2.5, 1.5, 1.0)
+'%010.3f|%-10.3f|%+.2e' % (-3.14159, 3.14159, 12345.678)
+'%f %F %e %g' % (float('inf'), float('-inf'), float('nan'), float('inf'))
+'%05f|%-6f|%+f' % (float('inf'), float('nan'), float('inf'))
+'%+05.1f|%.1f' % (-0.0, -0.04)
+'%.2f %.2f' % (2.675, 0.125)
+'%.3g %g %g %g %g %#g' % (1234567, 100000, 1000000, 0.0001, 0.00001, 0.0001)
+'%.100f' % 0.1
+'%.17e' % 0.1
+'%e %g %f' % (5, True, 2**70)
+'%d %d %d %d' % (2.9, -2.9, True, 5.0)
+'%r %a %s' % ('é', 'é', 'é')
+'%a' % '😀\x00'
+'%.2s|%5.1s|%-4s|' % ('abc', 'xyz', 'q')
+'%5s|%-5s|%.1s' % ('😀', '😀', '😀a')
+'%c%c%c' % (65, '😀', 0x1F600)
+'%5c|%-3c|' % ('x', 66)
+'%hd %ld %Lf' % (1, 2, 3.0)
+'%*d|%-*d|%*d|' % (5, 1, 5, 1, -5, 1)
+'%*.*f|%.*f' % (10, 2, 3.14159, -2, 1.5)
+'%s %s' % ([1, 2], {1: 2})
+'%s' % ((1, 2),)
+'%s' % [1, 2]
+'%s %(a)s' % {'a': 1}
+'%(x(y))s %()s' % {'x(y)': 3, '': 4}
+'%(a)s%%' % {'a': 1}
+'%d%%' % 50
+'100%%' % ()
+'%s' % None
+'%s' % b'x'
+'%r' % b'x'
+'abc' % ()
+'abc' % []
+'abc' % {}
+'abc' % b'x'
+'abc' % range(3)
+'%s' % {'a': 1}
+'%(a)s' % {'a': 1, 'b': 2}
+s = 'x=%d'
+s %= 5
+s
+#===
+'ab' % 1
+'abc' % (1,)
+'abc' % 'x'
+'%s' % ()
+'%s' % (1, 2)
+'%s %s' % (1,)
+'%%' % 5
+'%d' % 'x'
+'%i' % '5'
+'%d' % None
+'%f' % 'x'
+'%e' % 'a'
+'%g' % None
+'%x' % 2.5
+'%o' % 'a'
+'%X' % 1.0
+'%y' % 1
+'%y' % ()
+'%z' % 1
+'%é' % 1
+'%😀' % 1
+'ab%\x01' % 1
+'%5%' % ()
+'%5%' % (1,)
+'%(a)s' % 5
+'%(a)s' % (1,)
+'%(a' % {'a': 1}
+'%(a)s' % {}
+'%(a)s' % [1]
+'%(a)d' % {'a': 'x'}
+'%(a)s %(b)s' % {'a': 1}
+'%(a)*d' % {'a': 5}
+'%(a)s %s' % {'a': 1}
+'%(a)%' % {}
+'%' % ()
+'%5' % 1
+'%.' % 1
+'%s%' % 1
+'%s %' % (1,)
+'%*d' % ('a', 1)
+'%*d' % (5,)
+'%*s' % (2.0, 'x')
+'%c' % 'ab'
+'%c' % ''
+'%c' % 2.5
+'%c' % -1
+'%c' % 0x110000
+'%d' % float('inf')
+'%d' % float('nan')
+'%f' % 10**400
+'%.2147483648f' % 1.0
+'%99999999999999999999d' % 1
+#===
+b'%d' % 5
+b'%s|%b' % (b'ab', b'cd')
+b'%5s|%-5s|%.1s' % (b'ab', b'cd', b'xyz')
+b'%x %#o %+d %05.1f %e' % (255, 8, 3, 2.5, 1.5)
+b'%r %a' % ('é', 'é')
+b'%r' % b'x'
+b'%c%c' % (65, b'B')
+b'%(a)s' % {b'a': b'x'}
+b'%i%%' % 5
+b'%05s|%-05d|' % (b'a', 3)
+b'%*d' % (3, 1)
+b'ab' % []
+b'ab' % {}
+b'%s' % 'ab'
+b'%b' % 5
+b'%s' % [1]
+b'%c' % 256
+b'%c' % -1
+b'%c' % b'AB'
+b'%c' % 'A'
+b'%c' % 2.5
+b'%y' % 1
+b'%5%' % ()
+b'%5%' % (1,)
+b'ab' % 1
+b'ab' % 'x'
+b'ab' % b'x'
+b'%(a)s' % {'a': b'x'}
+b'%(a)s' % 5
+b'%s %s' % (b'a',)
+b'%d' % 'x'
+b'%f' % 'x'
+b'%' % ()
+b'%(a)%' % {}

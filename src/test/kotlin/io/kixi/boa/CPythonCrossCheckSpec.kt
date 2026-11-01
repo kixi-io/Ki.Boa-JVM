@@ -150,6 +150,12 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("unpacking_cases.txt")) shouldBe load("unpacking_expected.txt")
     }
 
+    test("str methods suite (every str method, str.format, format_map, format specs, % on str and bytes) matches CPython 3.12") {
+        val actual = boaReplOutput(load("strmethods_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "strmethods.txt").writeText(actual) }
+        actual shouldBe load("strmethods_expected.txt")
+    }
+
     test("foundations suite (exceptions, try, with, raise, assert, import, math) matches CPython 3.12") {
         boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
     }

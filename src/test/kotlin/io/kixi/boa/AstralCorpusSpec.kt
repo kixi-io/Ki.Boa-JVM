@@ -15,7 +15,7 @@ import io.kotest.matchers.shouldBe
  * guards from review issue #1.
  *
  * Every expected value below was probed against CPython 3.12.3 and is
- * byte-exact, with two pinned documented deviations noted inline. The corpus
+ * byte-exact (the str % deviation once pinned here is gone: str % formats). The corpus
  * leans on `😀` (U+1F600, a surrogate pair in UTF-16), `𐐨`/`𐐀` (Deseret, an
  * astral cased letter), `𝟘` (U+1D7D8, an astral digit), and `\uffff` (a BMP
  * char that Java's char order sorts *above* surrogate pairs) — exactly the
@@ -54,12 +54,9 @@ class AstralCorpusSpec : FunSpec({
             boa.err("None ** 2") shouldBe
                     "TypeError: unsupported operand type(s) for ** or pow(): 'NoneType' and 'int'"
         }
-        test("str %% is a pinned documented deviation until %-formatting lands") {
-            // CPython formats ("not all arguments converted during string
-            // formatting"); Boa has no str.__mod__ yet and reports the
-            // honest unsupported-operand error. See Ops.checkedNumeric.
+        test("str % formats, so a stray value is CPython's formatting error") {
             boa.err("'ab' % 1") shouldBe
-                    "TypeError: unsupported operand type(s) for %: 'str' and 'int'"
+                    "TypeError: not all arguments converted during string formatting"
         }
     }
 

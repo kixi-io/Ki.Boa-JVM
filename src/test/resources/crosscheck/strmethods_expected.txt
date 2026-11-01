@@ -1,0 +1,572 @@
+=== case 0 ===
+'HELLO, WORLD'
+'hello, world'
+'hELLO, wORLD'
+'hello, world'
+'Hello, World'
+'Hello, world'
+'Hello World'
+"They'Re Bill'S Friends"
+'ǅǆ ǅ'
+'中A1B'
+'Ffix'
+'Abc def'
+'SS'
+'Ss'
+'ss'
+'strasse ss ı i̇ Ꭰ'
+'sTRASSE'
+'i̇'
+'ʼN'
+'ᾼ Ὰͅ'
+=== case 1 ===
+'ας'
+'σ'
+'ας α'
+'ασα'
+'α.ς'
+'ας.'
+"α'ς'"
+'Aς'
+'Ας Ας'
+'Ας'
+'σασ'
+=== case 2 ===
+'A😀B'
+'😀'
+'𐐀bc'
+'𐐨𐐀'
+'𐐨'
+'𐐨'
+False
+True
+=== case 3 ===
+(False, False, False, False, False, False)
+(True, True, False, False, False, False)
+(True, False, True, True, False)
+(True, False, True, True)
+(True, True, False, True)
+(True, True, False, True)
+(True, True, True, True, False)
+(True, True, True, False, True)
+(True, False, True)
+(True, False, False, True, False)
+(True, False, True, False, True)
+(True, False, True, False, False)
+(True, True, False, False)
+(True, False, False, True, False, True)
+=== case 4 ===
+'   abc   '
+'***abc***'
+'*abc**'
+'  ab '
+' a  '
+'abc'
+'abc...'
+'...abc'
+'abc'
+'**😀**'
+'😀😀a😀😀'
+'a😀😀😀'
+'  a😀'
+'00042'
+'-0042'
+'+0042'
+'-00'
+'000'
+'00😀'
+'abc'
+=== case 5 ===
+TypeError: center expected at least 1 argument, got 0
+TypeError: center expected at most 2 arguments, got 3
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: The fill character must be a unicode character, not int
+TypeError: The fill character must be exactly one character long
+TypeError: The fill character must be exactly one character long
+TypeError: str.center() takes no keyword arguments
+TypeError: The fill character must be a unicode character, not NoneType
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: str.zfill() takes exactly one argument (0 given)
+TypeError: str.zfill() takes exactly one argument (2 given)
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: str.zfill() takes no keyword arguments
+OverflowError: Python int too large to convert to C ssize_t
+=== case 6 ===
+'a       b'
+'a       bc      d\n        x\r        y'
+'a   b'
+'a b'
+'ab'
+'ab'
+'😀   b'
+'   '
+TypeError: expandtabs() takes at most 1 argument (2 given)
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: 'foo' is an invalid keyword argument for expandtabs()
+TypeError: expandtabs() takes at most 1 argument (2 given)
+=== case 7 ===
+('a', 'b', 'cbd')
+('abc', 'b', 'd')
+('abc', '', '')
+('', '', 'abc')
+('a', '😀', 'b😀c')
+('a😀b', '😀', 'c')
+('k', '=', 'v=w')
+ValueError: empty separator
+TypeError: must be str, not int
+TypeError: must be str, not NoneType
+TypeError: str.partition() takes exactly one argument (0 given)
+TypeError: str.partition() takes exactly one argument (2 given)
+=== case 8 ===
+'c'
+'a'
+'abc'
+'abc'
+'a'
+'a'
+'abc'
+TypeError: str.removeprefix() takes exactly one argument (0 given)
+TypeError: removeprefix() argument must be str, not int
+TypeError: removesuffix() argument must be str, not None
+=== case 9 ===
+['a', 'b', 'c']
+['a', 'b  c  ']
+['a', 'b', 'c']
+['  a  b', 'c']
+['a', 'b', '', 'c']
+['a,b', '', 'c']
+['a,b,,c']
+['a', 'b c']
+['a b', 'c']
+['a-b', 'c']
+['a', 'b', 'c']
+[]
+[]
+['']
+['']
+[]
+['a b ']
+['  a b']
+['a', 'b', 'c']
+['a', 'b']
+['a😀b', 'c']
+['a😀b']
+=== case 10 ===
+TypeError: must be str or None, not int
+TypeError: must be str or None, not int
+ValueError: empty separator
+ValueError: empty separator
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: split() takes at most 2 arguments (3 given)
+TypeError: rsplit() takes at most 2 arguments (3 given)
+TypeError: 'foo' is an invalid keyword argument for split()
+TypeError: argument for split() given by name ('sep') and position (1)
+TypeError: 'float' object cannot be interpreted as an integer
+=== case 11 ===
+['a', 'b', 'c', 'd']
+['a\n', 'b\r\n']
+['a\n', 'b\r\n']
+['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
+[]
+['']
+['a', '', 'b']
+['a\n', 'b']
+TypeError: splitlines() takes at most 1 argument (2 given)
+TypeError: 'foo' is an invalid keyword argument for splitlines()
+=== case 12 ===
+'a'
+'a'
+'a \x1f'
+'\x85 a'
+'a'
+'axy'
+'a'
+'a'
+TypeError: strip arg must be None or str
+TypeError: strip expected at most 1 argument, got 2
+TypeError: str.strip() takes no keyword arguments
+=== case 13 ===
+1
+4
+1
+4
+3
+2
+-1
+2
+ValueError: substring not found
+3
+2
+0
+TypeError: find() takes at least 1 argument (0 given)
+TypeError: rfind() takes at least 1 argument (0 given)
+TypeError: rindex() takes at most 3 arguments (4 given)
+TypeError: count() takes at least 1 argument (0 given)
+TypeError: startswith() takes at least 1 argument (0 given)
+TypeError: endswith() takes at most 3 arguments (4 given)
+TypeError: str.find() takes no keyword arguments
+TypeError: must be str, not int
+=== case 14 ===
+'axc'
+'bba'
+'-a-b-c-'
+TypeError: replace expected at least 2 arguments, got 0
+TypeError: replace expected at most 3 arguments, got 4
+TypeError: str.replace() takes no keyword arguments
+TypeError: replace() argument 1 must be str, not None
+TypeError: replace() argument 2 must be str, not int
+=== case 15 ===
+'xd'
+'😀bc'
+'asmileb'
+'abc'
+'abc'
+'abc'
+TypeError: character mapping must return integer, None or str
+ValueError: character mapping must be in range(0x110000)
+ValueError: character mapping must be in range(0x110000)
+TypeError: character mapping must return integer, None or str
+TypeError: 'int' object is not subscriptable
+TypeError: str.translate() takes exactly one argument (0 given)
+{97: 120, 98: 121, 99: None}
+'xyxy'
+{97: 1, 98: 'x'}
+{97: 98}
+{128512: 97}
+TypeError: maketrans expected at least 1 argument, got 0
+TypeError: if you give only one argument to maketrans it must be a dict
+ValueError: string keys in translate table must be of length 1
+TypeError: keys in translate table must be strings or integers
+ValueError: the first two maketrans arguments must have equal length
+TypeError: maketrans() argument 2 must be str, not int
+TypeError: first maketrans argument must be a string if there is a second argument
+TypeError: maketrans() argument 3 must be str, not int
+TypeError: maketrans expected at most 3 arguments, got 4
+TypeError: str.maketrans() takes no keyword arguments
+(True, True)
+=== case 16 ===
+'1 a'
+'x y x'
+'Ann is 7'
+'10 20'
+'v one'
+'5'
+'2 9'
+"'é' é '\\xe9'"
+"     'a'"
+'{} {7}'
+'   3.142'
+'      3.14'
+'    42'
+'a    '
+'1,234,567'
+'dead_beef'
+'-001.500|ab    |  mid  |+3'
+'25.000000%'
+'1.234568e+04'
+'ab😀ab'
+'😀😀😀x😀😀😀'
+'None'
+'[1, 2]'
+'😀'
+'neg'
+''
+'plain'
+=== case 17 ===
+ValueError: cannot switch from manual field specification to automatic field numbering
+ValueError: cannot switch from automatic field numbering to manual field specification
+IndexError: Replacement index 1 out of range for positional args tuple
+IndexError: Replacement index 0 out of range for positional args tuple
+IndexError: Replacement index 1 out of range for positional args tuple
+KeyError: 'name'
+KeyError: 'name'
+ValueError: Single '}' encountered in format string
+ValueError: Single '}' encountered in format string
+ValueError: Single '{' encountered in format string
+ValueError: Single '{' encountered in format string
+ValueError: expected '}' before end of string
+ValueError: end of string while looking for conversion specifier
+ValueError: unmatched '{' in format spec
+ValueError: Unknown conversion specifier x
+ValueError: expected ':' after conversion specifier
+ValueError: unmatched '{' in format spec
+ValueError: unmatched '{' in format spec
+ValueError: unexpected '{' in field name
+ValueError: expected '}' before end of string
+ValueError: Empty attribute in format string
+ValueError: Empty attribute in format string
+ValueError: Only '.' or '[' may follow ']' in format field specifier
+AttributeError: 'int' object has no attribute 'nope'
+IndexError: list index out of range
+TypeError: list indices must be integers or slices, not str
+TypeError: 'int' object is not subscriptable
+ValueError: Max string recursion exceeded
+ValueError: Unknown conversion specifier \x1f600
+ValueError: Unknown format code 'd' for object of type 'str'
+ValueError: Unknown format code 's' for object of type 'int'
+TypeError: unsupported format string passed to NoneType.__format__
+ValueError: Unknown format code 'x' for object of type 'float'
+ValueError: Too many decimal digits in format string
+=== case 18 ===
+'1 and 2'
+ValueError: Format string contains positional fields
+'x'
+'   q'
+KeyError: 'a'
+ValueError: Format string contains positional fields
+ValueError: Format string contains positional fields
+TypeError: 'int' object is not subscriptable
+TypeError: list indices must be integers or slices, not str
+TypeError: str.format_map() takes exactly one argument (0 given)
+TypeError: str.format_map() takes exactly one argument (2 given)
+TypeError: str.format_map() takes no keyword arguments
+=== case 19 ===
+'[3:]'
+'[3:>5]'
+'<3>'
+'    P(3)'
+'3'
+'<3> P(3)'
+'<3>'
+'[3:abc]'
+True
+=== case 20 ===
+True
+TypeError: unsupported format string passed to Q.__format__
+True
+=== case 21 ===
+True
+True
+'2.67 0.12 0.38'
+'0.1 0 2 2'
+'0.1 1e+16 1e-05'
+'1.23e+03 0.000123 2e+00 0.5'
+'100000 1e+06 0.0001 1e-05'
+'1.00000 2. 2.e+00 0xff'
+'1234567 1234.5 1e+20'
+'0.0 0.0 +0'
+'inf -inf nan inf%'
+'0000000inf nan    +inf'
+'INF 1.500000E+00 1E-10'
+'0.1000000000000000055511151231257827021181583404541015625000000000000000000000000000000000000000000000'
+'0.1000000000000000055511151231257827021181583404541015625'
+'10000000000000000000000.000000'
+'1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160'
+'1.00000000000000006e-01'
+'1,234,567.89 12_345.7 0,001,234.5'
+'100.000000% 50% 0.0%'
+'5.000000e+00 5.000000 5'
+OverflowError: int too large to convert to float
+'1.000000e+00'
+=== case 22 ===
+'42    42 42   |  42   +  42'
+'00042 -0042 000-5 70000 1xxxxxxx'
+'1010 12 ff FF 0b1010 0o12 0xff 0XFF'
+'0x000000ff 0b00000101 +0xff -0xff'
+'1,234,567 1_234_567 0,001,234 00,001,234 -1,234,567'
+'ab_cdef 1111_1111 0xab_cdef 0_00ab_cdef 0x0_00ab_cdef'
+'A 😀     B|'
+'True 1 1   1'
+'1234567 -5'
+'==1== ^^^^1'
+'  1|'
+=== case 23 ===
+ValueError: Precision not allowed in integer format specifier
+ValueError: Precision not allowed in integer format specifier
+ValueError: Format specifier missing precision
+ValueError: Format specifier missing precision
+ValueError: Negative zero coercion (z) not allowed in integer format specifier
+ValueError: Cannot specify both ',' and '_'.
+ValueError: Cannot specify both ',' and '_'.
+ValueError: Cannot specify ',' with 'x'.
+ValueError: Cannot specify ',' with 'b'.
+ValueError: Cannot specify ',' with 'n'.
+ValueError: Cannot specify '_' with 'n'.
+ValueError: Sign not allowed with integer format specifier 'c'
+ValueError: Alternate form (#) not allowed with integer format specifier 'c'
+ValueError: Cannot specify ',' with 'c'.
+ValueError: Precision not allowed in integer format specifier
+OverflowError: %c arg not in range(0x110000)
+OverflowError: %c arg not in range(0x110000)
+OverflowError: Python int too large to convert to C long
+ValueError: Invalid format specifier 'abc' for object of type 'int'
+ValueError: Unknown format code 'q' for object of type 'int'
+ValueError: Unknown format code 'q' for object of type 'float'
+ValueError: Unknown format code 'd' for object of type 'float'
+ValueError: Unknown format code 's' for object of type 'bool'
+ValueError: Invalid format specifier 'abc' for object of type 'bool'
+ValueError: Too many decimal digits in format string
+ValueError: Too many decimal digits in format string
+ValueError: Invalid format specifier 'z+.1f' for object of type 'float'
+OverflowError: int too large to convert to float
+ValueError: Format specifier missing precision
+=== case 24 ===
+'   abc'
+'  abc  '
+'abc***'
+'ab'
+'ab    '
+'abc00'
+''
+'a😀'
+'  😀  '
+'😀😀a'
+ValueError: '=' alignment not allowed in string format specifier
+ValueError: '=' alignment not allowed in string format specifier
+ValueError: Sign not allowed in string format specifier
+ValueError: Space not allowed in string format specifier
+ValueError: Sign not allowed in string format specifier
+ValueError: Negative zero coercion (z) not allowed in string format specifier
+ValueError: Alternate form (#) not allowed in string format specifier
+ValueError: Cannot specify ',' with 's'.
+ValueError: Cannot specify '_' with 's'.
+ValueError: Unknown format code 'd' for object of type 'str'
+ValueError: Unknown format code 'd' for object of type 'str'
+ValueError: Unknown format code 'q' for object of type 'str'
+ValueError: Format specifier missing precision
+'None'
+TypeError: unsupported format string passed to NoneType.__format__
+'[1]'
+TypeError: unsupported format string passed to list.__format__
+TypeError: unsupported format string passed to bytes.__format__
+'(1,)'
+=== case 25 ===
+'1 a'
+'5'
+'x'
+'Ann is 7'
+'3 4 -5'
+'ff FF 10 0xff 0XFF 0o10'
+' 0xff|0xff    |0x0000ff|0x000ff'
+'-ff -0xff'
+'+5  5 -0005 5    |  0003|3    |'
+'005| -005|0ff   |'
+'1.500000e+00 1.500000E+00 1.500000 1.500000 1.5 1.5'
+'2e+00 2 2 2. 2.e+00 1.00000'
+'-00003.142|3.142     |+1.23e+04'
+'inf -INF nan inf'
+'00inf|nan   |+inf'
+'-00.0|-0.0'
+'2.67 0.12'
+'1.23e+06 100000 1e+06 0.0001 1e-05 0.000100000'
+'0.1000000000000000055511151231257827021181583404541015625000000000000000000000000000000000000000000000'
+'1.00000000000000006e-01'
+'5.000000e+00 1 1180591620717411303424.000000'
+'2 -2 1 5'
+"'é' '\\xe9' é"
+"'\\U0001f600\\x00'"
+'ab|    x|q   |'
+'    😀|😀    |😀'
+'A😀😀'
+'    x|B  |'
+'1 2 3.000000'
+'    1|1    |1    |'
+'      3.14|2'
+'[1, 2] {1: 2}'
+'(1, 2)'
+'[1, 2]'
+"{'a': 1} 1"
+'3 4'
+'1%'
+'50%'
+'100%'
+'None'
+"b'x'"
+"b'x'"
+'abc'
+'abc'
+'abc'
+'abc'
+'abc'
+"{'a': 1}"
+'1'
+'x=5'
+=== case 26 ===
+TypeError: not all arguments converted during string formatting
+TypeError: not all arguments converted during string formatting
+TypeError: not all arguments converted during string formatting
+TypeError: not enough arguments for format string
+TypeError: not all arguments converted during string formatting
+TypeError: not enough arguments for format string
+TypeError: not all arguments converted during string formatting
+TypeError: %d format: a real number is required, not str
+TypeError: %i format: a real number is required, not str
+TypeError: %d format: a real number is required, not NoneType
+TypeError: must be real number, not str
+TypeError: must be real number, not str
+TypeError: must be real number, not NoneType
+TypeError: %x format: an integer is required, not float
+TypeError: %o format: an integer is required, not str
+TypeError: %X format: an integer is required, not float
+ValueError: unsupported format character 'y' (0x79) at index 1
+TypeError: not enough arguments for format string
+ValueError: unsupported format character 'z' (0x7a) at index 1
+ValueError: unsupported format character '?' (0xe9) at index 1
+ValueError: unsupported format character '?' (0x1f600) at index 1
+ValueError: unsupported format character '?' (0x1) at index 3
+TypeError: not enough arguments for format string
+ValueError: unsupported format character '%' (0x25) at index 2
+TypeError: format requires a mapping
+TypeError: format requires a mapping
+ValueError: incomplete format key
+KeyError: 'a'
+TypeError: list indices must be integers or slices, not str
+TypeError: %d format: a real number is required, not str
+KeyError: 'b'
+TypeError: not enough arguments for format string
+TypeError: not enough arguments for format string
+KeyError: 'a'
+ValueError: incomplete format
+ValueError: incomplete format
+ValueError: incomplete format
+ValueError: incomplete format
+ValueError: incomplete format
+TypeError: * wants int
+TypeError: not enough arguments for format string
+TypeError: * wants int
+TypeError: %c requires int or char
+TypeError: %c requires int or char
+TypeError: %c requires int or char
+OverflowError: %c arg not in range(0x110000)
+OverflowError: %c arg not in range(0x110000)
+OverflowError: cannot convert float infinity to integer
+ValueError: cannot convert float NaN to integer
+OverflowError: int too large to convert to float
+ValueError: precision too big
+ValueError: width too big
+=== case 27 ===
+b'5'
+b'ab|cd'
+b'   ab|cd   |x'
+b'ff 0o10 +3 002.5 1.500000e+00'
+b"'\\xe9' '\\xe9'"
+b"b'x'"
+b'AB'
+b'x'
+b'5%'
+b'    a|3    |'
+b'  1'
+b'ab'
+b'ab'
+TypeError: %b requires a bytes-like object, or an object that implements __bytes__, not 'str'
+TypeError: %b requires a bytes-like object, or an object that implements __bytes__, not 'int'
+TypeError: %b requires a bytes-like object, or an object that implements __bytes__, not 'list'
+OverflowError: %c arg not in range(256)
+OverflowError: %c arg not in range(256)
+TypeError: %c requires an integer in range(256) or a single byte
+TypeError: %c requires an integer in range(256) or a single byte
+TypeError: %c requires an integer in range(256) or a single byte
+ValueError: unsupported format character 'y' (0x79) at index 1
+TypeError: not enough arguments for format string
+ValueError: unsupported format character '%' (0x25) at index 2
+TypeError: not all arguments converted during bytes formatting
+TypeError: not all arguments converted during bytes formatting
+TypeError: not all arguments converted during bytes formatting
+KeyError: b'a'
+TypeError: format requires a mapping
+TypeError: not enough arguments for format string
+TypeError: %d format: a real number is required, not str
+TypeError: float argument required, not str
+ValueError: incomplete format
+KeyError: b'a'
