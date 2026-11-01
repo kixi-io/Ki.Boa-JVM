@@ -406,6 +406,13 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
     }
 
     /**
+     * `sys.argv`: the script's name and arguments, as a host passes them
+     * (`listOf("plate.boa", "--plate", "P1")`). Empty unless the host sets
+     * it; `import sys` copies it into the list the script sees.
+     */
+    var argv: List<String> = emptyList()
+
+    /**
      * This interpreter's file system view (`docs/BoaIO-design.md`): where
      * relative paths resolve and whether file access is allowed. Every
      * execution entry point installs it for the code it runs.
@@ -1004,7 +1011,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             "ModuleNotFoundError", "No module named '$name'; '${parent.name}' is not a package"
         )
         if (parent?.location == null) {
-            Modules.create(name)?.let { module ->
+            Modules.create(name, this)?.let { module ->
                 register(name, module, parent)
                 return module
             }
@@ -1744,7 +1751,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         else -> throw TypeError("base must be a class, not '${Py.typeName(v)}'")
     }
 
-    private companion object {
+    internal companion object {
         const val RECURSION_LIMIT = 1000
     }
 

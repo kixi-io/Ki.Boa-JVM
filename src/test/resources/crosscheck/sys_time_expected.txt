@@ -1,0 +1,95 @@
+=== case 0 ===
+True
+False
+(3, 12)
+(3, 12)
+5
+True
+True
+(3, 12, 3)
+['final', 0]
+<class 'sys.version_info'>
+51119088
+(True, True)
+9223372036854775807
+True
+'little'
+1000
+True
+AttributeError: readonly attribute
+=== case 1 ===
+sys.float_info(max=1.7976931348623157e+308, max_exp=1024, max_10_exp=308, min=2.2250738585072014e-308, min_exp=-1021, min_10_exp=-307, dig=15, mant_dig=53, epsilon=2.220446049250313e-16, radix=2, rounds=1)
+(1.7976931348623157e+308, 2.2250738585072014e-308, 2.220446049250313e-16, 15)
+(53, 1024, -1021)
+True
+True
+True
+=== case 2 ===
+SystemExit
+SystemExit: 3
+SystemExit: plate reader offline
+TypeError: exit expected at most 1 argument, got 2
+caught 2 (2,)
+caught None ()
+caught (1, 2) (1, 2)
+SystemExit done
+=== case 3 ===
+well A1: 0.512
+15
+abc
+3
+to stdout
+a
+b
+False
+é😀
+3
+=== case 4 ===
+True
+True
+True
+True
+True
+True
+ValueError: sleep length must be non-negative
+TypeError: 'str' object cannot be interpreted as an integer
+ValueError: Invalid value NaN (not a number)
+True
+=== case 5 ===
+time.struct_time(tm_year=1970, tm_mon=1, tm_mday=1, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=3, tm_yday=1, tm_isdst=0)
+time.struct_time(tm_year=2030, tm_mon=3, tm_mday=17, tm_hour=17, tm_min=46, tm_sec=40, tm_wday=6, tm_yday=76, tm_isdst=0)
+time.struct_time(tm_year=1969, tm_mon=12, tm_mday=31, tm_hour=23, tm_min=59, tm_sec=58, tm_wday=2, tm_yday=365, tm_isdst=0)
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=0)
+(2026, 11, 1, 8, 6, 305, 0)
+('GMT', 0)
+(2026, 0, (2026, 11, 1))
+9
+(2026, 11, 1, 8, 0, 0, 6, 305, 0)
+<class 'time.struct_time'>
+'2026-11-01 08:00:00 Sun 305 GMT +0000'
+'2026-11-01'
+'|'
+'%f|%:z|%'
+'%|Sun Nov  1 08:00:00 2026|26|%+'
+'Sun Nov  1 08:00:00 2026'
+'Mon Jan  5 07:03:09 2026'
+True
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: strftime(): illegal time tuple argument
+ValueError: month out of range
+ValueError: day of month out of range
+ValueError: hour out of range
+ValueError: day of year out of range
+TypeError: strftime() argument 1 must be str, not int
+'2026-01-01'
+=== case 6 ===
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=9, tm_min=30, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=-1)
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=9, tm_min=30, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=-1)
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=30, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=0, tm_yday=334, tm_isdst=-1)
+(32400, None)
+ValueError: 'Q' is a bad directive in format '%Q'
+ValueError: time data 'x' does not match format '%Y'
+time.struct_time(tm_year=2026, tm_mon=1, tm_mday=2, tm_hour=3, tm_min=4, tm_sec=5, tm_wday=6, tm_yday=7, tm_isdst=0)
+'UTC'
+TypeError: time.struct_time() takes an at least 9-sequence (3-sequence given)
+True

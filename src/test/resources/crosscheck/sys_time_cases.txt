@@ -1,0 +1,124 @@
+import sys
+sys.version_info >= (3, 12)
+sys.version_info >= (3, 13)
+sys.version_info[:2]
+sys.version_info.major, sys.version_info.minor
+len(sys.version_info)
+sys.version_info == (3, 12, 3, 'final', 0)
+(3, 12, 3, 'final', 0) == sys.version_info
+tuple(sys.version_info)[:3]
+list(sys.version_info)[3:]
+type(sys.version_info)
+sys.hexversion
+isinstance(sys.version, str), sys.version.startswith('3.12')
+sys.maxsize
+sys.maxsize == 2**63 - 1
+sys.byteorder
+sys.getrecursionlimit()
+isinstance(sys.implementation.name, str)
+sys.version_info.major = 4
+#===
+import sys
+sys.float_info
+sys.float_info.max, sys.float_info.min, sys.float_info.epsilon, sys.float_info.dig
+sys.float_info.mant_dig, sys.float_info.max_exp, sys.float_info.min_exp
+1.0 + sys.float_info.epsilon > 1.0
+1.0 + sys.float_info.epsilon / 2 == 1.0
+sys.float_info[0] == sys.float_info.max
+#===
+import sys
+sys.exit()
+sys.exit(3)
+sys.exit('plate reader offline')
+sys.exit(1, 2)
+try:
+    sys.exit(2)
+except SystemExit as e:
+    print('caught', e.code, e.args)
+
+try:
+    sys.exit()
+except SystemExit as e:
+    print('caught', e.code, e.args)
+
+try:
+    sys.exit((1, 2))
+except SystemExit as e:
+    print('caught', e.code, e.args)
+
+try:
+    sys.exit('done')
+except BaseException as e:
+    print(type(e).__name__, e)
+
+#===
+import sys
+sys.stdout.write('well A1: 0.512\n')
+n = sys.stdout.write('abc')
+print()
+n
+print('to stdout', file=sys.stdout)
+sys.stdout.writelines(['a\n', 'b\n'])
+sys.stdout.flush()
+sys.stdout.isatty()
+sys.stdout.write('é😀\n')
+#===
+import time
+isinstance(time.time(), float)
+isinstance(time.time_ns(), int)
+time.time_ns() > 1_700_000_000 * 10**9
+a = time.perf_counter()
+b = time.perf_counter()
+b >= a
+isinstance(time.perf_counter_ns(), int)
+time.monotonic() <= time.monotonic()
+time.sleep(0)
+time.sleep(0.001)
+time.sleep(-1)
+time.sleep('a')
+time.sleep(float('nan'))
+t = time.time()
+time.sleep(0.02)
+time.time() - t >= 0.015
+#===
+import time
+time.gmtime(0)
+time.gmtime(1.9e9)
+time.gmtime(-1.5)
+time.gmtime(1793491200)
+t = time.gmtime(1793520000)
+t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_wday, t.tm_yday, t.tm_isdst
+t.tm_zone, t.tm_gmtoff
+t[0], t[-1], t[:3]
+len(t)
+tuple(t)
+type(t)
+time.strftime('%Y-%m-%d %H:%M:%S %a %j %Z %z', t)
+time.strftime('%Y-%m-%d', (2026, 11, 1, 0, 0, 0, 6, 305, 0))
+time.strftime('%z|%Z', (2026, 11, 1, 0, 0, 0, 6, 305, -1))
+time.strftime('%f|%:z|%', t)
+time.strftime('%%|%Ec|%Oy|%+', t)
+time.asctime(t)
+time.asctime((2026, 1, 5, 7, 3, 9, 0, 5, 0))
+time.mktime(time.localtime(1793491200)) == 1793491200.0
+time.gmtime('a')
+time.strftime('%Y', (1, 2, 3))
+time.strftime('%Y', (2026, 13, 1, 0, 0, 0, 0, 1, 0))
+time.strftime('%Y', (2026, 1, 32, 0, 0, 0, 0, 1, 0))
+time.strftime('%Y', (2026, 1, 1, 24, 0, 0, 0, 1, 0))
+time.strftime('%Y', (2026, 1, 1, 0, 0, 0, 0, 367, 0))
+time.strftime(5)
+time.strftime('%Y-%m-%d', (2026, 0, 0, 0, 0, 0, 0, 0, 0))
+#===
+import time
+time.strptime('2026-11-01 09:30', '%Y-%m-%d %H:%M')
+time.strptime('Sun Nov  1 09:30:00 2026')
+time.strptime('30 Nov 26', '%d %b %y')
+s = time.strptime('2026-11-01T09:30:00+0900', '%Y-%m-%dT%H:%M:%S%z')
+s.tm_gmtoff, s.tm_zone
+time.strptime('2026', '%Q')
+time.strptime('x', '%Y')
+time.struct_time((2026, 1, 2, 3, 4, 5, 6, 7, 0))
+time.struct_time((2026, 1, 2, 3, 4, 5, 6, 7, 0, 'UTC', 0)).tm_zone
+time.struct_time((1, 2, 3))
+time.struct_time([2026, 1, 2, 3, 4, 5, 6, 7, 0]) == (2026, 1, 2, 3, 4, 5, 6, 7, 0)

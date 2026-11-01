@@ -72,7 +72,7 @@ class BoaModule(
  */
 object Modules {
 
-    private val factories = ConcurrentHashMap<String, () -> Map<String, Any?>>()
+    private val factories = ConcurrentHashMap<String, (io.kixi.boa.Interpreter) -> Map<String, Any?>>()
 
     init {
         register("math") { MathModule.attributes() }
@@ -86,6 +86,11 @@ object Modules {
         register("operator") { OperatorModule.attributes() }
         register("functools") { FunctoolsModule.attributes() }
         register("__future__") { Typing.futureModule() }
+        registerFor("sys") { SysModule.attributes(it) }
+        register("time") { TimeModule.attributes() }
+        register("datetime") { DateTimeModule.attributes() }
+        register("random") { RandomModule.attributes() }
+        register("statistics") { StatisticsModule.attributes() }
     }
 
     /**
@@ -95,6 +100,14 @@ object Modules {
      */
     @JvmStatic
     fun register(name: String, attributes: () -> Map<String, Any?>) {
+        factories[name] = { _ -> attributes() }
+    }
+
+    /**
+     * [register] for a module whose namespace belongs to the interpreter
+     * importing it: `sys`, whose `argv` and `stdout` are that interpreter's.
+     */
+    internal fun registerFor(name: String, attributes: (io.kixi.boa.Interpreter) -> Map<String, Any?>) {
         factories[name] = attributes
     }
 
@@ -131,8 +144,8 @@ object Modules {
         java.util.Optional.ofNullable(text)
     }.orElse(null)
 
-    /** A new module object for [name], or null when no module of that name exists. */
-    internal fun create(name: String): BoaModule? {
+    /** A new module object for [name], imported by [interpreter], or null when no module of that name exists. */
+    internal fun create(name: String, interpreter: io.kixi.boa.Interpreter): BoaModule? {
         val factory = factories[name]
         val pkg = hasSubmodules(name) || name == "ki"
         if (factory == null) bagName(name)?.let { b ->
@@ -142,7 +155,7 @@ object Modules {
         }
         if (factory == null && !pkg) return null
         val attrs = LinkedHashMap<String, Any?>()
-        if (factory != null) attrs.putAll(factory())
+        if (factory != null) attrs.putAll(factory(interpreter))
         return BoaModule(name, attrs, isPackage = pkg)
     }
 }

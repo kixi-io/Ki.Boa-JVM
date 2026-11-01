@@ -911,7 +911,7 @@ object Builtins {
 
     /** `exit()` / `quit()`: raise SystemExit, as `sys.exit` does. */
     private fun exiter(name: String) = BoaCallable(name, 0, 1) { a ->
-        throw BoaRaise(Exceptions.create(Exceptions.SYSTEM_EXIT, a))
+        throw BoaRaise(SysModule.systemExit(a.firstOrNull()))
     }
 
     private val ABS = BoaCallable("abs", 1, 1) { args ->
@@ -1371,6 +1371,7 @@ object Builtins {
      */
     internal fun formatValue(value: Any?, spec: String): String {
         if (value is BoaInstance) return Dunders.format(value, spec)
+        if (value is PyObject) value.pyFormat(spec)?.let { return it }
         if (spec.isEmpty()) return Py.str(value)
         return when (value) {
             is String -> formatString(value, FormatSpec.parse(spec, "str", 's', '<'), "str")

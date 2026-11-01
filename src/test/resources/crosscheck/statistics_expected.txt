@@ -1,0 +1,133 @@
+=== case 0 ===
+0.505
+0.505
+0.505
+0.01234908903522848
+0.01104536101718727
+0.00015250000000000026
+0.00012200000000000021
+=== case 1 ===
+2.5
+3
+2
+0.6666666666666666
+1.75
+20
+50.5
+0.1
+0.3333333333333333
+1.2089258196146292e+24
+inf
+nan
+=== case 2 ===
+1.3720238095238095
+1.6666666666666667
+4
+1.25
+1.25
+1.0810874155219827
+0.986893273527251
+1.5811388300841898
+2.138089935299395
+2.0
+0.00999999284744509
+1.0000000000000002e-300
+0.0
+2.5
+1.5833333333333333
+1.5811388300841898
+inf
+=== case 3 ===
+3.512401
+3
+4.0
+4.0
+3
+5
+3
+'b'
+52.5
+3.7
+3.25
+3.5
+37.510330578512395
+=== case 4 ===
+3
+'red'
+'red'
+1
+['b', 'd', 'f']
+[]
+[3, 1]
+=== case 5 ===
+[81.0, 86.2, 89.0, 99.4, 102.5, 103.6, 106.0, 109.8, 111.0]
+[2.25, 4.5, 6.75]
+[2.75, 4.5, 6.25]
+[1.5, 2.5]
+[]
+[24.25, 49.5, 74.75]
+[3.1, 3.9, 4.2]
+=== case 6 ===
+4.25
+2.0
+2.0
+87.6
+2.25
+36.000000000000014
+1.0421638870676793
+48.0
+3.6
+56.0
+5
+0
+4.0
+=== case 7 ===
+0.75
+-0.75
+-7.5
+1.0
+-1.0
+0.31622776601683794
+0.7745966692414834
+1.0
+0.19885368120992464
+=== case 8 ===
+LinearRegression(slope=0.22767557603686636, intercept=0.04717142857142853)
+0.22767557603686636
+0.04717142857142853
+3.086974
+LinearRegression(slope=2.0, intercept=1.0)
+LinearRegression(slope=2.003636363636364, intercept=0.0)
+=== case 9 ===
+StatisticsError: mean requires at least one data point
+StatisticsError: fmean requires at least one data point
+StatisticsError: no median for empty data
+StatisticsError: no median for empty data
+StatisticsError: no median for empty data
+StatisticsError: no median for empty data
+StatisticsError: no mode for empty data
+StatisticsError: variance requires at least two data points
+StatisticsError: pvariance requires at least one data point
+StatisticsError: stdev requires at least two data points
+StatisticsError: pstdev requires at least one data point
+StatisticsError: must have at least two data points
+StatisticsError: n must be at least 1
+ValueError: Unknown method: 'middle'
+StatisticsError: geometric mean requires a non-empty dataset containing positive numbers
+StatisticsError: geometric mean requires a non-empty dataset containing positive numbers
+StatisticsError: harmonic_mean requires at least one data point
+StatisticsError: harmonic mean does not support negative values
+StatisticsError: Number of weights does not match data size
+StatisticsError: covariance requires that both inputs have same number of data points
+StatisticsError: covariance requires at least two data points
+StatisticsError: at least one of the inputs is constant
+ValueError: Unknown method: 'spearman'
+StatisticsError: x is constant
+StatisticsError: linear regression requires at least two data points
+StatisticsError: data and weights must be the same length
+StatisticsError: sum of weights must be non-zero
+TypeError: can't convert type 'str' to numerator/denominator
+TypeError: can't convert type 'str' to numerator/denominator
+TypeError: covariance() got some positional-only arguments passed as keyword arguments: 'x, y'
+True
+StatisticsError mean requires at least one data point

@@ -51,6 +51,12 @@ internal interface PyObject {
     /** `x.name = value`; false when the type has no attribute of that name to set. */
     fun pySetAttr(name: String, value: Any?): Boolean = false
 
+    /**
+     * `format(x, spec)` and an f-string field (`f"{when:%Y-%m-%d}"`): the
+     * type's own `__format__`, or null when it has none (the general rules apply).
+     */
+    fun pyFormat(spec: String): String? = null
+
     /** A method of this object: [name] bound to it, with keyword arguments. */
     fun method(name: String, body: (List<Any?>, Map<String, Any?>) -> Any?): BoaBoundMethod =
         BoaBoundMethod(name, pyType.name, this) { _, args, kwargs, _ -> body(args, kwargs) }

@@ -1,0 +1,403 @@
+from datetime import date, time, datetime, timedelta, timezone
+d = date(2026, 11, 1)
+d
+str(d)
+d.year, d.month, d.day
+d.weekday(), d.isoweekday()
+d.isocalendar()
+d.isocalendar().week
+d.isoformat()
+d.toordinal()
+date.fromordinal(d.toordinal())
+d.ctime()
+d.timetuple()
+d.replace(day=30)
+d.replace(2027, 2)
+date(2024, 2, 29)
+date.fromisoformat('2026-11-01')
+date.fromisoformat('20261101')
+date.fromisoformat('2026-W44-7')
+date.fromisocalendar(2026, 44, 7)
+date.min, date.max, date.resolution
+type(d)
+isinstance(d, date), isinstance(d, datetime)
+#===
+from datetime import date, timedelta
+harvest = date(2026, 11, 1)
+plated = date(2026, 10, 18)
+harvest - plated
+(harvest - plated).days
+harvest + timedelta(days=14)
+timedelta(days=14) + harvest
+harvest - timedelta(weeks=2)
+harvest + timedelta(hours=25)
+harvest - timedelta(hours=1)
+harvest > plated, harvest == date(2026, 11, 1), harvest != plated
+sorted([harvest, plated, date(2026, 10, 25)])
+{harvest: 'harvest', plated: 'plated'}[date(2026, 11, 1)]
+len({date(2026, 1, 1), date(2026, 1, 1), date(2026, 1, 2)})
+max(harvest, plated)
+#===
+from datetime import timedelta
+timedelta()
+timedelta(1)
+timedelta(hours=25)
+timedelta(minutes=90)
+timedelta(seconds=3601.5)
+timedelta(microseconds=-1)
+timedelta(days=-1, seconds=5)
+timedelta(weeks=1, days=1, hours=1, minutes=1, seconds=1, milliseconds=1, microseconds=1)
+timedelta(hours=1.5, minutes=0.25)
+timedelta(days=1/3)
+timedelta(weeks=-1.123456789)
+timedelta(days=0.1, hours=0.1, minutes=0.1, seconds=0.1, milliseconds=0.1, microseconds=0.1, weeks=0.1)
+timedelta(seconds=0.5e-6), timedelta(seconds=1.5e-6), timedelta(seconds=2.5e-6)
+timedelta(microseconds=0.5), timedelta(microseconds=1.5), timedelta(microseconds=-0.5), timedelta(microseconds=-1.5)
+str(timedelta(hours=25))
+str(timedelta(days=2, minutes=5))
+str(timedelta(microseconds=-1))
+str(timedelta(days=-2, hours=3))
+str(timedelta(days=10, microseconds=7))
+str(timedelta())
+td = timedelta(days=-1, seconds=1, microseconds=1)
+td.days, td.seconds, td.microseconds
+timedelta(hours=36).total_seconds()
+timedelta(microseconds=1).total_seconds()
+timedelta.max.total_seconds()
+timedelta.min, timedelta.max, timedelta.resolution
+#===
+from datetime import timedelta
+incubation = timedelta(hours=1, minutes=30)
+incubation * 3
+3 * incubation
+incubation * 0.1
+incubation * 2.5
+incubation / 7
+incubation / 2.5
+incubation / timedelta(minutes=7)
+incubation // timedelta(minutes=7)
+incubation % timedelta(minutes=7)
+timedelta(hours=-1) // 7
+incubation // 4
+-incubation
++incubation
+incubation - timedelta(hours=2)
+incubation + timedelta(minutes=45)
+timedelta(0) == timedelta(), bool(timedelta(0)), bool(incubation)
+timedelta(1) == timedelta(hours=24)
+hash(timedelta(1)) == hash(timedelta(hours=24))
+timedelta(minutes=5) < timedelta(hours=1) < timedelta(days=1)
+sum([timedelta(minutes=20), timedelta(minutes=25), timedelta(minutes=15)], timedelta())
+True * timedelta(1)
+timedelta(1) * True
+#===
+from datetime import datetime, timedelta, timezone
+t0 = datetime(2026, 11, 1, 9, 30)
+t0
+datetime(2026, 11, 1, 9, 30, 15)
+datetime(2026, 11, 1, 9, 30, 15, 250000)
+datetime(2026, 11, 1)
+str(t0)
+str(datetime(2026, 11, 1, 9, 30, 15, 250))
+t0.isoformat()
+t0.isoformat(' ')
+t0.isoformat(timespec='minutes')
+datetime(2026, 11, 1, 9, 30, 15, 250000).isoformat(timespec='milliseconds')
+t0.isoformat(timespec='hours')
+t0.isoformat(timespec='microseconds')
+t0.hour, t0.minute, t0.second, t0.microsecond, t0.tzinfo, t0.fold
+t0.date(), t0.time()
+t0.weekday(), t0.isocalendar(), t0.toordinal()
+t0.ctime()
+t0.timetuple()
+t0.utctimetuple()
+t0.replace(hour=17, minute=0)
+t0.replace(tzinfo=timezone.utc)
+t0.replace(tzinfo=timezone.utc).replace(tzinfo=None)
+datetime(2026, 1, 1, fold=1)
+datetime.min, datetime.max
+datetime.fromordinal(739921)
+datetime.combine(t0.date(), t0.time())
+isinstance(t0, datetime)
+#===
+from datetime import datetime, timedelta
+start = datetime(2026, 11, 1, 9, 30)
+readings = [start + timedelta(minutes=15 * i) for i in range(5)]
+readings[-1]
+readings[-1] - readings[0]
+(readings[-1] - readings[0]).total_seconds() / 60
+start + timedelta(days=1, microseconds=1)
+start - timedelta(microseconds=1)
+datetime(2020, 1, 1) - timedelta(microseconds=1)
+datetime(2026, 12, 31, 23, 59) + timedelta(minutes=1)
+datetime(2024, 2, 28, 12) + timedelta(days=1)
+sorted(readings, reverse=True)[0]
+{start: 'first'}[datetime(2026, 11, 1, 9, 30)]
+start < readings[1], start == datetime(2026, 11, 1, 9, 30, 0, 0)
+#===
+from datetime import datetime, timedelta, timezone
+jst = timezone(timedelta(hours=9), 'JST')
+utc = timezone.utc
+jst
+utc
+timezone(timedelta(hours=9))
+timezone(timedelta(hours=-5, minutes=-30))
+timezone(timedelta(0))
+timezone(timedelta(0), 'UTC')
+str(jst), str(utc), str(timezone(timedelta(hours=-9, minutes=-30)))
+timezone.min, timezone.max
+jst.utcoffset(None), jst.tzname(None), jst.dst(None)
+timezone(timedelta(hours=9)).tzname(None)
+timezone(timedelta(hours=9)) == timezone(timedelta(hours=9), 'x')
+t = datetime(2026, 11, 1, 18, 0, tzinfo=jst)
+t
+str(t)
+t.isoformat()
+t.utcoffset(), t.tzname(), t.dst()
+t.astimezone(utc)
+t.astimezone(timezone(timedelta(hours=-5)))
+t == datetime(2026, 11, 1, 9, 0, tzinfo=utc)
+t - datetime(2026, 11, 1, 0, 0, tzinfo=utc)
+t.timestamp()
+datetime(2026, 11, 1, tzinfo=utc).timestamp()
+datetime.fromtimestamp(1.5e9, utc)
+datetime.fromtimestamp(1793491200, tz=jst)
+datetime.fromtimestamp(0.0000005, utc), datetime.fromtimestamp(0.0000015, utc)
+datetime.utcfromtimestamp(86400 * 365.25)
+t.timetz()
+t.utctimetuple()
+datetime(2026, 11, 1, 9, 30, tzinfo=timezone(timedelta(hours=5, seconds=30)))
+t.replace(tzinfo=None) == t
+#===
+from datetime import time, timezone, timedelta
+time()
+time(9, 30)
+time(9, 30, 15)
+time(9, 30, 15, 500)
+time(9, 5, fold=1)
+str(time(9, 30))
+str(time(9, 30, 15, 500))
+time(9, 30).isoformat('hours')
+time(9, 30, tzinfo=timezone.utc)
+str(time(9, 30, tzinfo=timezone(timedelta(hours=9))))
+time(9, 30) < time(10)
+time(9, 30, tzinfo=timezone(timedelta(hours=9))) == time(0, 30, tzinfo=timezone.utc)
+time(9, 30).replace(hour=10)
+time(9, 30).hour, time(9, 30).minute, time(9, 30).utcoffset()
+time(9, 30, tzinfo=timezone.utc).utcoffset(), time(9, 30, tzinfo=timezone.utc).tzname()
+time.min, time.max, time.resolution
+time.fromisoformat('T09:30')
+time.fromisoformat('09:30:15.123+01')
+time.fromisoformat('0930')
+bool(time(0))
+hash(time(9, 30)) == hash(time(9, 30))
+#===
+from datetime import date, datetime, time, timezone, timedelta
+d = datetime(2026, 11, 1, 9, 5, 7, 1234)
+d.strftime('%Y-%m-%d %H:%M:%S.%f')
+d.strftime('%a %A %b %B %d %e %j %U %W %V %G %g %u %w %y %C')
+d.strftime('%I:%M %p %l %k %P %r %R %T %D %F')
+d.strftime('%c|%x|%X|%%|%n|%t|%Q')
+d.strftime('%-d/%-m/%Y %-I:%M %_H %0e %^a %^B %10Y %5d')
+d.strftime('%z|%:z|%Z|%-f')
+d.replace(tzinfo=timezone(timedelta(hours=-3, minutes=-30, seconds=-5, microseconds=-7))).strftime('%z|%:z|%Z')
+d.replace(tzinfo=timezone(timedelta(hours=9), 'JST')).strftime('%Y-%m-%dT%H:%M:%S%z %Z')
+date(2026, 1, 4).strftime('%Y-%m-%d %H:%M:%S %f %z %Z')
+date(1, 1, 4).strftime('%C|%y|%Y|%G|%g|%F|%c')
+date(999, 1, 4).strftime('%C|%y|%Y')
+time(21, 5).strftime('%H:%M %p %Y %j %f %I')
+datetime(2026, 1, 1).strftime('%U %W %V %j %w')
+datetime(2026, 12, 31, 13).strftime('%U %W %V %j %G')
+datetime(2021, 1, 1).strftime('%G-W%V-%u')
+d.strftime('%')
+d.strftime('a%')
+d.strftime('')
+format(d, '%d/%m/%Y')
+format(d, '')
+f'{d:%Y-%m-%d}'
+f'{date(2026, 11, 1):%d %b %Y}'
+f'{time(9, 30):%H.%M}'
+f'{d}'
+format(timedelta(1), '')
+#===
+from datetime import datetime, timezone
+datetime.strptime('2026-11-01 09:30', '%Y-%m-%d %H:%M')
+datetime.strptime('01/11/2026 9:05 PM', '%d/%m/%Y %I:%M %p')
+datetime.strptime('12:00 am', '%I:%M %p')
+datetime.strptime('2026-11-01T09:30:00+0900', '%Y-%m-%dT%H:%M:%S%z')
+datetime.strptime('2026-11-01T09:30:00-05:30', '%Y-%m-%dT%H:%M:%S%z')
+datetime.strptime('2026-11-01 09:30Z', '%Y-%m-%d %H:%M%z')
+datetime.strptime('Sun Nov  1 09:30:00 2026', '%c')
+datetime.strptime('11/01/26', '%x')
+datetime.strptime('2026 305', '%Y %j')
+datetime.strptime('12.5 ms', '%S.%f ms')
+datetime.strptime('2026-11-01 UTC', '%Y-%m-%d %Z')
+datetime.strptime('2026  11', '%Y %m')
+datetime.strptime('2026 44 0', '%Y %U %w')
+datetime.strptime('2026 43 6', '%Y %W %w')
+datetime.strptime('2026 44 Sun', '%G %V %a')
+datetime.strptime('November 1, 2026', '%B %d, %Y')
+datetime.strptime('nov 1 26', '%b %d %y')
+datetime.strptime('1 Jan 69', '%d %b %y')
+datetime.strptime('1 Jan 68', '%d %b %y')
+datetime.strptime('Monday 2026-11-02', '%A %Y-%m-%d')
+datetime.strptime('02/29', '%m/%d')
+datetime.strptime('plate P1 2026-11-01', 'plate P1 %Y-%m-%d')
+datetime.strptime('[2026.11.01]', '[%Y.%m.%d]')
+#===
+from datetime import datetime, date, time
+datetime.fromisoformat('2026-11-01')
+datetime.fromisoformat('2026-11-01T09:30')
+datetime.fromisoformat('2026-11-01 09:30:15.5+09:00')
+datetime.fromisoformat('2026-11-01 09:30Z')
+datetime.fromisoformat('20261101T0930')
+datetime.fromisoformat('2026-W44-7')
+datetime.fromisoformat('2026-W44-7T12')
+datetime.fromisoformat('2026W447')
+datetime.fromisoformat('2026-11-01T09:30:15,123456789')
+datetime.fromisoformat('2026-11-01T09')
+datetime.fromisoformat('2026-11-01T09:30-0530')
+datetime.fromisoformat('2026-11-01T09:30+00:00')
+datetime.fromisoformat('2026-11-01T09:30:15.123')
+datetime.fromisoformat('2026-11-01x09:30')
+datetime.fromisoformat(datetime(2026, 11, 1, 9, 30, 15, 7).isoformat())
+date.fromisoformat('2026W447')
+#===
+from datetime import date, time, datetime, timedelta, timezone
+date(2020)
+date(0, 1, 1)
+date(10000, 1, 1)
+date(2020, 13, 1)
+date(2020, 2, 30)
+date(2020.0, 1, 1)
+date('2020', 1, 1)
+date(2020, 1, 1, 1)
+date(2020, 1, day=1, x=2)
+date(2020, 1, year=1)
+date(10**10, 1, 1)
+date(-10**10, 1, 1)
+time(24)
+time(1, 60)
+time(1, 1, 60)
+time(1, 1, 1, 1000000)
+time(1, tzinfo=5)
+time(fold=2)
+time(1, 2, 3, 4, None, 5)
+time(x=1)
+datetime(2020, 1, 1, 25)
+datetime(2020)
+datetime(2020, 1)
+datetime(2020, 1, 1, 0, 0, 0, 0, None, 0)
+datetime(2020, 1, 1, x=1)
+timedelta(days=1e10)
+timedelta(days='a')
+timedelta(1, 2, 3, 4, 5, 6, 7, 8)
+timedelta(x=1)
+timedelta(days=1000000000)
+timedelta(days=-1000000000)
+timedelta(days=2**40)
+timedelta(microseconds=1e30)
+timezone(timedelta(hours=24))
+timezone(5)
+timezone(timedelta(hours=1), 5)
+timezone()
+timezone(timedelta(1), 'a', 3)
+#===
+from datetime import date, time, datetime, timedelta, timezone
+date(2020, 1, 1) + 1
+date(2020, 1, 1) < 1
+date(2020, 1, 1) < datetime(2020, 1, 1)
+datetime(2020, 1, 1) < date(2020, 1, 1)
+date(2020, 1, 1) == datetime(2020, 1, 1)
+datetime(2020, 1, 1) - date(2020, 1, 1)
+date(2020, 1, 1) - datetime(2020, 1, 1)
+timedelta(1) / 0
+timedelta(1) / timedelta(0)
+timedelta(1) // 0
+timedelta(1) // timedelta(0)
+timedelta(1) % timedelta(0)
+timedelta(1) / 0.0
+timedelta(1) * float('inf')
+timedelta(1) * float('nan')
+timedelta(1) + 1
+1 - timedelta(1)
+timedelta(1) * timedelta(1)
+timedelta(1) // 0.5
+timedelta(1) < 1
+timedelta(1) == 1
+timedelta.max * 2
+'x' * timedelta(1)
+datetime(2020, 1, 1) < datetime(2020, 1, 1, tzinfo=timezone.utc)
+datetime(2020, 1, 1) == datetime(2020, 1, 1, tzinfo=timezone.utc)
+datetime(2020, 1, 1) - datetime(2020, 1, 1, tzinfo=timezone.utc)
+time(1) < time(2, tzinfo=timezone.utc)
+time(1) - time(0)
+time(1) + timedelta(1)
+date.max + timedelta(1)
+datetime.max + timedelta(1)
+date.min - timedelta(1)
+date.fromisoformat('2020-1-1')
+date.fromisoformat('2020-13-01')
+date.fromisoformat('2020-02-30')
+date.fromisoformat(5)
+datetime.fromisoformat('2020-13-01')
+datetime.fromisoformat('2020-01-01T24:00')
+datetime.fromisoformat('2020-01-01T10:61')
+datetime.fromisoformat('2026-11-01T9')
+datetime.fromisoformat('2026-11-01T09:30:15.')
+datetime.fromisoformat('2026-11-01T')
+datetime.fromisoformat('2026')
+time.fromisoformat('25:00')
+date.fromordinal(0)
+date.fromisocalendar(2020, 54, 1)
+date.fromisocalendar(2020, 1, 8)
+date.fromisocalendar(0, 1, 1)
+date.fromisocalendar(2026, 53, 1)
+date.fromisocalendar(2020, 53, 1)
+datetime.strptime('2020-13-01', '%Y-%m-%d')
+datetime.strptime('2020-01-01x', '%Y-%m-%d')
+datetime.strptime('2020', '%Q')
+datetime.strptime('2020', '%Y%')
+datetime.strptime('2020-02-30', '%Y-%m-%d')
+datetime.strptime(5, '%Y')
+datetime.strptime('2026', 5)
+datetime.strptime('2026 44', '%G %V')
+datetime.strptime('2026 44 1', '%Y %V %u')
+datetime.strptime('+09:3', '%z')
+datetime(2026, 11, 1, 9, 30).isoformat('xx')
+datetime(2026, 11, 1, 9, 30).isoformat(timespec='bad')
+datetime(2026, 11, 1, 9, 30).isoformat(5)
+date(2020, 1, 1).replace(month=13)
+date(2020, 1, 1).strftime(5)
+date.today(1)
+date(2020, 1, 1).replace(x=1)
+date(2026, 1, 1).strptime
+timezone.utc.utcoffset(5)
+datetime.combine(date(2026, 1, 1), 5)
+datetime.fromtimestamp(1e20, timezone.utc)
+datetime.fromtimestamp(-1e11, timezone.utc)
+datetime.fromtimestamp('a')
+datetime.fromtimestamp(float('nan'))
+datetime.now(5)
+format(timedelta(1), 'x')
+date(2020, 1, 1).__format__(5)
+#===
+import datetime
+datetime.MINYEAR, datetime.MAXYEAR
+datetime.UTC
+datetime.UTC is datetime.timezone.utc
+datetime.date.__qualname__, datetime.date.__module__
+isinstance(datetime.timezone.utc, datetime.tzinfo)
+isinstance(datetime.datetime(2020, 1, 1), datetime.date)
+type(datetime.datetime(2020, 1, 1))
+type(datetime.timedelta(1))
+datetime.date(2020, 1, 1).isocalendar()[0]
+d = datetime.date(2026, 11, 1)
+d.min, d.max
+#===
+from datetime import datetime, date, timezone, timedelta
+type(datetime.now()), type(date.today()), type(datetime.utcnow()), type(datetime.today())
+datetime.now(timezone.utc).tzinfo is timezone.utc
+datetime.now(tz=timezone(timedelta(hours=9))).utcoffset()
+(datetime.now(timezone.utc) - datetime.now(timezone.utc)).total_seconds() < 5
+datetime.now().tzinfo is None

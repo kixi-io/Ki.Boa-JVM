@@ -1,0 +1,155 @@
+import statistics as st
+replicates = [0.512, 0.498, 0.505, 0.521, 0.489]
+st.mean(replicates)
+st.fmean(replicates)
+st.median(replicates)
+st.stdev(replicates)
+st.pstdev(replicates)
+st.variance(replicates)
+st.pvariance(replicates)
+#===
+import statistics as st
+st.mean([1, 2, 3, 4])
+st.mean([1, 2, 3, 4, 5])
+st.mean([1, 3])
+st.mean([True, False, True])
+st.mean([1, 2.5])
+st.mean(iter([10, 20, 30]))
+st.mean(x for x in range(1, 101))
+st.mean([0.1] * 10)
+st.mean([1e50, 1, -1e50])
+st.mean([2**80, 2**80 + 1])
+st.mean([1, float('inf')])
+st.mean([float('nan'), 1.0])
+#===
+import statistics as st
+st.variance([2.75, 1.75, 1.25, 0.25, 0.5, 1.25, 3.5])
+st.variance([1, 2, 3, 4])
+st.variance([1, 3, 5])
+st.pvariance([1, 2, 3, 4])
+st.pvariance([0.0, 0.25, 0.25, 1.25, 1.5, 1.75, 2.75, 3.25])
+st.stdev([1.5, 2.5, 2.5, 2.75, 3.25, 4.75])
+st.pstdev([1.5, 2.5, 2.5, 2.75, 3.25, 4.75])
+st.stdev([1, 2, 3, 4, 5])
+st.stdev([2, 4, 4, 4, 5, 5, 7, 9])
+st.pstdev([2, 4, 4, 4, 5, 5, 7, 9])
+st.variance([1e9 + 0.1, 1e9 + 0.2, 1e9 + 0.3])
+st.stdev([1e-300, 2e-300, 3e-300])
+st.stdev([7, 7, 7])
+st.variance([1.0, 2.0, 4.0], 2.0)
+st.pvariance([1.0, 2.0, 4.0], mu=2.5)
+st.stdev([1, 2, 4], xbar=2)
+st.variance([1, float('inf')])
+#===
+import statistics as st
+od = [0.231, 0.245, 0.229, 0.251, 0.238, 0.242]
+round(st.stdev(od) / st.mean(od) * 100, 6)
+st.median([1, 3, 5])
+st.median([1, 3, 5, 7])
+st.median([1.0, 3.0, 5.0, 8.0])
+st.median_low([1, 3, 5, 7])
+st.median_high([1, 3, 5, 7])
+st.median_low([5, 1, 3])
+st.median(['b', 'a', 'c'])
+st.median_grouped([52, 52, 53, 54])
+st.median_grouped([1, 2, 2, 3, 4, 4, 4, 4, 4, 5])
+st.median_grouped([1, 3, 3, 5, 7], interval=1)
+st.median_grouped([1, 3, 3, 5, 7], interval=2)
+st.median_grouped([25] * 172 + [35] * 484 + [45] * 387 + [55] * 22 + [65] * 6, interval=10)
+#===
+import statistics as st
+st.mode([1, 1, 2, 3, 3, 3, 3, 4])
+st.mode(['red', 'blue', 'blue', 'red', 'green', 'red', 'red'])
+st.mode(['red', 'blue', 'blue', 'red'])
+st.mode([1, 1.0, True, 2])
+st.multimode('aabbbbccddddeeffffgg')
+st.multimode('')
+st.multimode([3, 1, 3, 1, 2])
+#===
+import statistics as st
+st.quantiles([105, 129, 87, 86, 111, 111, 89, 81, 108, 92, 110, 100, 75, 105, 103, 109, 76, 119, 99, 91, 103, 129, 106, 101, 84, 111, 74, 87, 86, 103, 103, 106, 86, 111, 75, 87, 102, 121, 111, 88, 89, 101, 106, 95, 103, 107, 101, 81, 109, 104], n=10)
+st.quantiles([1, 2, 3, 4, 5, 6, 7, 8])
+st.quantiles([1, 2, 3, 4, 5, 6, 7, 8], method='inclusive')
+st.quantiles([1.5, 2.5], n=3)
+st.quantiles([1, 2], n=1)
+st.quantiles(range(100), n=4)
+st.quantiles([3.1, 2.7, 5.5, 4.2, 3.9], n=4, method='inclusive')
+#===
+import statistics as st
+st.fmean([3.5, 4.0, 5.25])
+st.fmean([1, 2, 3])
+st.fmean(iter([1.5, 2.5]))
+st.fmean([85, 92, 83, 91], weights=[0.20, 0.20, 0.30, 0.30])
+st.fmean([1, 2, 3], weights=[1, 1, 2])
+st.geometric_mean([54, 24, 36])
+st.geometric_mean([1.1, 1.05, 0.98])
+st.harmonic_mean([40, 60])
+st.harmonic_mean([2.5, 3, 10])
+st.harmonic_mean([40, 60], weights=[5, 30])
+st.harmonic_mean([5])
+st.harmonic_mean([1, 0, 3])
+st.harmonic_mean([4.0, 4.0, 4.0])
+#===
+import statistics as st
+x = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+y = [1, 2, 3, 1, 2, 3, 1, 2, 3]
+st.covariance(x, y)
+z = list(reversed(x))
+st.covariance(z, y)
+st.covariance(x, z)
+st.correlation(x, x)
+st.correlation(x, z)
+st.correlation(x, y)
+st.correlation([1, 2, 3, 4, 5], [2, 4, 5, 4, 5])
+st.correlation([10, 20, 30, 40, 50], [1, 4, 9, 16, 25], method='ranked')
+st.correlation([3, 1, 4, 1, 5, 9, 2, 6], [2, 7, 1, 8, 2, 8, 1, 8], method='ranked')
+#===
+import statistics as st
+conc = [0.0, 0.5, 1.0, 2.0, 4.0, 8.0]
+absorbance = [0.052, 0.161, 0.278, 0.497, 0.951, 1.873]
+fit = st.linear_regression(conc, absorbance)
+fit
+fit.slope
+fit.intercept
+slope, intercept = fit
+round((0.75 - intercept) / slope, 6)
+st.linear_regression([1, 2, 3, 4, 5], [3, 5, 7, 9, 11])
+st.linear_regression([1, 2, 3, 4, 5], [2.1, 3.9, 6.2, 7.8, 10.1], proportional=True)
+#===
+import statistics as st
+st.mean([])
+st.fmean([])
+st.median([])
+st.median_low([])
+st.median_high([])
+st.median_grouped([])
+st.mode([])
+st.variance([1])
+st.pvariance([])
+st.stdev([5])
+st.pstdev([])
+st.quantiles([1])
+st.quantiles([1, 2], n=0)
+st.quantiles([1, 2], method='middle')
+st.geometric_mean([1, 0, 2])
+st.geometric_mean([])
+st.harmonic_mean([])
+st.harmonic_mean([1, -2])
+st.harmonic_mean([1, 2], weights=[1])
+st.covariance([1, 2], [1, 2, 3])
+st.covariance([1], [1])
+st.correlation([1, 1, 1], [1, 2, 3])
+st.correlation([1, 2], [1, 2], method='spearman')
+st.linear_regression([1, 1, 1], [1, 2, 3])
+st.linear_regression([1], [2])
+st.fmean([1, 2], weights=[1])
+st.fmean([1, 2], weights=[1, -1])
+st.mean(['a', 'b'])
+st.mean([1.0, 'x'])
+st.covariance(x=[1, 2], y=[3, 4])
+issubclass(st.StatisticsError, ValueError)
+try:
+    st.mean([])
+except ValueError as e:
+    print(type(e).__name__, e)
+

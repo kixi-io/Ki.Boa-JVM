@@ -1,0 +1,376 @@
+=== case 0 ===
+datetime.date(2026, 11, 1)
+'2026-11-01'
+(2026, 11, 1)
+(6, 7)
+datetime.IsoCalendarDate(year=2026, week=44, weekday=7)
+44
+'2026-11-01'
+739921
+datetime.date(2026, 11, 1)
+'Sun Nov  1 00:00:00 2026'
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=-1)
+datetime.date(2026, 11, 30)
+datetime.date(2027, 2, 1)
+datetime.date(2024, 2, 29)
+datetime.date(2026, 11, 1)
+datetime.date(2026, 11, 1)
+datetime.date(2026, 11, 1)
+datetime.date(2026, 11, 1)
+(datetime.date(1, 1, 1), datetime.date(9999, 12, 31), datetime.timedelta(days=1))
+<class 'datetime.date'>
+(True, False)
+=== case 1 ===
+datetime.timedelta(days=14)
+14
+datetime.date(2026, 11, 15)
+datetime.date(2026, 11, 15)
+datetime.date(2026, 10, 18)
+datetime.date(2026, 11, 2)
+datetime.date(2026, 11, 1)
+(True, True, True)
+[datetime.date(2026, 10, 18), datetime.date(2026, 10, 25), datetime.date(2026, 11, 1)]
+'harvest'
+2
+datetime.date(2026, 11, 1)
+=== case 2 ===
+datetime.timedelta(0)
+datetime.timedelta(days=1)
+datetime.timedelta(days=1, seconds=3600)
+datetime.timedelta(seconds=5400)
+datetime.timedelta(seconds=3601, microseconds=500000)
+datetime.timedelta(days=-1, seconds=86399, microseconds=999999)
+datetime.timedelta(days=-1, seconds=5)
+datetime.timedelta(days=8, seconds=3661, microseconds=1001)
+datetime.timedelta(seconds=5415)
+datetime.timedelta(seconds=28800)
+datetime.timedelta(days=-8, seconds=11733, microseconds=334013)
+datetime.timedelta(seconds=69486, microseconds=100100)
+(datetime.timedelta(0), datetime.timedelta(microseconds=2), datetime.timedelta(microseconds=2))
+(datetime.timedelta(0), datetime.timedelta(microseconds=2), datetime.timedelta(0), datetime.timedelta(days=-1, seconds=86399, microseconds=999998))
+'1 day, 1:00:00'
+'2 days, 0:05:00'
+'-1 day, 23:59:59.999999'
+'-2 days, 3:00:00'
+'10 days, 0:00:00.000007'
+'0:00:00'
+(-1, 1, 1)
+129600.0
+1e-06
+86400000000000.0
+(datetime.timedelta(days=-999999999), datetime.timedelta(days=999999999, seconds=86399, microseconds=999999), datetime.timedelta(microseconds=1))
+=== case 3 ===
+datetime.timedelta(seconds=16200)
+datetime.timedelta(seconds=16200)
+datetime.timedelta(seconds=540)
+datetime.timedelta(seconds=13500)
+datetime.timedelta(seconds=771, microseconds=428571)
+datetime.timedelta(seconds=2160)
+12.857142857142858
+12
+datetime.timedelta(seconds=360)
+datetime.timedelta(days=-1, seconds=85885, microseconds=714285)
+datetime.timedelta(seconds=1350)
+datetime.timedelta(days=-1, seconds=81000)
+datetime.timedelta(seconds=5400)
+datetime.timedelta(days=-1, seconds=84600)
+datetime.timedelta(seconds=8100)
+(True, False, True)
+True
+True
+True
+datetime.timedelta(seconds=3600)
+datetime.timedelta(days=1)
+datetime.timedelta(days=1)
+=== case 4 ===
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 9, 30, 15)
+datetime.datetime(2026, 11, 1, 9, 30, 15, 250000)
+datetime.datetime(2026, 11, 1, 0, 0)
+'2026-11-01 09:30:00'
+'2026-11-01 09:30:15.000250'
+'2026-11-01T09:30:00'
+'2026-11-01 09:30:00'
+'2026-11-01T09:30'
+'2026-11-01T09:30:15.250'
+'2026-11-01T09'
+'2026-11-01T09:30:00.000000'
+(9, 30, 0, 0, None, 0)
+(datetime.date(2026, 11, 1), datetime.time(9, 30))
+(6, datetime.IsoCalendarDate(year=2026, week=44, weekday=7), 739921)
+'Sun Nov  1 09:30:00 2026'
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=9, tm_min=30, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=-1)
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=9, tm_min=30, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=0)
+datetime.datetime(2026, 11, 1, 17, 0)
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 1, 1, 0, 0, fold=1)
+(datetime.datetime(1, 1, 1, 0, 0), datetime.datetime(9999, 12, 31, 23, 59, 59, 999999))
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 9, 30)
+True
+=== case 5 ===
+datetime.datetime(2026, 11, 1, 10, 30)
+datetime.timedelta(seconds=3600)
+60.0
+datetime.datetime(2026, 11, 2, 9, 30, 0, 1)
+datetime.datetime(2026, 11, 1, 9, 29, 59, 999999)
+datetime.datetime(2019, 12, 31, 23, 59, 59, 999999)
+datetime.datetime(2027, 1, 1, 0, 0)
+datetime.datetime(2024, 2, 29, 12, 0)
+datetime.datetime(2026, 11, 1, 10, 30)
+'first'
+(True, True)
+=== case 6 ===
+datetime.timezone(datetime.timedelta(seconds=32400), 'JST')
+datetime.timezone.utc
+datetime.timezone(datetime.timedelta(seconds=32400))
+datetime.timezone(datetime.timedelta(days=-1, seconds=66600))
+datetime.timezone.utc
+datetime.timezone(datetime.timedelta(0), 'UTC')
+('JST', 'UTC', 'UTC-09:30')
+(datetime.timezone(datetime.timedelta(days=-1, seconds=60)), datetime.timezone(datetime.timedelta(seconds=86340)))
+(datetime.timedelta(seconds=32400), 'JST', None)
+'UTC+09:00'
+True
+datetime.datetime(2026, 11, 1, 18, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400), 'JST'))
+'2026-11-01 18:00:00+09:00'
+'2026-11-01T18:00:00+09:00'
+(datetime.timedelta(seconds=32400), 'JST', None)
+datetime.datetime(2026, 11, 1, 9, 0, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 4, 0, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=68400)))
+True
+datetime.timedelta(seconds=32400)
+1793523600.0
+1793491200.0
+datetime.datetime(2017, 7, 14, 2, 40, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400), 'JST'))
+(datetime.datetime(1970, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), datetime.datetime(1970, 1, 1, 0, 0, 0, 2, tzinfo=datetime.timezone.utc))
+datetime.datetime(1971, 1, 1, 6, 0)
+datetime.time(18, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400), 'JST'))
+time.struct_time(tm_year=2026, tm_mon=11, tm_mday=1, tm_hour=9, tm_min=0, tm_sec=0, tm_wday=6, tm_yday=305, tm_isdst=0)
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=18030)))
+False
+=== case 7 ===
+datetime.time(0, 0)
+datetime.time(9, 30)
+datetime.time(9, 30, 15)
+datetime.time(9, 30, 15, 500)
+datetime.time(9, 5, fold=1)
+'09:30:00'
+'09:30:15.000500'
+'09'
+datetime.time(9, 30, tzinfo=datetime.timezone.utc)
+'09:30:00+09:00'
+True
+True
+datetime.time(10, 30)
+(9, 30, None)
+(datetime.timedelta(0), 'UTC')
+(datetime.time(0, 0), datetime.time(23, 59, 59, 999999), datetime.timedelta(microseconds=1))
+datetime.time(9, 30)
+datetime.time(9, 30, 15, 123000, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600)))
+datetime.time(9, 30)
+True
+True
+=== case 8 ===
+'2026-11-01 09:05:07.001234'
+'Sun Sunday Nov November 01  1 305 44 43 44 2026 26 7 0 26 20'
+'09:05 AM  9  9 am 09:05:07 AM 09:05 09:05:07 11/01/26 2026-11-01'
+'Sun Nov  1 09:05:07 2026|11/01/26|09:05:07|%|\n|\t|%Q'
+'1/11/2026 9:05  9 01 SUN NOVEMBER 0000002026 00001'
+'|||%-f'
+'-033005.000007|-03:30:05.000007|UTC-03:30:05.000007'
+'2026-11-01T09:05:07+0900 JST'
+'2026-01-04 00:00:00 000000  '
+'0|01|1|1|01|1-01-04|Thu Jan  4 00:00:00 1'
+'9|99|999'
+'21:05 PM 1900 001 000000 09'
+'00 00 01 001 4'
+'52 52 53 365 2026'
+'2020-W53-5'
+'%'
+'a%'
+''
+'01/11/2026'
+'2026-11-01 09:05:07.001234'
+'2026-11-01'
+'01 Nov 2026'
+'09.30'
+'2026-11-01 09:05:07.001234'
+'1 day, 0:00:00'
+=== case 9 ===
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 21, 5)
+datetime.datetime(1900, 1, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400)))
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=66600)))
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(1900, 1, 1, 0, 0, 12, 500000)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 10, 31, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(1969, 1, 1, 0, 0)
+datetime.datetime(2068, 1, 1, 0, 0)
+datetime.datetime(2026, 11, 2, 0, 0)
+ValueError: day is out of range for month
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+=== case 10 ===
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 9, 30, 15, 500000, tzinfo=datetime.timezone(datetime.timedelta(seconds=32400)))
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 12, 0)
+datetime.datetime(2026, 11, 1, 0, 0)
+datetime.datetime(2026, 11, 1, 9, 30, 15, 123456)
+datetime.datetime(2026, 11, 1, 9, 0)
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=66600)))
+datetime.datetime(2026, 11, 1, 9, 30, tzinfo=datetime.timezone.utc)
+datetime.datetime(2026, 11, 1, 9, 30, 15, 123000)
+datetime.datetime(2026, 11, 1, 9, 30)
+datetime.datetime(2026, 11, 1, 9, 30, 15, 7)
+datetime.date(2026, 11, 1)
+=== case 11 ===
+TypeError: function missing required argument 'month' (pos 2)
+ValueError: year 0 is out of range
+ValueError: year 10000 is out of range
+ValueError: month must be in 1..12
+ValueError: day is out of range for month
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: 'str' object cannot be interpreted as an integer
+TypeError: function takes at most 3 arguments (4 given)
+TypeError: function takes at most 3 arguments (4 given)
+TypeError: function missing required argument 'day' (pos 3)
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is less than minimum
+ValueError: hour must be in 0..23
+ValueError: minute must be in 0..59
+ValueError: second must be in 0..59
+ValueError: microsecond must be in 0..999999
+TypeError: tzinfo argument must be None or of a tzinfo subclass, not type 'int'
+ValueError: fold must be either 0 or 1
+TypeError: function takes at most 5 positional arguments (6 given)
+TypeError: 'x' is an invalid keyword argument for this function
+ValueError: hour must be in 0..23
+TypeError: function missing required argument 'month' (pos 2)
+TypeError: function missing required argument 'day' (pos 3)
+TypeError: function takes at most 8 positional arguments (9 given)
+TypeError: 'x' is an invalid keyword argument for this function
+OverflowError: Python int too large to convert to C int
+TypeError: unsupported type for timedelta days component: str
+TypeError: __new__() takes at most 7 arguments (8 given)
+TypeError: 'x' is an invalid keyword argument for __new__()
+OverflowError: days=1000000000; must have magnitude <= 999999999
+OverflowError: days=-1000000000; must have magnitude <= 999999999
+OverflowError: Python int too large to convert to C int
+OverflowError: Python int too large to convert to C int
+ValueError: offset must be a timedelta strictly between -timedelta(hours=24) and timedelta(hours=24), not datetime.timedelta(days=1).
+TypeError: timezone() argument 1 must be datetime.timedelta, not int
+TypeError: timezone() argument 2 must be str, not int
+TypeError: timezone() missing required argument 'offset' (pos 1)
+TypeError: timezone() takes at most 2 arguments (3 given)
+=== case 12 ===
+TypeError: unsupported operand type(s) for +: 'datetime.date' and 'int'
+TypeError: '<' not supported between instances of 'datetime.date' and 'int'
+TypeError: can't compare datetime.datetime to datetime.date
+TypeError: can't compare datetime.datetime to datetime.date
+False
+TypeError: unsupported operand type(s) for -: 'datetime.datetime' and 'datetime.date'
+TypeError: unsupported operand type(s) for -: 'datetime.date' and 'datetime.datetime'
+ZeroDivisionError: integer division or modulo by zero
+ZeroDivisionError: division by zero
+ZeroDivisionError: integer division or modulo by zero
+ZeroDivisionError: integer division or modulo by zero
+ZeroDivisionError: integer modulo by zero
+ZeroDivisionError: integer division or modulo by zero
+OverflowError: cannot convert Infinity to integer ratio
+ValueError: cannot convert NaN to integer ratio
+TypeError: unsupported operand type(s) for +: 'datetime.timedelta' and 'int'
+TypeError: unsupported operand type(s) for -: 'int' and 'datetime.timedelta'
+TypeError: unsupported operand type(s) for *: 'datetime.timedelta' and 'datetime.timedelta'
+TypeError: unsupported operand type(s) for //: 'datetime.timedelta' and 'float'
+TypeError: '<' not supported between instances of 'datetime.timedelta' and 'int'
+False
+OverflowError: days=1999999999; must have magnitude <= 999999999
+TypeError: can't multiply sequence by non-int of type 'datetime.timedelta'
+TypeError: can't compare offset-naive and offset-aware datetimes
+False
+TypeError: can't subtract offset-naive and offset-aware datetimes
+TypeError: can't compare offset-naive and offset-aware times
+TypeError: unsupported operand type(s) for -: 'datetime.time' and 'datetime.time'
+TypeError: unsupported operand type(s) for +: 'datetime.time' and 'datetime.timedelta'
+OverflowError: date value out of range
+OverflowError: date value out of range
+OverflowError: date value out of range
+ValueError: Invalid isoformat string: '2020-1-1'
+ValueError: month must be in 1..12
+ValueError: day is out of range for month
+TypeError: fromisoformat: argument must be str
+ValueError: month must be in 1..12
+ValueError: hour must be in 0..23
+ValueError: minute must be in 0..59
+ValueError: Invalid isoformat string: '2026-11-01T9'
+ValueError: Invalid isoformat string: '2026-11-01T09:30:15.'
+ValueError: Invalid isoformat string: '2026-11-01T'
+ValueError: Invalid isoformat string: '2026'
+ValueError: hour must be in 0..23
+ValueError: ordinal must be >= 1
+ValueError: Invalid week: 54
+ValueError: Invalid day: 8 (range is [1, 7])
+ValueError: Year is out of range: 0
+datetime.date(2026, 12, 28)
+datetime.date(2020, 12, 28)
+ValueError: time data '2020-13-01' does not match format '%Y-%m-%d'
+ValueError: unconverted data remains: x
+ValueError: 'Q' is a bad directive in format '%Q'
+ValueError: stray % in format '%Y%'
+ValueError: day is out of range for month
+TypeError: strptime() argument 1 must be str, not int
+TypeError: strptime() argument 2 must be str, not int
+ValueError: ISO year directive '%G' must be used with the ISO week directive '%V' and a weekday directive ('%A', '%a', '%w', or '%u').
+ValueError: ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO year '%G' instead.
+ValueError: time data '+09:3' does not match format '%z'
+TypeError: isoformat() argument 1 must be a unicode character, not str
+ValueError: Unknown timespec value
+TypeError: isoformat() argument 1 must be a unicode character, not int
+ValueError: month must be in 1..12
+TypeError: strftime() argument 1 must be str, not int
+TypeError: date.today() takes no arguments (1 given)
+TypeError: 'x' is an invalid keyword argument for replace()
+AttributeError: 'datetime.date' object has no attribute 'strptime'
+TypeError: utcoffset(dt) argument must be a datetime instance or None, not int
+TypeError: combine() argument 2 must be datetime.time, not int
+OverflowError: timestamp out of range for platform time_t
+ValueError: year -1199 is out of range
+TypeError: 'str' object cannot be interpreted as an integer
+ValueError: Invalid value NaN (not a number)
+TypeError: tzinfo argument must be None or of a tzinfo subclass, not type 'int'
+TypeError: unsupported format string passed to datetime.timedelta.__format__
+TypeError: __format__() argument 1 must be str, not int
+=== case 13 ===
+(1, 9999)
+datetime.timezone.utc
+True
+('date', 'datetime')
+True
+True
+<class 'datetime.datetime'>
+<class 'datetime.timedelta'>
+2020
+(datetime.date(1, 1, 1), datetime.date(9999, 12, 31))
+=== case 14 ===
+(<class 'datetime.datetime'>, <class 'datetime.date'>, <class 'datetime.datetime'>, <class 'datetime.datetime'>)
+True
+datetime.timedelta(seconds=32400)
+True
+True

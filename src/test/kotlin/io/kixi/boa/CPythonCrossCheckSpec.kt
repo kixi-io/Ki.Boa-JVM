@@ -160,6 +160,24 @@ class CPythonCrossCheckSpec : FunSpec({
         boaReplOutput(load("foundations_cases.txt")) shouldBe load("foundations_expected.txt")
     }
 
+    test("sys and time suite (version_info, float_info, exit, stdout, gmtime, strftime, strptime) matches CPython 3.12") {
+        boaReplOutput(load("sys_time_cases.txt")) shouldBe load("sys_time_expected.txt")
+    }
+
+    test("datetime suite (date, time, datetime, timedelta, timezone, strftime, strptime, isoformat) matches CPython 3.12") {
+        val actual = boaReplOutput(load("datetime_cases.txt"))
+        System.getenv("BOA_DUMP")?.let { java.io.File(it, "datetime.txt").writeText(actual) }
+        actual shouldBe load("datetime_expected.txt")
+    }
+
+    test("random module suite (seeded Mersenne Twister, randrange, shuffle, sample, choices, variates, state) matches CPython 3.12") {
+        boaReplOutput(load("random_module_cases.txt")) shouldBe load("random_module_expected.txt")
+    }
+
+    test("statistics suite (exact means and variances, medians, mode, quantiles, correlation, regression) matches CPython 3.12") {
+        boaReplOutput(load("statistics_cases.txt")) shouldBe load("statistics_expected.txt")
+    }
+
     // Quarantined until Boa implements the `complex` type: these cases produce
     // complex results in CPython, where Boa currently raises
     // NotImplementedError by design. When complex lands, flip xtest → test and

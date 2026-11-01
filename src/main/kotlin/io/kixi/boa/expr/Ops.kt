@@ -35,6 +35,9 @@ object Ops {
             BoaPath.of(l).join(BoaPath.of(r))
         // `int | None`, `str | Path`: a union of types (types.UnionType).
         op == TokenType.PIPE && Typing.isUnion(l, r) -> Typing.union(listOf(l, r), fromTyping = false)
+        // `datetime` values: `date - date`, `datetime + timedelta`, `timedelta * 2`.
+        DateTimeModule.applies(l, r) ->
+            DateTimeModule.binary(op, l, r).let { if (it === PyObject.NO_ATTR) pythonBinary(op, l, r) else it }
         else -> pythonBinary(op, l, r)
     }
 
@@ -270,6 +273,7 @@ object Ops {
 
     fun unary(op: TokenType, v: Any?): Any? {
         if (Quantities.isUnitValue(v)) Quantities.unary(op, v)?.let { return it }
+        DateTimeModule.unary(op, v)?.let { return it }
         return pythonUnary(op, v)
     }
 

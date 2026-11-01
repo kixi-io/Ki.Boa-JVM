@@ -1,0 +1,178 @@
+import random
+random.seed(42)
+random.random()
+random.random()
+random.getrandbits(8)
+random.getrandbits(32)
+random.getrandbits(33)
+random.getrandbits(100)
+random.getrandbits(0)
+#===
+import random
+random.seed(0)
+[round(random.random(), 12) for _ in range(3)]
+random.seed(-0)
+random.random()
+random.seed(-12345)
+a = random.random()
+random.seed(12345)
+a == random.random()
+random.seed(2**64 + 7)
+random.random()
+random.seed(2**200 - 1)
+random.random()
+random.seed(True)
+random.random()
+#===
+import random
+random.seed("plate-P1")
+random.random()
+random.seed(b"plate-P1")
+random.random()
+random.seed("")
+random.random()
+random.seed("héllo, 世界")
+random.random()
+random.seed("plate-P1", version=1)
+random.random()
+random.seed(3.25)
+random.random()
+random.seed(-2.5)
+random.random()
+random.seed(1e300)
+random.random()
+#===
+import random
+random.seed(7)
+[random.randint(1, 6) for _ in range(12)]
+[random.randrange(10) for _ in range(8)]
+[random.randrange(0, 96, 12) for _ in range(6)]
+[random.randrange(100, 0, -7) for _ in range(6)]
+random.randrange(10**30)
+random.randint(-10**20, 10**20)
+#===
+import random
+rows = 'ABCDEFGH'
+wells = [r + str(c) for r in rows for c in range(1, 13)]
+random.seed(2026)
+layout = wells[:]
+random.shuffle(layout)
+layout[:12]
+random.sample(wells, 8)
+random.choice(wells)
+random.choices(wells, k=5)
+samples = ['blank', 'std1', 'std2', 'unknown']
+random.choices(samples, weights=[1, 2, 2, 5], k=10)
+random.choices(samples, cum_weights=[1, 3, 5, 10], k=10)
+random.choices(samples, [0.1, 0.2, 0.3, 0.4])
+#===
+import random
+random.seed(11)
+random.sample(range(10**6), 5)
+random.sample(range(100), 30)
+random.sample('ACGT', 4)
+random.sample(('a', 'b', 'c'), k=2)
+random.sample(['red', 'blue'], counts=[4, 2], k=5)
+#===
+import random
+random.seed(5)
+round(random.uniform(20.0, 25.0), 10)
+random.uniform(1, 2)
+random.triangular(0.0, 10.0, 2.0)
+random.triangular()
+random.triangular(5, 5)
+#===
+import random
+random.seed(99)
+random.gauss(100.0, 15.0)
+random.gauss(100.0, 15.0)
+random.gauss()
+random.normalvariate(0.0, 1.0)
+random.normalvariate(37.0, 0.4)
+random.lognormvariate(0.0, 0.25)
+random.expovariate(1.5)
+random.expovariate(2)
+#===
+import random
+random.seed(3)
+random.gammavariate(2.0, 1.5)
+random.gammavariate(0.5, 1.0)
+random.gammavariate(1.0, 2.0)
+random.betavariate(2.0, 5.0)
+random.paretovariate(3.0)
+random.weibullvariate(1.0, 1.5)
+random.vonmisesvariate(1.0, 4.0)
+random.vonmisesvariate(0.0, 0.0)
+#===
+import random
+r = random.Random(42)
+r.random()
+r2 = random.Random(42)
+r2.random()
+[r.randint(1, 10) for _ in range(5)] == [r2.randint(1, 10) for _ in range(5)]
+type(r).__qualname__
+isinstance(r, random.Random)
+s = random.Random('seed text')
+s.random()
+s.seed(42)
+s.random()
+#===
+import random
+random.seed(8)
+state = random.getstate()
+type(state), len(state), state[0], len(state[1]), state[2]
+first = [random.random() for _ in range(3)]
+random.setstate(state)
+[random.random() for _ in range(3)] == first
+random.gauss()
+state2 = random.getstate()
+state2[2] is not None
+g = random.gauss()
+random.setstate(state2)
+random.gauss() == g
+#===
+import random
+random.seed(1)
+random.randbytes(5)
+random.randbytes(0)
+random.Random(1).randbytes(9)
+#===
+import random
+random.randint(1)
+random.randint(1, 2, 3)
+random.randint(1, b=2, a=3)
+random.random(1)
+random.randrange(0)
+random.randrange(5, 5)
+random.randrange(1, 10, 0)
+random.randrange(10, 1, 2)
+random.randrange(1.5)
+random.randrange(5, step=2)
+random.choice([])
+random.sample({1, 2, 3}, 2)
+random.sample([1, 2], 3)
+random.sample([1, 2], -1)
+random.getrandbits(-1)
+random.seed([1, 2])
+random.choices(['a', 'b'], 3)
+random.choices(['a', 'b'], [1, 2], cum_weights=[1, 3])
+random.choices(['a', 'b'], [1])
+random.choices(['a', 'b'], [0, 0])
+random.setstate((9, (), None))
+random.setstate((3, (1, 2), None))
+random.gammavariate(-1.0, 1.0)
+random.shuffle((1, 2, 3))
+random.expovariate(0)
+random.uniform(1)
+random.Random().seed(1, 2, 3)
+#===
+import random
+random.seed(123)
+data = list(range(10))
+random.shuffle(data)
+data
+random.choice('ACGT')
+random.choice(range(5, 50, 5))
+random.choices(range(3), k=0)
+random.choices(range(3), k=-2)
+random.sample(range(4), 0)
