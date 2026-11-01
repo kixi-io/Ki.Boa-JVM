@@ -6,6 +6,11 @@ import io.kixi.boa.Boa
 import io.kixi.boa.Input
 import io.kixi.boa.Interpreter
 import io.kixi.boa.expr.BoaError
+import io.kixi.boa.expr.BoaInstance
+import io.kixi.boa.expr.BoaRaise
+import io.kixi.boa.expr.BoaTuple
+import io.kixi.boa.expr.Exceptions
+import io.kixi.boa.expr.Py
 import org.jline.reader.EndOfFileException
 import org.jline.reader.LineReader
 import org.jline.reader.LineReaderBuilder
@@ -25,8 +30,9 @@ import kotlin.system.exitProcess
  * is what the `boar` launcher and the `replJar` / `./gradlew repl` tasks
  * invoke, mirroring KS's `ksr` workflow.
  *
- * With a file argument (`boar.sh script.boa`), the script is executed and the
- * process exits — see [runFile]. With no arguments, the interactive REPL
+ * With a file argument (`boar.sh script.boa a b`), the script is executed with
+ * `sys.argv` set to the script and its arguments, and the process exits with
+ * its `SystemExit` status — see [runFile]. With no arguments, the interactive REPL
  * starts, with two loops chosen by what JLine reports about the console:
  *
  *  - **Real terminal** (Terminal.app, iTerm, IntelliJ's Terminal tab): the
@@ -102,13 +108,6 @@ fun main(args: Array<String>) {
  * argument passing lands.
  */
 private fun runFile(args: Array<String>): Int {
-    if (args.size > 1) {
-        System.err.println(
-            "boar: expected one script file, got ${args.size} arguments " +
-                    "(script arguments are not supported yet)"
-        )
-        return 2
-    }
     val path = args[0]
     val file = File(path)
     if (!file.isFile) {
@@ -117,9 +116,15 @@ private fun runFile(args: Array<String>): Int {
     }
 
     val interp = Interpreter()
+    interp.argv = args.toList()                // sys.argv: the script, then its arguments
+    interp.scriptPath = file.toPath()
     for (chunk in Input.locatedChunks(file.readLines())) {
         try {
             interp.exec(chunk.src) // echoes discarded: a file runs silently
+        } catch (e: BoaRaise) {
+            if (e.instance.cls.isSubclassOf(Exceptions.SYSTEM_EXIT)) return exitStatus(e.instance)
+            System.err.println(e.render())
+            return 1
         } catch (e: BoaError) {
             System.err.println(e.render())
             return 1
@@ -132,6 +137,21 @@ private fun runFile(args: Array<String>): Int {
         }
     }
     return 0
+}
+
+/**
+ * The process status for an uncaught `SystemExit`, as CPython's: no code is
+ * 0, an int is itself, anything else is printed to stderr and is 1.
+ */
+private fun exitStatus(e: BoaInstance): Int {
+    val code = if (e.dict.containsKey("code")) e.dict["code"]
+    else (e.dict["args"] as? BoaTuple)?.items?.let { if (it.size == 1) it[0] else if (it.isEmpty()) null else BoaTuple(it) }
+    return when (code) {
+        null -> 0
+        is Boolean -> if (code) 1 else 0
+        is java.math.BigInteger -> code.toInt()
+        else -> { System.err.println(Py.str(code)); 1 }
+    }
 }
 
 private val EXIT_WORDS = setOf("exit", "quit", "exit()", "quit()", ":q")
@@ -151,6 +171,10 @@ private fun handleChunk(interp: Interpreter, style: ReplStyle, chunk: String): B
 
     try {
         interp.exec(chunk, ::println)
+    } catch (e: BoaRaise) {
+        // `exit(3)`, `sys.exit()`: end the session, as CPython's REPL does.
+        if (e.instance.cls.isSubclassOf(Exceptions.SYSTEM_EXIT)) return false
+        println(style.error(e.render()))
     } catch (e: BoaError) {
         println(style.error(e.render()))
     } catch (e: ArithmeticException) {
