@@ -1,0 +1,686 @@
+#===
+# type attributes of a class
+class Animal:
+    "An animal."
+    sound = 'generic'
+    class Inner:
+        pass
+
+class Dog(Animal):
+    pass
+
+print(Dog.__name__, Dog.__qualname__, Animal.Inner.__qualname__)
+print(Dog.__bases__, Dog.__base__)
+print(Dog.__mro__)
+print(Dog.mro())
+print(Animal.__doc__, Dog.__doc__)
+print(type(Dog), Dog.__class__, type(Dog) is type)
+print(Animal.__subclasses__())
+print(object.__subclasses__ is not None)
+print('sound' in Animal.__dict__, 'sound' in Dog.__dict__, Animal.__dict__['sound'])
+print(type(Animal.__dict__).__name__)
+Animal.__dict__['sound'] = 'x'
+#===
+# instance __dict__ is live
+class P:
+    def __init__(self, x):
+        self.x = x
+
+p = P(1)
+d = p.__dict__
+print(d, vars(p) is d, p.__class__ is P)
+d['y'] = 2
+print(p.y)
+p.z = 3
+print(d)
+del d['x']
+print(hasattr(p, 'x'))
+p.__dict__ = {'w': 9}
+print(p.w, vars(p))
+p.__dict__ = 5
+#===
+# __setattr__ and __delattr__
+class Logged:
+    def __init__(self):
+        self.log = []
+        self.a = 1
+    def __setattr__(self, name, value):
+        if name != 'log':
+            self.log.append(('set', name, value))
+        object.__setattr__(self, name, value)
+    def __delattr__(self, name):
+        self.log.append(('del', name))
+        super().__delattr__(name)
+
+o = Logged()
+o.b = 2
+del o.a
+print(o.log)
+print(vars(o))
+del o.missing
+#===
+# a frozen class
+class Point:
+    def __init__(self, x, y):
+        object.__setattr__(self, 'x', x)
+        object.__setattr__(self, 'y', y)
+    def __setattr__(self, name, value):
+        raise AttributeError(f"cannot assign to field {name!r}")
+    def __delattr__(self, name):
+        raise AttributeError(f"cannot delete field {name!r}")
+
+pt = Point(1, 2)
+print(pt.x, pt.y)
+pt.x = 5
+del pt.y
+setattr(pt, 'z', 1)
+print(pt.x)
+#===
+# __getattribute__ and __getattr__
+class Tracer:
+    def __init__(self):
+        self.seen = []
+        self.v = 10
+    def __getattribute__(self, name):
+        if name != 'seen':
+            object.__getattribute__(self, 'seen').append(name)
+        return object.__getattribute__(self, name)
+    def __getattr__(self, name):
+        return 'fallback:' + name
+
+t = Tracer()
+print(t.v, t.nothing)
+print(t.seen)
+print(getattr(t, 'other'), hasattr(t, 'q'))
+#===
+# a data descriptor and a non-data descriptor
+class Typed:
+    def __set_name__(self, owner, name):
+        self.name = '_' + name
+        print('set_name', owner.__name__, name)
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return getattr(obj, self.name)
+    def __set__(self, obj, value):
+        if not isinstance(value, int):
+            raise TypeError(f'{self.name[1:]} must be an int, not {type(value).__name__}')
+        setattr(obj, self.name, value)
+
+class Doubler:
+    def __get__(self, obj, objtype=None):
+        return 'class access' if obj is None else obj.base * 2
+
+class Sample:
+    count = Typed()
+    twice = Doubler()
+    def __init__(self, count):
+        self.count = count
+        self.base = 21
+
+s = Sample(3)
+print(s.count, s.twice, Sample.twice)
+print(type(Sample.count).__name__)
+s.__dict__['count'] = 99
+print(s.count)
+s.twice = 'shadowed'
+print(s.twice)
+s.count = 'many'
+#===
+# __delete__ and a descriptor without __set__
+class Del:
+    def __get__(self, obj, owner):
+        return 'got'
+    def __delete__(self, obj):
+        print('deleting')
+
+class H:
+    d = Del()
+
+h = H()
+print(h.d)
+del h.d
+h.d = 1
+#===
+# __init_subclass__ with class keywords
+class Plugin:
+    registry = {}
+    def __init_subclass__(cls, kind=None, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.kind = kind
+        Plugin.registry[kind] = cls.__name__
+
+class CSV(Plugin, kind='csv'):
+    pass
+
+class JSON(Plugin, kind='json'):
+    pass
+
+print(Plugin.registry, CSV.kind)
+class Bad(Plugin, kind='x', extra=1):
+    pass
+#===
+# __new__: a singleton, a cache, a different return type
+class Config:
+    _instance = None
+    def __new__(cls, *args, **kwargs):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+    def __init__(self, name='default'):
+        self.name = name
+
+a = Config('a')
+b = Config('b')
+print(a is b, a.name)
+class Weird:
+    def __new__(cls, x):
+        return x * 2
+    def __init__(self, x):
+        print('never')
+
+print(Weird(21))
+class Plain:
+    pass
+
+Plain(1)
+class OnlyNew:
+    def __new__(cls, x):
+        obj = super().__new__(cls)
+        obj.x = x
+        return obj
+
+print(OnlyNew(5).x)
+class BadNew:
+    def __new__(cls, x):
+        return super().__new__(cls, x)
+
+BadNew(1)
+class BadInit:
+    def __init__(self, x):
+        super().__init__(x)
+
+BadInit(1)
+print(object.__new__(Plain).__class__.__name__)
+object.__new__(5)
+#===
+# a metaclass with __new__, __init__ and __call__
+class Meta(type):
+    def __new__(mcls, name, bases, ns, **kwargs):
+        print('Meta.__new__', name, [b.__name__ for b in bases], sorted(k for k in ns if not k.startswith('__')), kwargs)
+        cls = super().__new__(mcls, name, bases, ns)
+        cls.tag = kwargs.get('tag', 'none')
+        return cls
+    def __init__(cls, name, bases, ns, **kwargs):
+        print('Meta.__init__', name)
+        super().__init__(name, bases, ns)
+    def __call__(cls, *args, **kwargs):
+        print('Meta.__call__', cls.__name__, args, kwargs)
+        return super().__call__(*args, **kwargs)
+
+class Base(metaclass=Meta, tag='base'):
+    def __init__(self, v=0):
+        self.v = v
+    def hello(self):
+        return 'hello'
+
+class Child(Base):
+    def hello(self):
+        return super().hello() + ' from child'
+
+c = Child(v=7)
+print(c.v, c.hello(), Base.tag, Child.tag)
+print(type(Base) is Meta, type(Child).__name__, isinstance(Child, Meta), isinstance(c, Meta))
+print(isinstance(Base, type), issubclass(Meta, type), Meta.__bases__, Meta.__mro__)
+#===
+# a metaclass makes the class iterable, sized, subscriptable, a container
+class Registry(type):
+    def __iter__(cls):
+        return iter(cls._items)
+    def __len__(cls):
+        return len(cls._items)
+    def __getitem__(cls, key):
+        return cls._items[key]
+    def __contains__(cls, item):
+        return item in cls._items
+    def __repr__(cls):
+        return f'<registry {cls.__name__}>'
+    def __reversed__(cls):
+        return reversed(cls._items)
+    @property
+    def size(cls):
+        return len(cls._items)
+    def describe(cls):
+        return f'{cls.__name__} has {len(cls)} items'
+
+class Colors(metaclass=Registry):
+    _items = ['red', 'green', 'blue']
+
+print(list(Colors), len(Colors), Colors[1], 'red' in Colors, 'pink' in Colors)
+print(Colors, repr(Colors), str(Colors), [Colors])
+print(list(reversed(Colors)), Colors.size, Colors.describe())
+print(bool(Colors), sorted(Colors))
+for c in Colors:
+    print(c)
+
+print(Colors.describe)
+Colors.missing
+#===
+# metaclass conflicts, inheritance and a function as metaclass
+class M1(type):
+    pass
+
+class M2(type):
+    pass
+
+class M3(M1):
+    pass
+
+class A(metaclass=M1):
+    pass
+
+class B(metaclass=M2):
+    pass
+
+class C(A, metaclass=M3):
+    pass
+
+print(type(C).__name__)
+class D(A, B):
+    pass
+#===
+def make(name, bases, ns, **kw):
+    print('make', name, bases, kw)
+    return 42
+
+class Answer(metaclass=make, flavor='x'):
+    pass
+
+print(Answer)
+#===
+# __prepare__ and the namespace a metaclass sees
+class Ordered(type):
+    @classmethod
+    def __prepare__(mcls, name, bases, **kw):
+        print('prepare', name, kw)
+        return {'preset': 1}
+    def __new__(mcls, name, bases, ns, **kw):
+        print([k for k in ns if not k.startswith('__')])
+        return super().__new__(mcls, name, bases, ns)
+
+class O(metaclass=Ordered, x=1):
+    b = 2
+    a = 3
+
+print(O.preset, O.a, O.b)
+#===
+# a metaclass's __setattr__ and attributes
+class Locked(type):
+    def __setattr__(cls, name, value):
+        if name.startswith('_'):
+            super().__setattr__(name, value)
+        else:
+            raise AttributeError(f'{cls.__name__} is locked')
+    def __delattr__(cls, name):
+        raise AttributeError(f'cannot delete {name}')
+
+class L(metaclass=Locked):
+    x = 1
+
+L._y = 2
+print(L._y)
+L.x = 5
+del L.x
+print(L.x)
+#===
+# type(name, bases, dict)
+def greet(self):
+    return 'hi ' + self.name
+
+Person = type('Person', (), {'name': 'Ann', 'greet': greet, 'kind': 'person'})
+print(Person.__name__, Person().greet(), Person.kind, Person.__bases__)
+Student = type('Student', (Person,), {'name': 'Bo'})
+print(Student().greet(), Student.__mro__[1].__name__)
+type('X', 5, {})
+#===
+type('X', (), [])
+#===
+type(1, 2)
+#===
+type('X', (1,), {})
+#===
+class TM(type):
+    def __call__(cls, *a):
+        return ('called', cls.__name__, a)
+
+T = type('T', (), {})
+print(T)
+U = TM('U', (), {})
+print(U(1, 2), type(U).__name__)
+#===
+# deriving from int
+class Level(int):
+    def describe(self):
+        return f'level {int(self)}'
+
+lv = Level(3)
+print(lv, repr(lv), lv + 1, 1 + lv, lv * 2, lv == 3, lv < 5, hash(lv) == hash(3))
+print(isinstance(lv, int), isinstance(lv, Level), type(lv).__name__, issubclass(Level, int))
+print(lv.describe(), lv.bit_length(), [10, 20, 30, 40][lv], f'{lv:03d}', str(lv), int(lv), float(lv))
+print(sorted([Level(5), 2, Level(1)]), {3: 'x'}[lv], -lv, abs(Level(-2)), bool(Level(0)))
+print(Level.__mro__, Level.__bases__)
+lv + 'x'
+#===
+class Celsius(float):
+    def __new__(cls, value):
+        if value < -273.15:
+            raise ValueError('below absolute zero')
+        return super().__new__(cls, value)
+    def fahrenheit(self):
+        return self * 9 / 5 + 32
+
+c = Celsius(100)
+print(c, c.fahrenheit(), isinstance(c, float), round(Celsius(2.5)), c > 50)
+Celsius(-300)
+#===
+class Tag(str):
+    def shout(self):
+        return self.upper() + '!'
+
+t = Tag('hello')
+print(t, repr(t), t.shout(), len(t), t[1], 'ell' in t, t + '!', '>' + t, t * 2)
+print(isinstance(t, str), t == 'hello', {'hello': 1}[t], list(t)[:2], f'[{t:>7}]', t.split('l'))
+print(Tag('x') == Tag('x'), Tag('a') < Tag('b'))
+#===
+class Upper(str):
+    def __new__(cls, text):
+        return super().__new__(cls, text.upper())
+
+u = Upper('abc')
+print(u, type(u).__name__, u.lower())
+#===
+# __slots__
+class Pt:
+    __slots__ = ('x', 'y')
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+p = Pt(1, 2)
+print(p.x, p.y)
+p.x = 5
+print(p.x)
+p.z = 1
+#===
+class Pt:
+    __slots__ = ('x',)
+
+p = Pt()
+p.x
+#===
+class Pt:
+    __slots__ = 'x'
+    x = 1
+#===
+class Pt:
+    __slots__ = ('x',)
+
+p = Pt()
+p.__dict__
+#===
+class Pt:
+    __slots__ = ('x',)
+
+class Sub(Pt):
+    pass
+
+s = Sub()
+s.y = 2
+print(s.y, s.__dict__)
+#===
+# properties, static and class methods, cached_property still work
+import functools
+class Circle:
+    count = 0
+    def __init__(self, r):
+        self._r = r
+        Circle.count += 1
+    @property
+    def r(self):
+        return self._r
+    @r.setter
+    def r(self, v):
+        if v < 0:
+            raise ValueError('negative')
+        self._r = v
+    @staticmethod
+    def unit():
+        return Circle(1)
+    @classmethod
+    def made(cls):
+        return cls.count
+    @functools.cached_property
+    def area(self):
+        print('computing')
+        return 3 * self._r ** 2
+
+c = Circle(2)
+print(c.r, c.area, c.area, Circle.unit().r, Circle.made())
+c.r = 3
+print(c.r, 'area' in vars(c))
+c.r = -1
+#===
+# the descriptor protocol on the class, and __set_name__ order
+class Field:
+    def __init__(self, default):
+        self.default = default
+    def __set_name__(self, owner, name):
+        print('naming', name, 'on', owner.__name__)
+        self.name = name
+    def __get__(self, obj, owner):
+        if obj is None:
+            return f'<Field {self.name}>'
+        return obj.__dict__.get(self.name, self.default)
+
+class Record:
+    a = Field(1)
+    b = Field(2)
+
+r = Record()
+print(Record.a, r.a, r.b)
+r.a = 10
+print(r.a, vars(r))
+#===
+# __class__ assignment and object methods
+class A:
+    def who(self):
+        return 'A'
+
+class B:
+    def who(self):
+        return 'B'
+
+x = A()
+x.__class__ = B
+print(x.who(), type(x).__name__)
+x.__class__ = 5
+#===
+class A:
+    pass
+
+print(A.__init__ is object.__init__, hasattr(A(), '__init__'), A.__new__ is object.__new__)
+print(type(A.__subclasshook__(A)).__name__)
+print(callable(A), A.__call__ is not None)
+#===
+# __init_subclass__ through several bases, and type() with keywords
+class A:
+    def __init_subclass__(cls, **kw):
+        print('A sees', cls.__name__, kw)
+        super().__init_subclass__()
+
+class B(A):
+    def __init_subclass__(cls, tag=None, **kw):
+        print('B sees', cls.__name__, tag)
+        super().__init_subclass__(**kw)
+
+class C(B, tag='c', other=1):
+    pass
+
+D = type('D', (B,), {}, tag='d')
+print(D.__name__, D.__bases__)
+#===
+# a metaclass __getattr__, an instance check hook, and a classmethod on a metaclass
+class Meta(type):
+    def __getattr__(cls, name):
+        return f'{cls.__name__}.{name} (virtual)'
+    def __instancecheck__(cls, obj):
+        return isinstance(obj, int)
+    @classmethod
+    def build(mcls, name):
+        return mcls(name, (), {})
+
+class Any(metaclass=Meta):
+    real = 1
+
+print(Any.real, Any.whatever, isinstance(5, Any), isinstance('x', Any), isinstance(Any(), Any))
+X = Meta.build('X')
+print(type(X).__name__, X.__name__, X.anything)
+#===
+# a descriptor on a metaclass (a property of the class)
+class Countable(type):
+    @property
+    def count(cls):
+        return len(cls.items)
+    @count.setter
+    def count(cls, v):
+        raise AttributeError('read only')
+
+class Box(metaclass=Countable):
+    items = [1, 2, 3]
+
+print(Box.count, hasattr(Box(), 'count'))
+Box.count = 5
+#===
+# super() inside class methods and static __new__ in subclasses
+class Base:
+    created = []
+    def __new__(cls, *args):
+        inst = super().__new__(cls)
+        Base.created.append(cls.__name__)
+        return inst
+    def __init__(self, v):
+        self.v = v
+    @classmethod
+    def make(cls, v):
+        return cls(v)
+
+class Sub(Base):
+    @classmethod
+    def make(cls, v):
+        obj = super().make(v * 10)
+        obj.extra = True
+        return obj
+
+s = Sub.make(2)
+print(s.v, s.extra, Base.created, type(s).__name__)
+#===
+# __getattribute__ raising AttributeError falls back to __getattr__; hasattr; vars of a class
+class Proxy:
+    def __init__(self, target):
+        object.__setattr__(self, '_target', target)
+    def __getattr__(self, name):
+        return getattr(object.__getattribute__(self, '_target'), name)
+    def __setattr__(self, name, value):
+        setattr(object.__getattribute__(self, '_target'), name, value)
+
+class Thing:
+    def __init__(self):
+        self.size = 3
+
+t = Thing()
+p = Proxy(t)
+p.size = 10
+print(p.size, t.size, vars(p) == {'_target': t}, hasattr(p, 'missing'))
+print(type(vars(Thing)).__name__, '__init__' in vars(Thing))
+#===
+# instance __dict__ and descriptors: a non-data descriptor is shadowed
+class Lazy:
+    def __init__(self, func):
+        self.func = func
+        self.name = func.__name__
+    def __get__(self, obj, cls):
+        if obj is None:
+            return self
+        value = self.func(obj)
+        obj.__dict__[self.name] = value
+        return value
+
+class Data:
+    @Lazy
+    def heavy(self):
+        print('computing')
+        return 42
+
+d = Data()
+print(d.heavy, d.heavy, type(Data.heavy).__name__)
+#===
+# mappingproxy behavior
+class K:
+    a = 1
+
+mp = K.__dict__
+print(mp['a'], 'a' in mp, mp.get('zz', 'dflt'), len(mp) > 0, type(mp).__name__)
+mp['b'] = 2
+#===
+import types
+d = {'x': 1}
+mp = types.MappingProxyType(d)
+d['y'] = 2
+print(mp, mp['y'], list(mp), list(mp.items()), mp == {'x': 1, 'y': 2}, str(mp))
+del mp['x']
+#===
+class L(int): pass
+
+object.__new__(L)
+object.__new__(int)
+class M(int):
+    def __new__(cls, v): return super().__new__(cls, v)
+
+object.__new__(M)
+#===
+# tuple as a base, and namedtuple's read-only fields
+from collections import namedtuple
+class Pair(tuple):
+    def swap(self):
+        return Pair((self[1], self[0]))
+
+p = Pair((1, 2))
+print(p, p.swap(), isinstance(p, tuple), Pair.__bases__, len(p), p + (3,), tuple.__new__(Pair, [4, 5]))
+P = namedtuple('P', 'x y')
+q = P(1, 2)
+print(q, P.__bases__[0] is tuple, P.__mro__[1:])
+for stmt in ['q.x = 5', 'q.z = 1', 'del q.x', 'object.__new__(P)']:
+    try:
+        exec(stmt)
+    except Exception as e:
+        print(type(e).__name__, e)
+
+class Q(P):
+    pass
+
+r = Q(3, 4)
+r.extra = 1
+print(r, vars(r))
+#===
+import copy
+from enum import IntEnum
+class Level(int):
+    pass
+
+class Pri(IntEnum):
+    HI = 2
+
+a = Level(5)
+b = copy.copy(a)
+c = copy.deepcopy(a)
+print(b, c, type(c).__name__, b + 1, copy.deepcopy(Pri.HI) is Pri.HI, copy.copy([Pri.HI])[0] is Pri.HI)

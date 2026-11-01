@@ -23,6 +23,101 @@
   `curdir`, `pardir`, `pathsep` and the other constants; `posixpath` is `os.path`.
 - Test: cross-check corpus `stdlib4_cases.txt`.
 
+# Classes in full: metaclasses, descriptors, dataclasses, enum and abc (Nov 2026)
+
+- Metaclasses, for real: `class Meta(type)` with `__new__`, `__init__`, `__call__`, `__prepare__`,
+  properties and methods; `class C(Base, metaclass=Meta, tag='x')`, the most derived metaclass of
+  the bases (CPython's "metaclass conflict" when there is none), and a function as `metaclass=`.
+  A class made by a script's metaclass is an instance of it: `type(Color)` is `EnumType`, and
+  `for c in Color`, `len(Color)`, `Color['RED']`, `Color.RED in Color`, `reversed(Color)`,
+  `repr(Color)`, `Color(1)` and `Color.x = 1` ask the metaclass's `__iter__`, `__len__`,
+  `__getitem__`, `__contains__`, `__reversed__`, `__repr__`, `__call__` and `__setattr__`;
+  `isinstance` and `issubclass` ask its `__instancecheck__` and `__subclasscheck__`. `type`
+  keeps its methods (`type.__new__`, `type.__call__`, `mro`, `__subclasses__`, ...) for
+  `super()` to reach. An ordinary class has no metaclass of its own: `type(Person)` is still
+  `<class 'type'>`, and it takes the same fast paths as before.
+- `type(name, bases, namespace, **kwargs)`, with the bases' metaclass. Class attributes of the
+  type itself: `__name__`, `__qualname__` (nested classes), `__bases__`, `__base__`, `__mro__`,
+  `__doc__` (the docstring, else None), `__module__`, `__dict__` and `vars(cls)` (a read-only
+  `mappingproxy`), `__subclasses__()`, `__annotations__`, `__abstractmethods__`.
+- Making and calling a class run as in CPython: `__new__` (implicitly static), then `__init__`
+  when `__new__` gave an instance of the class; `object.__new__` and `object.__init__` with
+  CPython's checks and messages (`A() takes no arguments`, `object.__new__() takes exactly one
+  argument (the type to instantiate)`); `__init_subclass__` (implicitly a class method) with the
+  class keywords, `__set_name__` on each attribute that has it, `__class_getitem__`.
+- Attribute access on instances: `__getattribute__`, `__setattr__` and `__delattr__` of your own,
+  reaching `object.__setattr__(self, name, value)` and `super().__getattribute__(name)`; the
+  descriptor protocol for your classes (`__get__`, `__set__`, `__delete__`; a data descriptor
+  wins over the instance dict, a non-data one does not); `obj.__class__` (assignable between
+  script classes); `obj.__dict__` and `vars(obj)` as the live dict (`obj.__dict__['x'] = 1` sets
+  the attribute; `obj.__dict__ = {...}` replaces it); `__slots__` (only those names, no
+  `__dict__`, CPython's conflict check). `property`, `staticmethod`, `classmethod` and
+  `functools.cached_property` (now named by `__set_name__`) work as before; the three built-in
+  descriptors answer `__isabstractmethod__`.
+- `int`, `str` and `float` can be base classes: `class Level(int)`, `class Tag(str)`, an
+  `IntEnum` member. An instance is its value to arithmetic, comparisons, hashing, truth,
+  `int()`/`float()`/`str()`/`format()`/`%`, indexing, `len`, `in`, `str` methods (`tag.upper()`),
+  `str.join`, `math` functions and `json`, and `isinstance(Level(3), int)` holds;
+  `int.__new__(cls, 3)`, `super().__new__(cls, v)` and `int.__dict__` work.
+- `dataclasses`, ported from CPython 3.12: `@dataclass` and `@dataclass(...)` with `init`,
+  `repr`, `eq`, `order`, `unsafe_hash`, `frozen` (`FrozenInstanceError`), `match_args`,
+  `kw_only`, `slots`; `field()` with `default`, `default_factory`, `init`, `repr`, `hash`,
+  `compare`, `metadata`, `kw_only`; `KW_ONLY`, `InitVar`, `ClassVar`, `__post_init__`, fields
+  inherited from dataclass bases, the generated `__doc__`, CPython's messages (mutable default,
+  non-default argument after a default, frozen and non-frozen bases, ...); `fields`, `asdict`,
+  `astuple`, `replace`, `is_dataclass`, `make_dataclass`. String annotations and `from
+  __future__ import annotations` work. The methods are generated as source and run with `exec`,
+  as CPython does, so their behavior and error messages are CPython's.
+- `enum`, ported from CPython 3.12: `Enum`, `IntEnum`, `StrEnum`, `ReprEnum`, `Flag`, `IntFlag`
+  (boundaries `STRICT`, `CONFORM`, `EJECT`, `KEEP`), `auto`, `unique`, `member`, `nonmember`,
+  `property`, `EnumType` / `EnumMeta`, `show_flag_values`; aliases, `__members__`, lookup by
+  value and by name, `_missing_`, `_ignore_`, `_order_`, `_generate_next_value_`, methods and
+  properties on members, a custom `__new__` setting `_value_`, the functional API
+  (`Enum('Animal', 'ANT BEE')`), Flag composition, iteration and inversion, and CPython's reprs
+  and messages (`<Color.RED: 1>`, `3 is not a valid Color`, `cannot reassign member 'RED'`).
+- `abc` (after CPython's `_py_abc`): `ABC`, `ABCMeta`, `abstractmethod` (with `property`,
+  `classmethod`, `staticmethod`), `register` (virtual subclasses for `isinstance` and
+  `issubclass`, usable as a decorator), `__subclasshook__`, `update_abstractmethods`,
+  `get_cache_token`, and the deprecated `abstractclassmethod`, `abstractstaticmethod`,
+  `abstractproperty`. Instantiating a class with abstract methods left is 3.12's TypeError
+  (`Can't instantiate abstract class Shape without an implementation for abstract methods
+  'area', 'perimeter'`), raised by `object.__new__` for any class with a non-empty
+  `__abstractmethods__`.
+- `types.MappingProxyType`, which `C.__dict__`, `vars(C)` and an enum's `__members__` are.
+- Also: a class body's annotations are recorded in `__annotations__` and never enforced on the
+  class attribute (`items: list = field(default_factory=list)`, a descriptor), as CPython does;
+  `isinstance(list[int], type)` and the other typing forms are False (`typing.Any` stays a
+  type); any value answers `__class__`; `copy.copy` and `copy.deepcopy` keep the value an
+  `int`, `str`, `float` or tuple subclass instance stands for.
+- With collections (merged): `tuple` joins the built-in bases (namedtuple's `TupleBase`), so
+  `class Pair(tuple)` works and `Point.__bases__` holds `tuple` itself; a namedtuple's `__slots__
+  = ()` now holds, so its fields and new attributes cannot be assigned (CPython's `can't set
+  attribute`); `typing.NamedTuple` and `TypedDict` class statements take their keywords through
+  the class keyword evaluation above, and `collections.abc` keeps its `virtual` checks beside
+  metaclass hooks.
+- For hosts and Kotlin code: `ClassMachinery` holds class creation, calls and attribute access;
+  `BuiltinBases` the `int`, `str` and `float` bases; the evaluator's call hook passes keyword
+  arguments (`BoaCall.callKw`); `BoaInstance.attrDict()` is the live `__dict__`.
+- Documented deviations. A `__prepare__` namespace that is not a dict sees each binding of the
+  class body through its `__setitem__`, and the body reads back what it then holds, rather than
+  every name read going through its `__getitem__` (enum's `_EnumDict` is a mapping class of its
+  own, not a dict subclass); a metaclass's `__getattribute__` is not consulted (its
+  `__getattr__` is). Built-in types other than `int`, `str`, `float` and `type` still cannot be
+  subclassed; a `str` subclass also has `__radd__` and `__rmul__`, which CPython's `str` does
+  without, and built-in functions other than those above may refuse an `int` or `str` subclass
+  instance. `object` and the built-in classes list no `__subclasses__()` (they are shared by
+  every interpreter); assigning a class's `__name__` is not supported; slot names are not member
+  descriptors in the class dict; `__class__` assignment does not compare layouts. `abc` holds
+  registered classes strongly and caches no checks. `enum` provides no pickling, `verify`,
+  `EnumCheck`, `global_enum` or `_simple_enum`, issues no DeprecationWarning for a class nested
+  in an enum, and has no `__dir__` of its own. `dataclasses`: the generated `__init__` carries
+  its annotations in `__annotations__` but not in its source, so Boa's annotation enforcement
+  never applies to it; a string annotation is a `ClassVar` or `InitVar` when it names
+  `ClassVar` / `typing.ClassVar` or `InitVar` / `dataclasses.InitVar` (CPython looks the name up
+  in the class's module); `make_dataclass` sets `__module__` to `'__main__'` unless given one.
+- Tests: cross-check corpora `classes_cases.txt` (44 cases), `abc_cases.txt` (10),
+  `enum_cases.txt` (38), `dataclasses_cases.txt` (42), against CPython 3.12.3.
+
 # collections, collections.abc, typing.NamedTuple and TypedDict (Nov 2026)
 
 - `collections.Counter`: counting from an iterable, a mapping or keywords, missing keys count 0
@@ -102,9 +197,7 @@
   type 'str'"), as CPython checks the left operand first.
 - Documented deviations: `Counter`, `OrderedDict`, `defaultdict` and `deque` cannot be subclassed
   from Boa (`TypeError: inheriting from builtin type 'Counter' is not supported`; use `UserDict`,
-  or a `collections.abc` base); a namedtuple's fields and new attributes can be assigned on an
-  instance (CPython raises `AttributeError: can't set attribute`), until Boa has data descriptors
-  and `__slots__`; a namedtuple class and the `collections.abc` classes print without their module
+  or a `collections.abc` base); a namedtuple class and the `collections.abc` classes print without their module
   (`<class 'Point'>`, as Boa's classes do), and `Point._make` reprs as a built-in method;
   `Counter.elements()` is an iterator named `itertools.chain` (`type(...).__name__` included), and
   the deque iterators' names carry their module; the multiset operators compare counts with 0, so

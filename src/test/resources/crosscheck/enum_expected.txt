@@ -1,0 +1,120 @@
+=== case 0 ===
+Color.RED <Color.RED: 1> RED 1
+Color.GREEN Color.BLUE [<Color.RED: 1>, <Color.GREEN: 2>, <Color.BLUE: 3>] 3
+<enum 'Color'> <enum 'Color'> <enum 'Color'> EnumType True
+True True False True True False
+['BLUE', 'GREEN', 'RED'] Color.GREEN    Color.GREEN| Color.BLUE
+{'RED': <Color.RED: 1>, 'GREEN': <Color.GREEN: 2>, 'BLUE': <Color.BLUE: 3>}
+True r True True
+Color Color RED 1
+=== case 1 ===
+ValueError: 7 is not a valid Color
+=== case 2 ===
+KeyError: 'PINK'
+=== case 3 ===
+AttributeError: cannot reassign member 'RED'
+=== case 4 ===
+AttributeError: 'Color' cannot delete member 'RED'.
+=== case 5 ===
+TypeError: '<' not supported between instances of 'Color' and 'Color'
+=== case 6 ===
+AttributeError: <enum 'Enum'> cannot set attribute 'value'
+=== case 7 ===
+TypeError: <enum 'More'> cannot extend <enum 'Color'>
+=== case 8 ===
+(5.976e+24, 6378140.0) 9.8 MERCURY weighs 3.303e+23
+[<Status.ACTIVE: 1>, <Status.INACTIVE: 2>, <Status.PENDING: 10>, <Status.DONE: 11>] Status.ACTIVE True Status.ACTIVE 4
+['ACTIVE', 'INACTIVE', 'PENDING', 'DONE', 'ON']
+[<Ordinal.NORTH: 'North0'>, <Ordinal.SOUTH: 'South1'>]
+=== case 9 ===
+Shape.CIRCLE shapes Shape.SQUARE SQUARE
+=== case 10 ===
+ValueError: duplicate values found in <enum 'Mistake'>: FOUR -> THREE
+=== case 11 ===
+Fine.TWO
+=== case 12 ===
+Answer.YES Answer.NO Answer.YES
+ValueError: 'maybe' is not a valid Answer
+=== case 13 ===
+TypeError: error in Bad._missing_: returned 5 instead of None or a valid member
+=== case 14 ===
+3 <Priority.HIGH: 3> 1 2 003
+True True 2 True [<Priority.LOW: 1>, 2, <Priority.HIGH: 3>]
+c 3 3 6 True
+(<enum 'Priority'>, <enum 'IntEnum'>, <class 'int'>, <enum 'ReprEnum'>, <enum 'Enum'>, <class 'object'>)
+=== case 15 ===
+get <Http.GET: 'get'> POST True True get
+method=POST get! 4 get
+TypeError: 1 is not a string
+=== case 16 ===
+Perm.R <Perm.R: 1> Perm.RW <Perm.R|X: 5> Perm.RW
+[<Perm.R: 1>, <Perm.W: 2>, <Perm.X: 4>] 3 ['R', 'X'] 3
+True False False <Perm: 0> Perm(0)
+<Perm.W|X: 6> Perm.W Perm.W <Perm.X: 4> Perm.R|W|X
+dict_keys(['R', 'W', 'X', 'RW'])
+ValueError: <flag 'Perm'> invalid value 8
+    given 0b0 1000
+  allowed 0b0 0111
+=== case 17 ===
+Perm.R|X <Perm.R|W: 6> [<Perm.R: 4>, <Perm.W: 2>, <Perm.X: 1>]
+TypeError: unsupported operand type(s) for 'in': 'int' and 'Perm'
+=== case 18 ===
+6 <Perm.R|W: 6> 12 <Perm.R|8: 12> 5 True 0
+True <Perm.W|X: 3> 12 <Perm.R|8: 12>
+=== case 19 ===
+[<Animal.ANT: 1>, <Animal.BEE: 2>, <Animal.CAT: 3>] 2
+Shape.TRIANGLE Shape.SQUARE
+3 <Num.ONE: 1>
+0 []
+TypeError: <enum 'Enum'> has no members; specify `names=()` if you meant to create a new, empty, enum
+=== case 20 ===
+['A', 'call'] 2 help 12
+False
+=== case 21 ===
+ValueError: _sunder_ names, such as '_sunder_', are reserved for future Enum use
+=== case 22 ===
+TypeError: member order does not match _order_:
+  ['TUE', 'MON']
+  ['MON', 'TUE']
+=== case 23 ===
+Item.APPLE a pear 1
+=== case 24 ===
+my custom str! 3 ('HAPPY', 3) my custom str! 1 my custom str! 1
+=== case 25 ===
+True True True True
+auto(_auto_null) Enum True
+=== case 26 ===
+AttributeError: <enum 'Color'> has no attribute 'name'
+=== case 27 ===
+TypeError: 'A' already defined as 1
+=== case 28 ===
+TypeError: _generate_next_value_ must be defined before members
+=== case 29 ===
+Field.name Field.value name 1 value [<Field.name: 1>, <Field.value: 2>]
+=== case 30 ===
+m=2 ['S', 'M'] True (<enum 'Size'>, <enum 'Described'>, <enum 'Enum'>, <class 'object'>)
+=== case 31 ===
+{"level": 2, "mode": "fast", "fast": 1, "2": [1]}
+TypeError: Object of type Plain is not JSON serializable
+=== case 32 ===
+<Conform.A|B: 3> 7 int conform True
+<Color.WHITE: 7> [<Color.RED: 1>, <Color.GREEN: 2>, <Color.BLUE: 4>] 3 <Color.GREEN|BLUE: 6> 3 True
+True False <Color.RED|8: 9> 7 ['RED', 'GREEN', 'BLUE']
+=== case 33 ===
+(1, 'x') (2, 'y')
+=== case 34 ===
+False True True g
+[<Color.GREEN: 'g'>, <Color.RED: 'r'>] Color.RED
+{<Color.RED: 'r'>: 'r', <Color.GREEN: 'g'>: 'g'} Color.RED True
+=== case 35 ===
+TypeError: unhashable type: 'list'
+=== case 36 ===
+3 abab range(0, 2) True (1, 0) -2 8 0.5
+2 items 2 1
+Num 2 int
+=== case 37 ===
+alpha, beta
+True True 1 True True
+1 1.0 ALPHA 1 1 [2, 3]
+True beta [<M.A: 'alpha'>, <M.B: 'beta'>] True 1
+1.0

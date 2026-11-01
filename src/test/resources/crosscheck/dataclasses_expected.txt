@@ -1,0 +1,116 @@
+=== case 0 ===
+Point(x=1, y=2) Point(x=1, y=2) 1 2 Point(x=3, y=0) Point(x=1, y=5)
+True True False Point(x: int, y: int = 0)
+('x', 'y') Point.__init__ Point.__repr__
+Point.__eq__ None
+TypeError: unhashable type: 'Point'
+=== case 1 ===
+TypeError: Point.__init__() missing 1 required positional argument: 'y'
+=== case 2 ===
+TypeError: Point.__init__() takes 3 positional arguments but 4 were given
+=== case 3 ===
+TypeError: Point.__init__() got an unexpected keyword argument 'z'
+=== case 4 ===
+Inventory(name='a', items=[1], tags={}) Inventory(name='a', items=[], tags={}) False True
+Inventory(name: str, items: list = <factory>, count: int = 0, tags: dict = <factory>)
+=== case 5 ===
+ValueError: mutable default <class 'list'> for field items is not allowed: use default_factory
+=== case 6 ===
+TypeError: non-default argument 'y' follows default argument
+=== case 7 ===
+ValueError: cannot specify both default and default_factory
+=== case 8 ===
+TypeError: 'x' is a field but has no type annotation
+=== case 9 ===
+True False [Version(major=1, minor=2), Version(major=1, minor=10)] Version(major=1, minor=10) True x
+FrozenInstanceError cannot assign to field 'major' True
+FrozenInstanceError: cannot delete field 'minor'
+=== case 10 ===
+TypeError: '<' not supported between instances of 'A' and 'int'
+=== case 11 ===
+ValueError: eq must be true if order is true
+=== case 12 ===
+True
+False True
+=== case 13 ===
+Rect(w=4, h=6, area=24) 24 rect ['w', 'h', 'area'] True
+_FIELD_INITVAR _FIELD_CLASSVAR
+dataclasses.InitVar[int] dataclasses.InitVar[list[int]]
+=== case 14 ===
+Derived(x=10, y=1, z=2) ['x', 'y', 'z'] Derived(x=1, y=2, z=3)
+Leaf(x=5, y=1, z=2)
+=== case 15 ===
+TypeError: cannot inherit non-frozen dataclass from a frozen one
+=== case 16 ===
+Opts(a=1, b=2) Opts(*, a: int, b: int = 2)
+Mixed(x=1, y=0, z=3, w=4) ('x', 'w') Mixed(x: int, w: int = 9, *, y: int = 0, z: int)
+TypeError: Opts.__init__() takes 1 positional argument but 2 were given
+=== case 17 ===
+{'id': 7, 'items': [{'name': 'pen', 'qty': 2}, {'name': 'ink', 'qty': 1}], 'meta': {'rush': ({'name': 'box', 'qty': 1},)}}
+(7, [('pen', 2), ('ink', 1)], {'rush': (('box', 1),)})
+Item(name='pen', qty=5) True True False
+[('name', <class 'str'>, True), ('qty', <class 'int'>, False)]
+[('name', 'a'), ('qty', 1)]
+TypeError: asdict() should be called on dataclass instances
+=== case 18 ===
+TypeError: P.__init__() got an unexpected keyword argument 'y'
+=== case 19 ===
+TypeError: must be called with a dataclass type or instance
+=== case 20 ===
+x <class 'int'> 3 True True True None True False
+{'unit': 'cm'} cm {}
+3 a _DataclassParams(init=True,repr=True,eq=True,order=False,unsafe_hash=False,frozen=False,match_args=True,kw_only=False,slots=False,weakref_slot=False)
+=== case 21 ===
+Pt(x=3, y=-4) 7 ['x', 'y'] Pt
+Q(a=1, b=2)
+TypeError: Field names must not be keywords: 'class'
+=== case 22 ===
+Node(value=1, children=[Node(value=2, children=[])]) ['int', 'list[Node]']
+=== case 23 ===
+S(x=1, y=2) ('x', 'y') False
+AttributeError: 'S' object has no attribute 'z'
+=== case 24 ===
+12 USD 200 True
+=== case 25 ===
+1 Bare() str
+=== case 26 ===
+TypeError: Cannot overwrite attribute __lt__ in class Bad. Consider using functools.total_ordering
+=== case 27 ===
+TypeError: Cannot overwrite attribute __setattr__ in class F
+=== case 28 ===
+TypeError: dataclass() got an unexpected keyword argument 'foo'
+=== case 29 ===
+Link(name='a', next=...)
+Weird(self=5)
+=== case 30 ===
+9 Sq(name='s', side=1.0)
+TypeError: Can't instantiate abstract class Shape without an implementation for abstract method 'area'
+=== case 31 ===
+True Emp(name='a', salary=1) False
+True False
+=== case 32 ===
+4 {'x': 3, 'double': 6}
+ValueError: x must be >= 0
+=== case 33 ===
+False True True
+=== case 34 ===
+True None
+7
+=== case 35 ===
+5 1
+ValueError: must be positive
+=== case 36 ===
+Cart(owner='ann', lines=[Line(sku='a', qty=2), Line(sku='b', qty=1)]) 3 {'sku': 'b', 'qty': 1}
+[] [Line(sku='z', qty=1)]
+=== case 37 ===
+T(x=5, y='a') {'x': <class 'int'>, 'y': <class 'str'>} a {'x': <class 'int'>, 'y': <class 'str'>, 'return': None}
+=== case 38 ===
+W(x=3, y=[1]) 3 [1]
+TypeError: W.__init__() takes 1 positional argument but 2 were given
+=== case 39 ===
+False False Q.__init__
+=== case 40 ===
+P(obj=2)
+TypeError: replace() missing 1 required positional argument: 'obj'
+=== case 41 ===
+TypeError: replace() takes 1 positional argument but 2 were given

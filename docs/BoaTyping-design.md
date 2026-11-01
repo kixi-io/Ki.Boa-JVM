@@ -39,6 +39,9 @@ syntax error, and `float` refused an int.
 * `__annotations__` on functions, classes and modules, as CPython records them; `self.x: int = 0`
   and `grid[0]: str = ""` assign (attributes are not enforced). A local variable's annotation
   is not evaluated when enforcement is off (PEP 526).
+* A class body's annotations are recorded in `__annotations__` and not enforced: they describe
+  the instances' attributes (a dataclass's fields), so `items: list = field(default_factory=list)`
+  and a descriptor as the class attribute are fine, as in CPython.
 * `-> None` checks NoneType. A stub body (`...`, after an optional docstring) is not
   return-checked: `def area(self) -> float: ...` is a protocol's or an abstract method's.
 * `...` and `Ellipsis`.

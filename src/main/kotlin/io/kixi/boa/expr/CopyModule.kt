@@ -34,7 +34,8 @@ internal object CopyModule {
         return when (v) {
             is MutableList<*> -> ArrayList(v)
             is BoaDict, is BoaSet -> call(Methods.getAttr(v, "copy"), emptyList())
-            is BoaInstance -> BoaInstance(v.cls).also { it.dict.putAll(v.dict) }
+            // An int, str, float or tuple subclass's instance keeps the value it stands for.
+            is BoaInstance -> BoaInstance(v.cls).also { it.payload = v.payload; it.dict.putAll(v.dict) }
             else -> try { call(Methods.getAttr(v, "copy"), emptyList()) } catch (e: AttributeError) { v }
         }
     }
@@ -74,6 +75,7 @@ internal object CopyModule {
             is BoaInstance -> {
                 val out = BoaInstance(v.cls)
                 memo[v] = out
+                out.payload = v.payload?.let { deepcopy(it, memo, userMemo, call) }
                 for ((k, x) in v.dict) out.dict[k] = deepcopy(x, memo, userMemo, call)
                 out
             }

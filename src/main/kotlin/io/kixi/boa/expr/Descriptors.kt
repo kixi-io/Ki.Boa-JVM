@@ -12,6 +12,14 @@ package io.kixi.boa.expr
  */
 internal object Descriptors {
 
+    /** `getattr(f, '__isabstractmethod__', False)`, read for truth: what `abc.abstractmethod` marks. */
+    fun isAbstract(f: Any?): Boolean = when (f) {
+        null -> false
+        is BoaFunction -> f.attributes.contains("__isabstractmethod__") && Py.truthy(f.attributes.getOrNull("__isabstractmethod__"))
+        is BoaStaticMethod, is BoaClassMethod, is BoaProperty -> Py.truthy((f as PyObject).attr("__isabstractmethod__"))
+        else -> false
+    }
+
     /** `staticmethod(f)`: CPython's argument check, then the wrapper. */
     val STATICMETHOD: BoaType = BoaType("staticmethod", { it is BoaStaticMethod }, constructKw = { args, kwargs, _ ->
         if (kwargs.isNotEmpty()) throw TypeError("staticmethod() takes no keyword arguments")
@@ -42,6 +50,7 @@ internal class BoaStaticMethod(val func: Any?) : PyObject {
     override fun pyRepr(): String = "<staticmethod(${Py.repr(func)})>"
     override fun attr(name: String): Any? = when (name) {
         "__func__", "__wrapped__" -> func
+        "__isabstractmethod__" -> Descriptors.isAbstract(func)
         else -> PyObject.NO_ATTR
     }
 }
@@ -52,13 +61,15 @@ internal class BoaClassMethod(val func: Any?) : PyObject {
     override fun pyRepr(): String = "<classmethod(${Py.repr(func)})>"
     override fun attr(name: String): Any? = when (name) {
         "__func__", "__wrapped__" -> func
+        "__isabstractmethod__" -> Descriptors.isAbstract(func)
         else -> PyObject.NO_ATTR
     }
 
     /** [func] bound to [cls]: a method whose first argument is the class. */
     fun bind(cls: BoaClass): Any? = when (val f = func) {
         is BoaFunction -> BoaMethod(f, cls, cls)
-        else -> BoaBoundMethod("classmethod", "method", cls) { _, args, _, call -> call(f, listOf(cls) + args) }
+        is BoaNative -> f.bind(cls)
+        else -> BoaBoundMethod("classmethod", "method", cls) { _, args, kwargs, call -> call.callKw(f, listOf(cls) + args, kwargs) }
     }
 }
 
@@ -88,6 +99,7 @@ internal class BoaProperty(
         "fset" -> fset
         "fdel" -> fdel
         "__doc__" -> doc
+        "__isabstractmethod__" -> Descriptors.isAbstract(fget) || Descriptors.isAbstract(fset) || Descriptors.isAbstract(fdel)
         "getter" -> replacing(name) { BoaProperty(it, fset, fdel, doc, this.name) }
         "setter" -> replacing(name) { BoaProperty(fget, it, fdel, doc, this.name) }
         "deleter" -> replacing(name) { BoaProperty(fget, fset, it, doc, this.name) }
@@ -101,28 +113,32 @@ internal class BoaProperty(
             make(args[0])
         }
 
-    /** `instance.attr`. */
-    fun get(instance: BoaInstance, attr: String): Any? {
+    /** `instance.attr`; the instance may be a class, for a metaclass's property (`Color.__members__`). */
+    fun get(instance: Any?, attr: String): Any? {
         val f = fget ?: throw missing(instance, attr, "getter")
         return call(instance)(f, listOf(instance))
     }
 
     /** `instance.attr = value`. */
-    fun set(instance: BoaInstance, attr: String, value: Any?) {
+    fun set(instance: Any?, attr: String, value: Any?) {
         val f = fset ?: throw missing(instance, attr, "setter")
         call(instance)(f, listOf(instance, value))
     }
 
     /** `del instance.attr`. */
-    fun delete(instance: BoaInstance, attr: String) {
+    fun delete(instance: Any?, attr: String) {
         val f = fdel ?: throw missing(instance, attr, "deleter")
         call(instance)(f, listOf(instance))
     }
 
-    private fun call(instance: BoaInstance): BoaCall = instance.cls.call ?: NO_CALL
+    private fun call(instance: Any?): BoaCall = when (instance) {
+        is BoaInstance -> instance.cls.call
+        is BoaClass -> instance.metaclass().call
+        else -> null
+    } ?: NO_CALL
 
-    private fun missing(instance: BoaInstance, attr: String, what: String): AttributeError {
+    private fun missing(instance: Any?, attr: String, what: String): AttributeError {
         if (name == null) name = attr
-        return AttributeError("property '$name' of '${instance.cls.name}' object has no $what")
+        return AttributeError("property '$name' of '${Py.typeName(instance)}' object has no $what")
     }
 }

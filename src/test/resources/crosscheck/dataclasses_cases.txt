@@ -1,0 +1,467 @@
+#===
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: int
+    y: int = 0
+
+p = Point(1, 2)
+print(p, repr(p), p.x, p.y, Point(3), Point(y=5, x=1))
+print(p == Point(1, 2), p != Point(1, 3), p == (1, 2), Point.__doc__)
+print(Point.__match_args__, Point.__init__.__qualname__, Point.__repr__.__qualname__)
+print(Point.__eq__.__qualname__, Point.__hash__)
+hash(p)
+#===
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: int
+    y: int
+
+Point(1)
+#===
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: int
+    y: int
+
+Point(1, 2, 3)
+#===
+from dataclasses import dataclass
+@dataclass
+class Point:
+    x: int
+    y: int
+
+Point(1, z=2)
+#===
+from dataclasses import dataclass, field
+@dataclass
+class Inventory:
+    name: str
+    items: list = field(default_factory=list)
+    count: int = field(default=0, repr=False)
+    tags: dict = field(default_factory=dict, compare=False)
+
+a = Inventory('a')
+b = Inventory('a')
+a.items.append(1)
+print(a, b, a.items is b.items, Inventory('x', [1]) == Inventory('x', [1], 0, {'k': 1}))
+print(Inventory.__doc__)
+#===
+from dataclasses import dataclass
+@dataclass
+class Bad:
+    items: list = []
+#===
+from dataclasses import dataclass
+@dataclass
+class Bad:
+    x: int = 1
+    y: int
+#===
+from dataclasses import dataclass, field
+@dataclass
+class Bad:
+    x: int = field(default=1, default_factory=int)
+#===
+from dataclasses import dataclass, field
+@dataclass
+class Bad:
+    x = field(default=1)
+#===
+# order, frozen, unsafe_hash
+from dataclasses import dataclass, FrozenInstanceError
+@dataclass(order=True, frozen=True)
+class Version:
+    major: int
+    minor: int = 0
+
+v1 = Version(1, 2)
+v2 = Version(1, 10)
+print(v1 < v2, v1 >= v2, sorted([v2, v1]), max(v1, v2), hash(v1) == hash(Version(1, 2)), {v1: 'x'}[Version(1, 2)])
+try:
+    v1.major = 5
+except FrozenInstanceError as e:
+    print(type(e).__name__, e, isinstance(e, AttributeError))
+
+del v1.minor
+#===
+from dataclasses import dataclass
+@dataclass(order=True)
+class A:
+    x: int
+
+A(1) < 5
+#===
+from dataclasses import dataclass
+@dataclass(order=True, eq=False)
+class A:
+    x: int
+#===
+from dataclasses import dataclass
+@dataclass(unsafe_hash=True)
+class H:
+    x: int
+    y: list
+
+print(hash(H(1, None)) == hash((1, None)))
+@dataclass(eq=False)
+class Ident:
+    x: int
+
+print(Ident(1) == Ident(1), Ident.__eq__ is object.__eq__)
+#===
+# __post_init__, InitVar, init=False and ClassVar
+from dataclasses import dataclass, field, InitVar, fields
+from typing import ClassVar
+@dataclass
+class Rect:
+    w: float
+    h: float
+    scale: InitVar[float] = 1.0
+    area: float = field(init=False)
+    kind: ClassVar[str] = 'rect'
+    def __post_init__(self, scale):
+        self.w *= scale
+        self.h *= scale
+        self.area = self.w * self.h
+
+r = Rect(2, 3, scale=2)
+print(r, r.area, Rect.kind, [f.name for f in fields(r)], hasattr(r, 'scale'))
+print(Rect.__dataclass_fields__['scale']._field_type, Rect.__dataclass_fields__['kind']._field_type)
+print(InitVar[int], InitVar[list[int]])
+#===
+# inheritance of fields
+from dataclasses import dataclass, field, fields
+@dataclass
+class Base:
+    x: int
+    y: int = 1
+
+@dataclass
+class Derived(Base):
+    z: int = 2
+    x: int = 10
+
+d = Derived()
+print(d, [f.name for f in fields(Derived)], Derived(1, 2, 3))
+@dataclass
+class Leaf(Derived):
+    pass
+
+print(Leaf(5))
+#===
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class F:
+    x: int
+
+@dataclass
+class G(F):
+    y: int
+#===
+# kw_only and KW_ONLY
+from dataclasses import dataclass, field, KW_ONLY
+@dataclass(kw_only=True)
+class Opts:
+    a: int
+    b: int = 2
+
+print(Opts(a=1), Opts.__doc__)
+@dataclass
+class Mixed:
+    x: int
+    _: KW_ONLY
+    y: int = 0
+    z: int
+    w: int = field(default=9, kw_only=False)
+
+print(Mixed(1, 4, z=3), Mixed.__match_args__, Mixed.__doc__)
+Opts(1)
+#===
+# asdict, astuple, replace, is_dataclass, fields
+from dataclasses import dataclass, field, asdict, astuple, replace, is_dataclass, fields, MISSING
+@dataclass
+class Item:
+    name: str
+    qty: int = 1
+
+@dataclass
+class Order:
+    id: int
+    items: list = field(default_factory=list)
+    meta: dict = field(default_factory=dict)
+
+o = Order(7, [Item('pen', 2), Item('ink')], {'rush': (Item('box'),)})
+print(asdict(o))
+print(astuple(o))
+print(replace(Item('pen'), qty=5), is_dataclass(o), is_dataclass(Order), is_dataclass(5))
+print([(f.name, f.type, f.default is MISSING) for f in fields(Item)])
+print(asdict(Item('a'), dict_factory=lambda kv: list(kv)))
+asdict(5)
+#===
+from dataclasses import replace, dataclass
+@dataclass
+class P:
+    x: int
+
+replace(P(1), y=2)
+#===
+from dataclasses import fields
+fields(5)
+#===
+# field metadata and the Field object
+from dataclasses import dataclass, field, fields, MISSING
+@dataclass
+class M:
+    x: int = field(default=3, metadata={'unit': 'cm'})
+    y: str = 'a'
+
+f = fields(M)[0]
+print(f.name, f.type, f.default, f.default_factory is MISSING, f.init, f.repr, f.hash, f.compare, f.kw_only)
+print(f.metadata, f.metadata['unit'], fields(M)[1].metadata)
+print(M.x, M.y, M.__dataclass_params__)
+#===
+# make_dataclass
+from dataclasses import make_dataclass, field, fields
+Pt = make_dataclass('Pt', [('x', int), ('y', int, field(default=0))], namespace={'norm': lambda self: abs(self.x) + abs(self.y)})
+p = Pt(3, -4)
+print(p, p.norm(), [f.name for f in fields(Pt)], Pt.__name__)
+Q = make_dataclass('Q', ['a', 'b'], frozen=True)
+print(Q(1, 2))
+make_dataclass('R', ['class'])
+#===
+# string annotations and from __future__ import annotations
+from __future__ import annotations
+from dataclasses import dataclass, field, fields
+@dataclass
+class Node:
+    value: int
+    children: list[Node] = field(default_factory=list)
+
+n = Node(1, [Node(2)])
+print(n, [f.type for f in fields(Node)])
+#===
+# slots
+from dataclasses import dataclass
+@dataclass(slots=True)
+class S:
+    x: int
+    y: int = 2
+
+s = S(1)
+print(s, S.__slots__, hasattr(s, '__dict__'))
+s.z = 3
+#===
+# a dataclass with methods, properties and its own __repr__ / __eq__
+from dataclasses import dataclass
+@dataclass
+class Money:
+    amount: int
+    currency: str = 'USD'
+    def __repr__(self):
+        return f'{self.amount} {self.currency}'
+    @property
+    def cents(self):
+        return self.amount * 100
+    def __add__(self, other):
+        return Money(self.amount + other.amount, self.currency)
+
+print(Money(5) + Money(7), Money(2).cents, Money(1) == Money(1))
+#===
+from dataclasses import dataclass
+@dataclass(repr=False, init=False)
+class Bare:
+    x: int = 1
+
+b = Bare()
+print(b.x, Bare.__doc__, type(repr(b)).__name__)
+#===
+from dataclasses import dataclass
+@dataclass(order=True)
+class Bad:
+    x: int
+    def __lt__(self, other):
+        return True
+#===
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class F:
+    x: int
+    def __setattr__(self, n, v):
+        pass
+#===
+from dataclasses import dataclass
+@dataclass(foo=1)
+class X:
+    pass
+#===
+# a recursive repr, and a self field
+from dataclasses import dataclass, field
+@dataclass
+class Link:
+    name: str
+    next: object = None
+
+a = Link('a')
+a.next = a
+print(a)
+@dataclass
+class Weird:
+    self: int
+
+print(Weird(5))
+#===
+# dataclass with abc
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+@dataclass
+class Shape(ABC):
+    name: str
+    @abstractmethod
+    def area(self): ...
+
+@dataclass
+class Sq(Shape):
+    side: float = 1.0
+    def area(self):
+        return self.side ** 2
+
+print(Sq('sq', 3).area(), Sq('s'))
+Shape('x')
+#===
+from dataclasses import dataclass, field
+@dataclass
+class Emp:
+    name: str
+    salary: float = field(compare=False, hash=False)
+    dept: str = field(default='eng', repr=False)
+
+print(Emp('a', 1.0) == Emp('a', 2.0), Emp('a', 1), Emp('a', 1) == 'a')
+@dataclass(frozen=True)
+class Key:
+    a: int
+    b: int = field(hash=False)
+
+print(hash(Key(1, 2)) == hash(Key(1, 3)), Key(1, 2) == Key(1, 3))
+#===
+from dataclasses import dataclass
+@dataclass
+class P:
+    x: int
+    def __post_init__(self):
+        if self.x < 0:
+            raise ValueError('x must be >= 0')
+        self.double = self.x * 2
+
+print(P(2).double, vars(P(3)))
+P(-1)
+#===
+from dataclasses import dataclass
+@dataclass
+class A:
+    x: int
+
+@dataclass
+class B:
+    x: int
+
+print(A(1) == B(1), A(1) != B(1), A(1) == A(1))
+#===
+# a dataclass with an explicit __eq__ keeps it, and __hash__ follows
+from dataclasses import dataclass
+@dataclass
+class E:
+    x: int
+    def __eq__(self, other):
+        return True
+
+print(E(1) == E(2), E.__hash__)
+@dataclass(frozen=True)
+class F:
+    x: int
+    def __hash__(self):
+        return 7
+
+print(hash(F(1)))
+#===
+# descriptor-typed fields: the default is the descriptor
+from dataclasses import dataclass
+class Positive:
+    def __set_name__(self, owner, name):
+        self.private = '_' + name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return 1
+        return getattr(obj, self.private)
+    def __set__(self, obj, value):
+        if value <= 0:
+            raise ValueError('must be positive')
+        setattr(obj, self.private, value)
+
+@dataclass
+class Order:
+    qty: Positive = Positive()
+
+print(Order(5).qty, Order().qty)
+Order(-1)
+#===
+# nested dataclasses, lists of them, and generic annotations
+from dataclasses import dataclass, field, asdict
+@dataclass
+class Line:
+    sku: str
+    qty: int = 1
+
+@dataclass
+class Cart:
+    owner: str
+    lines: list[Line] = field(default_factory=list)
+    def total_qty(self):
+        return sum(l.qty for l in self.lines)
+
+c = Cart('ann', [Line('a', 2), Line('b')])
+print(c, c.total_qty(), asdict(c)['lines'][1])
+c2 = Cart('bo')
+c2.lines.append(Line('z'))
+print(Cart('cy').lines, c2.lines)
+#===
+from dataclasses import dataclass
+@dataclass
+class T:
+    x: int
+    y: str = 'a'
+
+t = T(1)
+t.x = 5
+print(t, T.__annotations__, T.y, T.__init__.__annotations__ if hasattr(T.__init__, '__annotations__') else None)
+#===
+from dataclasses import dataclass, field
+@dataclass
+class W:
+    x: int = field(init=False, default=3)
+    y: list = field(init=False, default_factory=lambda: [1])
+
+w = W()
+print(w, w.x, w.y)
+W(1)
+#===
+from dataclasses import dataclass
+@dataclass(match_args=False, repr=False, eq=False)
+class Q:
+    x: int
+
+print(hasattr(Q, '__match_args__'), Q(1) == Q(1), Q.__init__.__qualname__)
+#===
+from dataclasses import dataclass, replace
+@dataclass
+class P:
+    obj: int
+
+print(replace(P(1), obj=2))
+replace()
+#===
+from dataclasses import dataclass, replace
+replace(1, 2)

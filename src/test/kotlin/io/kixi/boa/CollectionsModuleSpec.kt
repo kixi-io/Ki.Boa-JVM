@@ -139,8 +139,10 @@ class CollectionsModuleSpec : FunSpec({
                     "TypeError: inheriting from builtin type 'deque' is not supported"
         }
 
-        test("a namedtuple field can be assigned (CPython: can't set attribute)") {
-            runBoa("from collections import namedtuple\nP = namedtuple('P', 'x')\np = P(1)\np.x = 5\np.x, p[0]") shouldBe "(5, 1)"
+        test("a namedtuple field cannot be assigned, as in CPython") {
+            shouldThrow<BoaError> {
+                runBoa("from collections import namedtuple\nP = namedtuple('P', 'x')\np = P(1)\np.x = 5")
+            }.render() shouldBe "AttributeError: can't set attribute"
         }
 
         test("super() works in a typing.NamedTuple method, reaching tuple's (CPython 3.12 raises RuntimeError)") {

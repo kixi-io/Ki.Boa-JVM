@@ -100,6 +100,14 @@ class Environment(
      */
     internal var function: BoaFunction? = null
 
+    /**
+     * A class body's namespace when its metaclass's `__prepare__` gave an
+     * object other than a dict (enum's `_EnumDict`): each binding the body
+     * makes goes through it, and the body reads back the value it then
+     * holds under the name ([ClassMachinery.NamespaceHook]).
+     */
+    internal var namespaceHook: ClassMachinery.NamespaceHook? = null
+
     /** Functions a class body's `def`s created, given their class once it exists (for `super()`). */
     internal val classBodyFunctions: MutableList<BoaFunction>? =
         if (qualnamePrefix != null) ArrayList() else null
@@ -263,7 +271,8 @@ class Environment(
             val t = declared[name]
             if (t != null && !t.matches(value)) throw assignFailure(name, t, value)
         }
-        vars[name] = value
+        val hook = namespaceHook
+        vars[name] = if (hook != null) hook.set(name, value) else value
     }
 
     /**
@@ -302,22 +311,24 @@ class Environment(
             return
         }
         if (!vars.containsKey(name)) throw NameError("name '$name' is not defined", pos)
+        namespaceHook?.delete(name)
         vars.remove(name)
     }
 
     /** Annotated assignment `name: type [= value]`. */
     fun assignAnnotated(name: String, annotation: Any?, value: Any?, hasValue: Boolean) {
         declarationTarget(name)?.let { return it.assignAnnotated(name, annotation, value, hasValue) }
+        val hook = namespaceHook
         if (!owner.capabilities.has(BoaFeature.TYPE_ENFORCEMENT)) {
             // Python semantics: annotation evaluated, not enforced, not recorded.
-            if (hasValue) vars[name] = value
+            if (hasValue) vars[name] = if (hook != null) hook.set(name, value) else value
             return
         }
         val t = Typing.annotationType(annotation) { text -> evalText(text) }
         declared[name] = t
         if (hasValue) {
             if (!t.matches(value)) throw assignFailure(name, t, value)
-            vars[name] = value
+            vars[name] = if (hook != null) hook.set(name, value) else value
         }
     }
 
@@ -1309,6 +1320,14 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 val hasValue = stmt.value != null
                 val value = if (hasValue) evaluator.eval(stmt.value!!) else null
                 if (topLevel) env.recordAnnotation(target.id, annotation)
+                // A class body's annotation describes its instances' attribute
+                // (a dataclass field, a NamedTuple item), not the class
+                // attribute: recorded, never enforced on the value
+                // (`items: list = field(default_factory=list)`), as in CPython.
+                if (env.classBodyFunctions != null) {
+                    if (hasValue) env.assign(target.id, value)
+                    return
+                }
                 env.assignAnnotated(target.id, annotation, value, hasValue)
             }
             is AugAssign -> {
@@ -1685,9 +1704,14 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
 
     /**
      * A `class` statement's class, made as [execClassDef] describes, not yet
-     * bound to its name; or, when a base builds the class itself
-     * ([BoaTypeForm.buildClass]: `typing.NamedTuple`, `TypedDict`), what it
-     * builds from the namespace and the keywords (`total=False`).
+     * bound to its name: the bases, then the keywords (`metaclass=` and the
+     * rest, which go to the metaclass and `__init_subclass__`), the
+     * metaclass's `__prepare__`, the body, and the class made by the
+     * metaclass ([ClassMachinery]). A metaclass may make something other
+     * than a class, which is bound as it is. When a base builds the class
+     * itself ([BoaTypeForm.buildClass]: `typing.NamedTuple`, `TypedDict`),
+     * the class is what it builds from the namespace and the keywords
+     * (`total=False`).
      */
     private fun makeClass(stmt: ClassDef): Any? {
         val bases = ArrayList<BoaClass>()
@@ -1715,22 +1739,42 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
                 addBase(evaluator.eval(b))
             }
         }
-        val keywords = LinkedHashMap<String, Any?>()
-        for (k in stmt.keywords) {
-            if (builder != null && k.name != null) { keywords[k.name] = evaluator.eval(k.value); continue }
-            throw BoaUnsupported(
-                when (k.name) {
-                    "metaclass" -> "metaclass is not supported"
-                    null -> "class keyword arguments are not supported"
-                    else -> "class keyword '${k.name}' is not supported"
-                }
-            )
-        }
         for (i in bases.indices) for (j in i + 1 until bases.size) {
             if (bases[i] === bases[j])
                 throw TypeError("duplicate base class ${bases[j].name}")
         }
-        val resolvedBases = if (bases.isEmpty()) listOf(BoaClass.OBJECT) else bases
+
+        // Class keywords, after the bases as CPython evaluates them: `metaclass=`
+        // chooses the metaclass, the rest go to it and to `__init_subclass__`.
+        var metaclass: Any? = null
+        var hasMetaclass = false
+        val keywords = LinkedHashMap<String, Any?>()
+        fun keyword(name: String, value: Any?) {
+            if (name == "metaclass") {
+                metaclass = value
+                hasMetaclass = true
+            } else {
+                if (keywords.containsKey(name)) throw TypeError("__build_class__() got multiple values for keyword argument '$name'")
+                keywords[name] = value
+            }
+        }
+        for (k in stmt.keywords) {
+            val v = evaluator.eval(k.value)
+            if (k.name != null) keyword(k.name, v)
+            else {
+                val m = v as? BoaDict
+                    ?: throw TypeError("__build_class__() argument after ** must be a mapping, not ${Py.typeName(v)}")
+                for ((key, x) in m.entries()) keyword(
+                    key as? String ?: throw TypeError("keywords must be strings"), x
+                )
+            }
+        }
+        // The metaclass gets the bases as written (none for `class A:`); `type.__new__` adds `object`.
+        // A base that builds the class itself takes every keyword, `metaclass` included.
+        val builds = builder
+        if (builds != null && hasMetaclass) keywords["metaclass"] = metaclass
+        val prepared = if (builds != null) ClassMachinery.Prepared(BoaClass.TYPE, null)
+        else ClassMachinery.prepare(metaclass, hasMetaclass, stmt.name, bases, keywords, evaluator.callHook)
 
         val prefix = env.qualnamePrefix?.let { "$it.${stmt.name}" } ?: stmt.name
         val frame = Environment(
@@ -1738,8 +1782,14 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             opaqueToClosures = !capabilities.has(BoaFeature.CLASS_SCOPE),
             qualnamePrefix = prefix
         )
-        // As in CPython, the namespace starts with the module's name.
-        frame.varsMap()["__module__"] = env.moduleVar("__name__") ?: "__main__"
+        // As in CPython, the namespace starts with the module's name, the
+        // qualified name and the docstring, then what `__prepare__` gave.
+        val ns = frame.varsMap()
+        prepared.namespace?.let { for ((k, v) in it.entries()) if (k is String) ns[k] = v }
+        frame.namespaceHook = prepared.hook
+        frame.assign("__module__", env.moduleVar("__name__") ?: "__main__")
+        frame.assign("__qualname__", prefix)
+        ((stmt.body.firstOrNull() as? ExprStmt)?.expr as? Literal)?.value?.let { if (it is String) frame.assign("__doc__", it) }
         val saved = env
         env = frame
         try {
@@ -1748,12 +1798,14 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
             env = saved
         }
 
-        builder?.let { return it.buildClass(stmt.name, baseValues, frame.varsMap(), keywords, evaluator.callHook) }
-        typeParams?.let { frame.varsMap().putIfAbsent("__parameters__", BoaTuple(it)) }
-        val cls = BoaClass(stmt.name, resolvedBases, frame.varsMap())
-        cls.call = evaluator.callHook
-        for (fn in frame.classBodyFunctions!!) fn.definingClass = cls
-        return cls
+        builds?.let { b ->
+            val namespace = LinkedHashMap(ns).also { it.remove("__qualname__") }
+            return b.buildClass(stmt.name, baseValues, namespace, keywords, evaluator.callHook)
+        }
+        typeParams?.let { ns.putIfAbsent("__parameters__", BoaTuple(it)) }
+        return ClassMachinery.finish(
+            prepared, stmt.name, bases, ns, keywords, frame.classBodyFunctions!!, evaluator.callHook
+        )
     }
 
     /**
@@ -1767,7 +1819,7 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
      */
     private fun asBase(v: Any?): BoaClass = when (v) {
         is BoaClass -> v
-        is BoaType -> throw TypeError(
+        is BoaType -> BuiltinBases.classFor(v) ?: throw TypeError(
             "inheriting from builtin type '${v.name}' is not supported"
         )
         else -> throw TypeError("base must be a class, not '${Py.typeName(v)}'")

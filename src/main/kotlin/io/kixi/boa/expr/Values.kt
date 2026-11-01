@@ -69,13 +69,11 @@ object Py {
         // Agrees with the METHOD type object in `Builtins.typeOf`, so
         // `type(alice.greet)` and this name can never drift apart.
         is BoaMethod -> "method"
-        // A BoaClass deliberately gets no arm of its own and falls through to
-        // the line below: a class *is* a type, and `type(Person)` is `type` —
-        // correct until metaclasses exist. Were one ever added it would have
-        // to sit above this comment, since a `when` matches in order (the same
-        // load-bearing ordering as the BoaClass/BoaType pair in
-        // `Evaluator.invokeCallee`).
         is BoaTypeForm -> v.formType.substringAfterLast('.')
+        // A class is an instance of its metaclass: `type` for an ordinary
+        // class, a script's metaclass otherwise (`'EnumType' object ...`). It
+        // must sit above `is BoaType`, since a `when` matches in order.
+        is BoaClass -> v.meta?.name ?: "type"
         is BoaType -> "type"
         is BoaFunction -> "function"
         is BoaCallable -> "builtin_function_or_method"
@@ -153,6 +151,7 @@ object Py {
         is io.kixi.uom.Quantity<*> -> Quantities.truthy(v)
         is PyObject -> v.pyBool()
         is BoaInstance -> SpecialMethods.truthy(v)
+        is BoaClass -> v.meta == null || SpecialMethods.classTruthy(v)
         else -> if (Bags.isValue(v)) Bags.truthy(v) else true
     }
 
@@ -314,6 +313,7 @@ object Py {
         is BoaRange -> v.iterator()
         is PyObject -> v.pyIter() ?: throw TypeError("'${typeName(v)}' object is not iterable")
         is BoaInstance -> SpecialMethods.iterator(v)
+        is BoaClass -> SpecialMethods.classIterator(v)
         else -> throw TypeError("'${typeName(v)}' object is not iterable")
     }
 

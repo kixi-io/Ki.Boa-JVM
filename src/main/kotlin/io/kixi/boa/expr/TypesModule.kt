@@ -43,10 +43,15 @@ internal class SimpleNamespace(val attrs: BoaDict) : PyObject {
     }
 }
 
-/** Python's `types`: the type objects of Boa's values, and `SimpleNamespace`. */
+/**
+ * Python's `types`: the type objects of Boa's values, `SimpleNamespace`, and
+ * `MappingProxyType`, the read-only view of a dict that `enum` and
+ * `dataclasses` hand out.
+ */
 internal object TypesModule {
     fun attributes(): Map<String, Any?> = linkedMapOf(
         "SimpleNamespace" to SimpleNamespace.TYPE,
+        "MappingProxyType" to BoaMappingProxy.TYPE,
         "FunctionType" to Builtins.FUNCTION,
         "LambdaType" to Builtins.FUNCTION,
         "MethodType" to Builtins.METHOD,

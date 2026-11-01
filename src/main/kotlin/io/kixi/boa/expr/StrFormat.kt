@@ -588,11 +588,13 @@ internal object StrFormat {
         }
 
         /** `%d %i %u %o %x %X`: CPython's `mainformatlong` and `_PyUnicode_FormatLong`. */
-        private fun integerText(v: Any?, type: Char, alt: Boolean, prec: Int): String {
+        private fun integerText(v0: Any?, type: Char, alt: Boolean, prec: Int): String {
+            // An int or float subclass (an IntEnum member) formats as its value.
+            val v = BuiltinBases.unwrap(v0)
             val needsIndex = type == 'o' || type == 'x' || type == 'X'
             fun wrongType(): Nothing = throw TypeError(
-                if (needsIndex) "%$type format: an integer is required, not ${Py.typeName(v)}"
-                else "%$type format: a real number is required, not ${Py.typeName(v)}"
+                if (needsIndex) "%$type format: an integer is required, not ${Py.typeName(v0)}"
+                else "%$type format: a real number is required, not ${Py.typeName(v0)}"
             )
             val n: BigInteger = when (v) {
                 is Boolean, is BigInteger -> Py.asBigInt(v)!!
@@ -617,7 +619,8 @@ internal object StrFormat {
          * `%e %f %g` and their capitals: CPython's `formatfloat`. A `Dec` is
          * formatted as `format()` formats it (see the class comment).
          */
-        private fun floatText(v: Any?, type: Char, alt: Boolean, prec: Int): String {
+        private fun floatText(v0: Any?, type: Char, alt: Boolean, prec: Int): String {
+            val v = BuiltinBases.unwrap(v0)
             val p = if (prec < 0) 6 else prec
             val d: Double = when (v) {
                 is Double -> v

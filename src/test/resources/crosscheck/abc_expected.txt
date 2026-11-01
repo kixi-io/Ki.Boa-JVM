@@ -1,0 +1,37 @@
+=== case 0 ===
+['area', 'perimeter']
+TypeError: Can't instantiate abstract class Shape without an implementation for abstract methods 'area', 'perimeter'
+=== case 1 ===
+9 frozenset() True
+TypeError: Can't instantiate abstract class Partial without an implementation for abstract method 'area'
+=== case 2 ===
+impl, then base run
+True False
+=== case 3 ===
+['create', 'name', 'version']
+TypeError: Can't instantiate abstract class Model without an implementation for abstract methods 'create', 'name', 'version'
+real 2 Real
+=== case 4 ===
+False False
+<class 'Circle'>
+True True Drawable
+(<class 'Circle'>, <class 'object'>)
+<class 'int'>
+True True False
+Line True
+TypeError: Can only register classes
+=== case 5 ===
+<class 'B'>
+B
+RuntimeError: Refusing to create an inheritance cycle
+=== case 6 ===
+True True False
+=== case 7 ===
+True ABCMeta True
+['f']
+<class 'Later'>
+now frozenset()
+=== case 8 ===
+hi frozenset()
+=== case 9 ===
+AttributeError: 'Slotted' object has no attribute 'x'

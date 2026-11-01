@@ -1,7 +1,6 @@
 package io.kixi.boa
 
 import io.kixi.boa.expr.AttributeError
-import io.kixi.boa.expr.BoaUnsupported
 import io.kixi.boa.expr.SyntaxError
 import io.kixi.boa.expr.TypeError
 import io.kotest.assertions.throwables.shouldThrow
@@ -400,16 +399,18 @@ class ClassesSpec : FunSpec({
             e.detail shouldBe "inheriting from builtin type 'list' is not supported"
         }
 
-        test("metaclass keywords are rejected at runtime, not parse time") {
-            val e = shouldThrow<BoaUnsupported> {
-                runBoa("""
-                    class A:
-                        pass
-                    class X(A, metaclass=type):
-                        pass
-                """.trimIndent())
-            }
-            e.detail shouldBe "metaclass is not supported"
+        test("a metaclass keyword picks the metaclass") {
+            runBoa("""
+                class A:
+                    pass
+                class X(A, metaclass=type):
+                    pass
+                class Meta(type):
+                    pass
+                class Y(A, metaclass=Meta):
+                    pass
+                (type(X).__name__, type(Y).__name__, Y.__bases__ == (A,), isinstance(Y, Meta))
+            """.trimIndent()) shouldBe "('type', 'Meta', True, True)"
         }
     }
 

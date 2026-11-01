@@ -35,6 +35,8 @@ internal object TupleBase {
     }
 
     val CLASS: BoaClass = BoaClass("tuple", listOf(BoaClass.OBJECT), LinkedHashMap()).also { c ->
+        // A built-in base (BuiltinBases): shared, immutable, and transparent to `__slots__`.
+        c.isBuiltinBase = true
         c.dict["__new__"] = BoaCallable("__new__", 1, 2) { a ->
             val cls = a[0] as? BoaClass ?: throw TypeError("tuple.__new__(X): X is not a type object (${Py.typeName(a[0])})")
             newInstance(cls, if (a.size > 1) Py.iterator(a[1]).asSequence().toList() else emptyList())

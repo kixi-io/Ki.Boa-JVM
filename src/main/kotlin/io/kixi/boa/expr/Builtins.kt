@@ -121,13 +121,13 @@ object Builtins {
     val NONE_TYPE = BoaType("NoneType", { it == null })
 
     // isinstance(True, int) is True in Python: bool is a subtype of int.
-    val INT = BoaType("int", { it is BigInteger || it is Boolean }, constructKw = ::ctorInt)
-    val FLOAT = BoaType("float", { it is Double }, ::ctorFloat)
+    val INT = BoaType("int", { it is BigInteger || it is Boolean || (it is BoaInstance && it.payload is BigInteger) }, constructKw = ::ctorInt)
+    val FLOAT = BoaType("float", { it is Double || (it is BoaInstance && it.payload is Double) }, ::ctorFloat)
     val BOOL = BoaType("bool", { it is Boolean }, { args ->
         atMostOne("bool", args)
         args.size == 1 && Py.truthy(args[0])
     })
-    val STR = BoaType("str", { it is String }, constructKw = ::ctorStr)
+    val STR = BoaType("str", { it is String || (it is BoaInstance && it.payload is String) }, constructKw = ::ctorStr)
     val LIST = BoaType("list", { it is List<*> && it !is BoaTuple }, ::ctorList)
     // An instance of a tuple subclass (a namedtuple) carries its tuple: BoaInstance.payload.
     val TUPLE = BoaType("tuple", { it is BoaTuple || (it is BoaInstance && it.payload is BoaTuple) }, { args ->
@@ -141,10 +141,13 @@ object Builtins {
         if (args.isNotEmpty() && args[0] is BoaSet && (args[0] as BoaSet).frozen) args[0]
         else BoaSet(frozen = true).also { s -> if (args.isNotEmpty()) for (item in iterate(args[0])) s.add(item) }
     })
-    val TYPE = BoaType("type", { it is BoaType }, constructKw = { args, kwargs, _ ->
-        if (kwargs.isNotEmpty()) throw TypeError("type() takes 1 or 3 arguments")
-        if (args.size == 1) typeOf(args[0])
-        else throw TypeError("type() takes 1 argument in Boa")
+    // A typing form (`list[int]`, `int | None`, `Optional[int]`) is not a type, as in CPython; `typing.Any` is a class.
+    val TYPE = BoaType("type", { it is BoaType && (it !is BoaTypeForm || it === Typing.ANY) }, constructKw = { args, kwargs, call ->
+        when {
+            args.size == 1 && kwargs.isEmpty() -> typeOf(args[0])
+            args.size == 3 -> ClassMachinery.typeOfThree(args, kwargs, call)
+            else -> throw TypeError("type() takes 1 or 3 arguments")
+        }
     })
 
     val RANGE = BoaType("range", { it is BoaRange }, ::ctorRange)
@@ -201,7 +204,8 @@ object Builtins {
         if (type !is BoaType) throw TypeError("super() argument 1 must be a type, not ${Py.typeName(type)}")
         val ok = type is BoaClass && when (obj) {
             is BoaInstance -> obj.cls.isSubclassOf(type)
-            is BoaClass -> obj.isSubclassOf(type)
+            // A class deriving from [type], or (in a metaclass's method) an instance of it.
+            is BoaClass -> obj.isSubclassOf(type) || obj.metaclass().isSubclassOf(type)
             else -> false
         }
         if (!ok) throw TypeError("super(type, obj): obj must be an instance or subtype of type")
@@ -237,10 +241,10 @@ object Builtins {
         is BoaTypeForm -> formTypes.computeIfAbsent(v.formType) { n ->
             BoaClass(n.substringAfterLast('.'), listOf(BoaClass.OBJECT), LinkedHashMap(), module = n.substringBeforeLast('.'))
         }
-        // An instance's type is its class. A BoaClass itself, being a
-        // BoaType, falls through to TYPE below — `type(Person)` is
-        // `<class 'type'>`, exactly right until metaclasses exist.
+        // An instance's type is its class; a class's is its metaclass,
+        // `type` itself (`<class 'type'>`) unless a script's metaclass made it.
         is BoaInstance -> v.cls
+        is BoaClass -> v.meta ?: TYPE
         is BoaType -> TYPE
         else -> Bags.typeOf(v)?.let { Bags.typeObject(it) }
             ?: BoaType(Py.typeName(v), { x -> x != null && x.javaClass == v.javaClass })
@@ -726,6 +730,7 @@ object Builtins {
                 is BoaDict -> reversedSnapshot("dict_reversekeyiterator", v.keys().toList())
                 is BoaDictView -> reversedSnapshot(v.kind.reversedName, v.elements())
                 is BoaInstance -> SpecialMethods.reversed(v)
+                is BoaClass -> SpecialMethods.classReversed(v)
                 is PyObject -> v.pyReversed() ?: throw TypeError("'${Py.typeName(v)}' object is not reversible")
                 else -> throw TypeError("'${Py.typeName(v)}' object is not reversible")
             }
@@ -756,6 +761,7 @@ object Builtins {
             is BoaDictView -> BigInteger.valueOf(v.size.toLong())
             is BoaRange -> v.length
             is BoaInstance -> SpecialMethods.len(v)
+            is BoaClass -> SpecialMethods.classLen(v)
             is PyObject -> v.pyLen() ?: throw TypeError("object of type '${Py.typeName(v)}' has no len()")
             // A type bag value's `length` property, as a Python object's `__len__`.
             else -> (if (Bags.isValue(v)) Bags.length(v!!) else null)
@@ -804,13 +810,16 @@ object Builtins {
 
     // ── vars, dir ───────────────────────────────────────────────────────────
 
-    /** `vars(obj)`: a module's, class's or instance's attributes, as a dict (a snapshot). */
-    fun varsOf(v: Any?): BoaDict {
+    /**
+     * `vars(obj)`: an instance's live `__dict__`, a class's (a read-only
+     * `mappingproxy`), a function's; a module's attributes as a dict (a snapshot).
+     */
+    fun varsOf(v: Any?): Any? {
         val d = BoaDict()
         val attrs: Map<String, Any?> = when (v) {
             is BoaModule -> v.attrs
-            is BoaInstance -> v.dict
-            is BoaClass -> v.dict
+            is BoaInstance -> return Methods.getAttr(v, "__dict__")
+            is BoaClass -> return BoaMappingProxy(v)
             is BoaFunction -> return v.attributes
             is SimpleNamespace -> return v.attrs
             else -> throw TypeError("vars() argument must have __dict__ attribute")
@@ -1131,7 +1140,7 @@ object Builtins {
         val v = args[0]
         fun check(t: BoaType): Boolean {
             (t as? BoaTypeForm)?.instanceCheckError?.let { throw TypeError(it) }
-            return t.matches(v)
+            return ClassMachinery.isInstance(v, t)
         }
         when (val t = args[1]) {
             is BoaType -> check(t)
@@ -1152,8 +1161,9 @@ object Builtins {
         val c = args[0] as? BoaType ?: throw TypeError("issubclass() arg 1 must be a class")
         fun sub(t: Any?): Boolean = when (t) {
             is BoaTypeForm if t.subclassCheckError != null -> throw TypeError(t.subclassCheckError!!)
-            is BoaType -> t === BoaClass.OBJECT || c === t ||
+            is BoaType -> ClassMachinery.subclassHook(c, t) ?: (t === BoaClass.OBJECT || c === t ||
                     (c is BoaClass && t is BoaClass && c.isSubclassOf(t)) ||
+                    (c is BoaClass && BuiltinBases.classFor(t)?.let { c.isSubclassOf(it) } == true) ||
                     (c === BOOL && t === INT) ||
                     // A tuple subclass (namedtuple), a Kotlin dict subclass (Counter),
                     // an abstract base class's virtual subclasses (`issubclass(list, Sequence)`).
@@ -1161,7 +1171,7 @@ object Builtins {
                     (c is LibraryType && c.isSubtypeOf(t)) ||
                     (t is BoaClass && t.virtual?.claimsClass(c) == true) ||
                     (c is Bags.BagType && t is Bags.BagType &&
-                            t.valueType.kotlinClass.java.isAssignableFrom(c.valueType.kotlinClass.java))
+                            t.valueType.kotlinClass.java.isAssignableFrom(c.valueType.kotlinClass.java)))
             else -> throw TypeError("issubclass() arg 2 must be a class, a tuple of classes, or a union")
         }
         when (val t = args[1]) {
@@ -1237,6 +1247,7 @@ object Builtins {
             is BoaDictView -> BoaIterator(v.kind.iterName, v.elements().iterator())
             is BoaRange -> BoaIterator("range_iterator", v.iterator())
             is BoaInstance -> SpecialMethods.iter(v)
+            is BoaClass -> SpecialMethods.classIter(v)
             is PyObject -> v.pyIter()?.let { it as? BoaIterator ?: BoaIterator("iterator", it) }
                 ?: throw TypeError("'${Py.typeName(v)}' object is not iterable")
             else -> throw TypeError("'${Py.typeName(v)}' object is not iterable")

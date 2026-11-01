@@ -1,0 +1,161 @@
+#===
+from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def area(self):
+        ...
+    @abstractmethod
+    def perimeter(self):
+        ...
+    def describe(self):
+        return f'{type(self).__name__} with area {self.area()}'
+
+print(sorted(Shape.__abstractmethods__))
+Shape()
+#===
+from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def area(self):
+        ...
+
+class Square(Shape):
+    def __init__(self, side):
+        self.side = side
+    def area(self):
+        return self.side ** 2
+
+class Partial(Shape):
+    pass
+
+print(Square(3).area(), Square.__abstractmethods__, isinstance(Square(1), Shape))
+Partial()
+#===
+from abc import ABC, abstractmethod
+class Base(ABC):
+    @abstractmethod
+    def run(self):
+        return 'base run'
+
+class Impl(Base):
+    def run(self):
+        return 'impl, then ' + super().run()
+
+print(Impl().run())
+print(Base.run.__isabstractmethod__, getattr(Impl.run, '__isabstractmethod__', False))
+#===
+# abstract properties, class methods and static methods
+from abc import ABC, abstractmethod
+class Model(ABC):
+    @property
+    @abstractmethod
+    def name(self):
+        ...
+    @classmethod
+    @abstractmethod
+    def create(cls):
+        ...
+    @staticmethod
+    @abstractmethod
+    def version():
+        ...
+
+print(sorted(Model.__abstractmethods__))
+Model()
+class Real(Model):
+    @property
+    def name(self):
+        return 'real'
+    @classmethod
+    def create(cls):
+        return cls()
+    @staticmethod
+    def version():
+        return 2
+
+r = Real.create()
+print(r.name, r.version(), type(r).__name__)
+#===
+# ABCMeta directly, register and virtual subclasses
+from abc import ABCMeta, abstractmethod
+class Drawable(metaclass=ABCMeta):
+    @abstractmethod
+    def draw(self):
+        ...
+
+class Circle:
+    def draw(self):
+        return 'circle'
+
+print(isinstance(Circle(), Drawable), issubclass(Circle, Drawable))
+Drawable.register(Circle)
+print(isinstance(Circle(), Drawable), issubclass(Circle, Drawable), Drawable.__mro__[0].__name__)
+print(Circle.__mro__)
+Drawable.register(int)
+print(isinstance(5, Drawable), issubclass(bool, Drawable), isinstance('x', Drawable))
+@Drawable.register
+class Line:
+    pass
+
+print(Line.__name__, issubclass(Line, Drawable))
+Drawable.register(5)
+#===
+from abc import ABC
+class A(ABC):
+    pass
+
+class B(A):
+    pass
+
+A.register(B)
+print(B.__name__)
+B.register(A)
+#===
+# __subclasshook__
+from abc import ABC, abstractmethod
+class Sized(ABC):
+    @abstractmethod
+    def __len__(self):
+        return 0
+    @classmethod
+    def __subclasshook__(cls, C):
+        if cls is Sized:
+            if any('__len__' in B.__dict__ for B in C.__mro__):
+                return True
+        return NotImplemented
+
+class Box:
+    def __len__(self):
+        return 3
+
+print(issubclass(Box, Sized), isinstance(Box(), Sized), isinstance(5, Sized))
+#===
+# type(ABC) and an ABC's abstract set when a subclass implements nothing new
+from abc import ABC, ABCMeta, abstractmethod, update_abstractmethods
+class Base(ABC):
+    @abstractmethod
+    def f(self):
+        ...
+
+print(type(Base) is ABCMeta, type(ABC).__name__, isinstance(Base, ABCMeta))
+class Later(Base):
+    pass
+
+Later.f = lambda self: 'now'
+print(sorted(Later.__abstractmethods__))
+update_abstractmethods(Later)
+print(Later().f(), Later.__abstractmethods__)
+#===
+from abc import ABC
+class Plain(ABC):
+    def hello(self):
+        return 'hi'
+
+print(Plain().hello(), Plain.__abstractmethods__)
+#===
+from abc import ABC
+class Slotted(ABC):
+    __slots__ = ()
+
+s = Slotted()
+s.x = 1

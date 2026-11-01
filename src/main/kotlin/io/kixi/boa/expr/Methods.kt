@@ -1031,9 +1031,11 @@ object Methods {
             val sep = asStr(recv)
             val items = iterate(args[0])
             val sb = StringBuilder()
-            for ((i, item) in items.withIndex()) {
+            for ((i, item0) in items.withIndex()) {
+                // A str subclass (a StrEnum member) joins as its text.
+                val item = BuiltinBases.unwrap(item0)
                 if (item !is String) throw TypeError(
-                    "sequence item $i: expected str instance, ${Py.typeName(item)} found"
+                    "sequence item $i: expected str instance, ${Py.typeName(item0)} found"
                 )
                 if (i > 0) sb.append(sep)
                 sb.append(item)
@@ -1284,25 +1286,22 @@ object Methods {
      * CPython's message (the 3.12 "Did you mean" suggestion is a traceback
      * *display* feature, absent from `str(e)`, so Boa correctly omits it).
      *
-     * ## Instances
+     * ## Instances and classes
      *
-     * The instance dict wins, then the class MRO. A [BoaFunction] found on
-     * the class binds into a [BoaMethod] carrying its *defining* class from
-     * [BoaClass.lookupOwner], so an inherited method reports
-     * `<bound method Animal.speak of <Dog object ...>>`. A function stored
-     * in the *instance* dict is returned unbound — CPython binds through the
-     * descriptor protocol, which instance dicts do not participate in.
+     * [ClassMachinery] reads them as CPython's `object.__getattribute__` and
+     * `type.__getattribute__` do: the class's own `__getattribute__`, data
+     * descriptors (a property, an object with `__set__`), the instance dict,
+     * the class MRO (a function binds into a [BoaMethod] carrying its
+     * *defining* class, so an inherited method reports `<bound method
+     * Animal.speak of <Dog object ...>>`), then `__getattr__`. A class reads
+     * the type's own attributes (`__name__`, `__mro__`, ...), its MRO (a
+     * function comes back **unbound**, as in Python 3), then its
+     * metaclass's attributes; misses use CPython's type-object shape:
+     * `type object 'Person' has no attribute 'x'`.
      *
-     * Both branches resolve via `lookupOwner` + a direct dict read rather
-     * than [BoaClass.lookup], which cannot tell a legitimately-`None` class
-     * attribute from a miss. When the class defines `__getattr__`, it
-     * answers any AttributeError of this lookup ([SpecialMethods.getAttr]).
-     *
-     * Error messages name the class through [BoaInstance.cls]`.name`. Since
-     * the `Py.typeName` polish landed the two agree exactly — `typeName` now
-     * returns that same plain class name — but the direct read stays, because
-     * it says at the call site which name is meant rather than depending on a
-     * dispatch arm elsewhere.
+     * A built-in type (`int`, `str`, `float`, `type`) answers its special
+     * methods (`int.__new__`, `type.__call__`) from the class standing for
+     * it among a class's bases ([BuiltinBases]).
      *
      * ## Bound methods
      *
@@ -1312,29 +1311,32 @@ object Methods {
      * `__func__` and `__self__` are the only names a method answers for
      * itself; they wait on function attributes generally (`__name__`,
      * `__qualname__`, `__doc__`), which no receiver supports yet.
-     *
-     * ## Classes
-     *
-     * `Person.greet` resolves across the MRO and comes back **unbound** — a
-     * plain [BoaFunction] — which is what Python 3 gives. Misses use
-     * CPython's type-object shape: `type object 'Person' has no attribute 'x'`.
      */
     fun getAttr(receiver: Any?, name: String, pos: Int = -1): Any? {
-        // A class's `__getattr__` answers when this lookup raises AttributeError.
-        if (receiver is BoaInstance) return SpecialMethods.getAttr(receiver, name) { instanceAttr(receiver, name) }
-        if (receiver is BoaClass) {
-            // `__name__` is a property of the type itself (a data descriptor
-            // in CPython), so a class attribute of that name never shadows it.
-            if (name == "__name__") return receiver.name
-            val owner = receiver.lookupOwner(name)
-            if (owner != null) return when (val v = owner.dict[name]) {
-                is BoaStaticMethod -> v.func
-                is BoaClassMethod -> v.bind(receiver)
-                else -> v
+        // The class's `__getattribute__`, descriptors and `__getattr__` (ClassMachinery).
+        if (receiver is BoaInstance) return ClassMachinery.getInstanceAttr(receiver, name)
+        if (receiver is BoaClass) return ClassMachinery.getClassAttr(receiver, name)
+        if (receiver is BoaType && receiver !is PyObject) {
+            // `int.__new__`, `type.__call__`, `str.__str__`: the methods of the
+            // class standing for the type among a class's bases.
+            BuiltinBases.classFor(receiver)?.let { base ->
+                if (name == "__dict__") return BoaMappingProxy(base)
+                // A tuple base's own methods take only its instances: `tuple.count` is the type's.
+                if (base.dict.containsKey(name) && base.dict[name] !is NativeMethod) return when (val v = base.dict[name]) {
+                    is BoaStaticMethod -> v.func
+                    is BoaClassMethod -> v.bind(base)
+                    else -> v
+                }
             }
-            throw AttributeError(
-                "type object '${receiver.name}' has no attribute '$name'"
-            )
+            when (name) {
+                "__mro__" -> return BoaTuple(
+                    if (receiver === Builtins.BOOL) listOf(receiver, Builtins.INT, BoaClass.OBJECT)
+                    else listOf(receiver, BoaClass.OBJECT)
+                )
+                "__bases__" -> return BoaTuple(listOf(if (receiver === Builtins.BOOL) Builtins.INT else BoaClass.OBJECT))
+                "__qualname__" -> if (receiver !is BoaTypeForm) return receiver.name
+                "__module__" -> if (receiver !is BoaTypeForm) return "builtins"
+            }
         }
         if (receiver is BoaType && name == "__name__") return receiver.name
         if (receiver === Builtins.BYTES && name == "fromhex") return BoaBytes.FROMHEX
@@ -1349,6 +1351,7 @@ object Methods {
         if (receiver is PyObject) {
             val a = receiver.attr(name)
             if (a !== PyObject.NO_ATTR) return a
+            if (name == "__class__") return receiver.pyType
             throw AttributeError("'${receiver.pyType.name}' object has no attribute '$name'")
         }
         if (receiver is BoaModule) {
@@ -1372,6 +1375,8 @@ object Methods {
                     return when {
                         obj is BoaInstance && v is BoaProperty -> v.get(obj, name)
                         obj is BoaInstance -> bindTo(v, obj, cls)
+                        // `super()` in a metaclass's method: `self` is a class, an instance of the metaclass.
+                        obj is BoaClass && obj !== receiver.startClass -> ClassMachinery.bindToClass(v, obj, cls)
                         v is BoaStaticMethod -> v.func
                         v is BoaClassMethod && obj is BoaClass -> v.bind(obj)
                         else -> v
@@ -1410,9 +1415,14 @@ object Methods {
         }
         val impl = tableFor(receiver)?.get(name)
             ?: builtinDunders[name]?.takeIf { dunderApplies(receiver, name) }
-            ?: throw AttributeError(
+            ?: if (name == "__class__") return Builtins.typeOf(receiver)
+            else throw AttributeError(
                 "'${Py.typeName(receiver)}' object has no attribute '$name'"
             )
+        // A str method takes a str subclass (a StrEnum member) as the text it holds.
+        if (receiver is String) return BoaBoundMethod(name, "str", receiver) { r, a, k, c ->
+            impl(r, a.map { BuiltinBases.unwrap(it) }, k, c)
+        }
         return BoaBoundMethod(name, Py.typeName(receiver), receiver, impl)
     }
 
@@ -1452,13 +1462,6 @@ object Methods {
     )
 
     /**
-     * A class attribute [v] read through an instance: a user function binds
-     * into a [BoaMethod] reporting [owner]; a builtin function stored in a
-     * built-in class (`BaseException.__init__`) binds as a method
-     * descriptor, so `e.__init__('x')` and `super().__init__('x')` pass the
-     * receiver; anything else is the value itself.
-     */
-    /**
      * A function's attributes: `__name__`, `__qualname__`, `__doc__`,
      * `__module__`, `__defaults__`, `__dict__`, and whatever a script set on
      * it, CPython's message for anything else.
@@ -1482,20 +1485,13 @@ object Methods {
     }
 
     /**
-     * `receiver.name` by the ordinary lookup: a property (a data descriptor)
-     * first, then the instance dict, then the class MRO, bound by [bindTo].
+     * A class attribute [v] read through an instance: a user function binds
+     * into a [BoaMethod] reporting [owner]; a builtin function stored in a
+     * built-in class (`BaseException.__init__`, `int.__add__`) binds as a
+     * method descriptor, so `e.__init__('x')` and `super().__init__('x')`
+     * pass the receiver; `object`'s and `type`'s own methods bind
+     * ([BoaNative]); anything else is the value itself.
      */
-    private fun instanceAttr(receiver: BoaInstance, name: String): Any? {
-        val owner = receiver.cls.lookupOwner(name)
-        // A property is a data descriptor: it wins over the instance dict.
-        if (owner != null) (owner.dict[name] as? BoaProperty)?.let { return it.get(receiver, name) }
-        if (receiver.dict.containsKey(name)) return receiver.dict[name]
-        if (owner != null) return bindTo(owner.dict[name], receiver, owner)
-        throw AttributeError(
-            "'${receiver.cls.name}' object has no attribute '$name'"
-        )
-    }
-
     /** A builtin function's or bound builtin method's `__name__`, `__qualname__`, `__self__`, `__doc__`; NO_ATTR otherwise. */
     private fun builtinCallableAttr(v: Any?, name: String): Any? = when (v) {
         is BoaCallable -> when (name) {
@@ -1519,8 +1515,10 @@ object Methods {
         v is BoaFunction -> BoaMethod(v, receiver, owner)
         v is BoaStaticMethod -> v.func
         v is BoaClassMethod -> v.bind(receiver.cls)
+        v is BoaNative -> v.bind(receiver)
         v is PyInstanceBinding -> v.bindTo(receiver, receiver.cls.call ?: return v)
-        v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT || SpecialMethods.isObjectMethod(v)) ->
+        v is BoaCallable && (Exceptions.isBuiltin(owner) || owner === BoaClass.OBJECT || owner.isBuiltinBase ||
+                SpecialMethods.isObjectMethod(v)) ->
             BoaBoundMethod(v.name, receiver.cls.name, receiver) { r, args, kwargs, call ->
                 v(listOf(r) + args, kwargs, call)
             }
@@ -1531,31 +1529,31 @@ object Methods {
      * Attribute assignment: `obj.x = v`, `Person.limit = v`, and the
      * `setattr()` builtin.
      *
-     * Instance writes always land in the instance dict, never on the class —
+     * An instance write goes through the class's `__setattr__` when a script
+     * defines one, else `object.__setattr__` ([ClassMachinery]): a data
+     * descriptor's `__set__` (a property's setter), else the instance dict,
      * shadowing a class attribute rather than mutating it, exactly Python.
-     * Class writes land in the class dict and are visible to every instance
-     * whose MRO includes it. Everything else falls through to
-     * [builtinAttrError]'s builtin-receiver errors, unchanged.
+     * A class write goes through its metaclass's `__setattr__`, else lands
+     * in the class dict, visible to every instance whose MRO includes it.
+     * Everything else falls through to [builtinAttrError]'s builtin-receiver
+     * errors, unchanged.
      *
-     * [BoaClass.OBJECT] is guarded: it is a JVM-wide singleton shared by
-     * every interpreter, so a write to it would leak state across scripts —
-     * across *runs* in an embedding host. CPython forbids the same thing for
-     * its own reason (`object` is an immutable type), with the message used
-     * here, which CPython also uses for deletes (oracle-pinned, 3.12.3). The
-     * built-in exception classes are shared singletons too, and guarded the
-     * same way.
+     * The built-in classes (`object`, `type`, the exceptions, the built-in
+     * bases; [ClassMachinery.isShared]) are guarded: they are JVM-wide
+     * singletons shared by every interpreter, so a write to one would leak
+     * state across scripts, across *runs* in an embedding host. CPython
+     * forbids the same thing for its own reason (they are immutable types),
+     * with the message used here, which CPython also uses for deletes
+     * (oracle-pinned, 3.12.3).
      */
     fun setAttr(receiver: Any?, name: String, value: Any?) {
         when (receiver) {
-            is BoaInstance -> {
-                val prop = receiver.cls.lookup(name) as? BoaProperty
-                if (prop != null) prop.set(receiver, name, value) else receiver.dict[name] = value
-            }
+            is BoaInstance -> ClassMachinery.setInstanceAttr(receiver, name, value)
             is BoaClass -> {
-                if (receiver === BoaClass.OBJECT || Exceptions.isBuiltin(receiver)) throw TypeError(
+                if (ClassMachinery.isShared(receiver)) throw TypeError(
                     "cannot set '$name' attribute of immutable type '${receiver.name}'"
                 )
-                receiver.dict[name] = value
+                ClassMachinery.setClassAttr(receiver, name, value)
             }
             is BoaModule -> receiver.attrs[name] = value
             is BoaFunction -> when (name) {
@@ -1577,36 +1575,28 @@ object Methods {
     }
 
     /**
-     * Attribute deletion — reachable only through the `delattr()` builtin,
-     * since Boa has no `del` statement (a separate, unrelated gap).
+     * Attribute deletion: `del obj.x` and the `delattr()` builtin.
      *
      * `containsKey` before `remove`, because `remove`'s null return cannot
      * distinguish a missing key from a stored `None`.
      *
-     * Deleting an inherited attribute through an instance raises, as in
-     * CPython — the instance dict is the only thing instance-level deletion
-     * may touch. Builtin receivers fall through to [builtinAttrError], whose
+     * An instance's class's `__delattr__` decides when a script defines one,
+     * else `object.__delattr__` ([ClassMachinery]): a data descriptor's
+     * `__delete__` (a property's deleter), else the instance dict; deleting
+     * an inherited attribute through an instance raises, as in CPython. A
+     * class's metaclass's `__delattr__` decides for it. Builtin receivers fall through to [builtinAttrError], whose
      * messages CPython reuses for deletion byte-for-byte (`del [].append` →
      * `is read-only`, `del r.start` → `readonly attribute`).
      */
     fun delAttr(receiver: Any?, name: String) {
         when (receiver) {
-            is BoaInstance -> {
-                (receiver.cls.lookup(name) as? BoaProperty)?.let { return it.delete(receiver, name) }
-                if (!receiver.dict.containsKey(name)) throw AttributeError(
-                    "'${receiver.cls.name}' object has no attribute '$name'"
-                )
-                receiver.dict.remove(name)
-            }
+            is BoaInstance -> ClassMachinery.delInstanceAttr(receiver, name)
             is BoaClass -> {
-                if (receiver === BoaClass.OBJECT || Exceptions.isBuiltin(receiver)) throw TypeError(
+                if (ClassMachinery.isShared(receiver)) throw TypeError(
                     // CPython's wording for deletes too (one setattro slot), pinned 3.12.3.
                     "cannot set '$name' attribute of immutable type '${receiver.name}'"
                 )
-                if (!receiver.dict.containsKey(name)) throw AttributeError(
-                    "type object '${receiver.name}' has no attribute '$name'"
-                )
-                receiver.dict.remove(name)
+                ClassMachinery.delClassAttr(receiver, name)
             }
             is BoaModule -> {
                 if (!receiver.attrs.containsKey(name)) throw AttributeError(
