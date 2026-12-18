@@ -96,6 +96,17 @@ abstract class BoaHostObject(
          */
         @JvmStatic
         fun hostError(kind: String, message: String): BoaError = BoaError(kind, message)
+
+        /**
+         * The class of the host's errors of [kind], for a host to bind under
+         * that name so scripts can catch them by it:
+         * `interpreter["DeviceError"] = BoaHostObject.errorType("DeviceError")`
+         * makes `except DeviceError as e:` take what [hostError] raised with
+         * that kind. One class per kind, an `Exception` subclass, shared by
+         * every interpreter.
+         */
+        @JvmStatic
+        fun errorType(kind: String): Any = io.kixi.boa.expr.Exceptions.classFor(kind)
     }
 }
 

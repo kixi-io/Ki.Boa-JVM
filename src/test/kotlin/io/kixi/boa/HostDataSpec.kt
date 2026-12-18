@@ -90,4 +90,18 @@ class HostDataSpec : FunSpec({
                 listOf("('LabError', 'the balance is offline')")
         shouldThrow<BoaError> { run(i, "lab.fail()") }.render() shouldStartWith "LabError: the balance"
     }
+
+    test("a host binds its error's class so scripts catch it by name") {
+        class Lab : BoaHostObject("Lab") {
+            init { method("fail") { throw hostError("BenchError", "the balance is offline") } }
+        }
+        val i = Interpreter()
+        i["lab"] = Lab()
+        i["BenchError"] = BoaHostObject.errorType("BenchError")
+        run(i, "try:\n    lab.fail()\nexcept BenchError as e:\n    str(e), isinstance(e, Exception), type(e) is BenchError\n") shouldBe
+                listOf("('the balance is offline', True, True)")
+        // Another kind is not caught by it, and a second interpreter sees the same class.
+        run(i, "try:\n    1 / 0\nexcept BenchError:\n    'wrong'\nexcept ZeroDivisionError:\n    'right'\n") shouldBe listOf("'right'")
+        BoaHostObject.errorType("BenchError") shouldBeSameInstanceAs BoaHostObject.errorType("BenchError")
+    }
 })

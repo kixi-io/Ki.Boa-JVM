@@ -244,7 +244,7 @@ object Exceptions {
     }
 
     /** The class an interpreter error's kind names; an unknown kind becomes an `Exception` subclass. */
-    private fun classFor(kind: String): BoaClass =
+    internal fun classFor(kind: String): BoaClass =
         table[kind] ?: modular[kind] ?: synchronized(table) { table.getOrPut(kind) { BoaClass(kind, listOf(EXCEPTION), LinkedHashMap()) } }
 
     private fun args(e: BoaInstance): List<Any?> = (e.dict["args"] as? BoaTuple)?.items ?: emptyList()
