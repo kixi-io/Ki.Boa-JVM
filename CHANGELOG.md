@@ -1,3 +1,19 @@
+# Stopping a script (Dec 2026)
+
+- A host stops a running script as Ctrl-C stops Python: it interrupts the script's thread
+  (`Thread.interrupt()`), and the statement about to run raises `KeyboardInterrupt`. Before, only
+  `time.sleep` noticed, so a loop that never slept could not be stopped. Every loop body and
+  function body is statements, so any script is stopped at its next statement.
+- The interrupt is delivered once, as CPython's is: the thread's flag is cleared when
+  `KeyboardInterrupt` is raised (by a statement or by `time.sleep`, which used to leave it set), so
+  a script that catches it can loop and sleep while it cleans up. A host that means it again
+  interrupts again.
+- `except Exception` does not catch it (`KeyboardInterrupt` is a `BaseException`); `finally`
+  clauses run. `InterruptSpec`.
+- Not covered: one expression that never ends by itself (`sum(x for x in range(10 ** 12))`) is
+  not a statement boundary and runs on.
+- Boa has no `threading` or `asyncio` yet: stopping needs neither.
+
 # Tracebacks (Nov 2026)
 
 - An uncaught error reports where it happened, as CPython 3.12 does: `Traceback (most recent call
