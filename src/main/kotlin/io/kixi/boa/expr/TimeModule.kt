@@ -187,7 +187,8 @@ internal object TimeModule {
         try {
             Thread.sleep(total / 1_000_000, (total % 1_000_000).toInt())
         } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
+            // Delivered once, as Ctrl-C is: the thread's flag stays cleared, so a
+            // script that catches the interrupt can sleep and loop while it cleans up.
             throw BoaRaise(Exceptions.create(Exceptions.KEYBOARD_INTERRUPT, emptyList()))
         }
     }

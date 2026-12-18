@@ -889,6 +889,12 @@ class Interpreter(var capabilities: Capabilities = Capabilities.FULL) {
         // stack per statement level, and the recursion a script can reach
         // depends on it.
         try {
+            // A host stops a script as Ctrl-C stops Python: it interrupts the
+            // script's thread, and the statement about to run raises
+            // KeyboardInterrupt in its place (once: the flag is cleared here).
+            // Every loop body and function body is statements, so a script that
+            // never sleeps or waits is stopped too.
+            if (Thread.interrupted()) throw BoaRaise(Exceptions.create(Exceptions.KEYBOARD_INTERRUPT, emptyList()))
             when (stmt) {
                 is ExprStmt -> {
                     val value = evaluator.eval(stmt.expr)
