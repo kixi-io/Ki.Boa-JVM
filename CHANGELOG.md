@@ -1,3 +1,10 @@
+# Host errors by name (Dec 2026)
+
+- `BoaHostObject.errorType(kind)` gives the class of a host's own errors (those `hostError(kind,
+  message)` raises), for the host to bind under that name: `interpreter["DeviceError"] =
+  BoaHostObject.errorType("DeviceError")` lets a script write `except DeviceError as e:`. One class
+  per kind, an `Exception` subclass, shared by every interpreter. `HostDataSpec`.
+
 # Stopping a script (Dec 2026)
 
 - A host stops a running script as Ctrl-C stops Python: it interrupts the script's thread
