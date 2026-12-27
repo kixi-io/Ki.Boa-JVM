@@ -57,7 +57,7 @@ import kotlin.system.exitProcess
  * (`# boa: full` restores the default).
  */
 fun main(args: Array<String>) {
-    if (args.isNotEmpty()) exitProcess(runFile(args))
+    if (args.isNotEmpty()) exitProcess(runFile(args, "boar"))
 
     // JLine still works in dumb mode — it just can't do full-block editing.
     // Silence its "creating a dumb terminal" warning, as the KS REPL does.
@@ -89,7 +89,8 @@ fun main(args: Array<String>) {
  * values are **not** echoed — the echoes [Interpreter.exec] produces are
  * discarded — so the only output is what the script emits through `say` and
  * `print`. A `# boa: python` script therefore prints byte-identically under
- * `boar` and `python3`, which is the interop contract.
+ * `boa`, `boar` and `python3`, which is the interop contract. [command] is
+ * the launcher's name, for its error messages.
  *
  * The file is split with [Input.locatedChunks] — the same chunking the REPL
  * and cross-check harness use, with each chunk carrying its 1-based start
@@ -104,19 +105,24 @@ fun main(args: Array<String>) {
  * visible to the script; rejecting them is the honest behavior until
  * argument passing lands.
  */
-private fun runFile(args: Array<String>): Int {
+internal fun runFile(args: Array<String>, command: String): Int {
     val path = args[0]
     val file = File(path)
     if (!file.isFile) {
-        System.err.println("boar: can't open file '$path': No such file or directory")
+        System.err.println("$command: can't open file '$path': No such file or directory")
         return 2
     }
 
     val interp = Interpreter()
     interp.argv = args.toList()                // sys.argv: the script, then its arguments
     interp.scriptPath = file.toPath()
+    return runProgram(interp) { it.execProgram(file.readText()) } // echoes discarded: a file runs silently
+}
+
+/** Runs [program] in [interp], reporting an uncaught error on stderr, and returns the exit code. */
+internal fun runProgram(interp: Interpreter, program: (Interpreter) -> Unit): Int {
     try {
-        interp.execProgram(file.readText()) // echoes discarded: a file runs silently
+        program(interp)
     } catch (e: BoaRaise) {
         if (e.instance.cls.isSubclassOf(Exceptions.SYSTEM_EXIT)) return exitStatus(e.instance)
         System.err.println(e.renderTraceback())

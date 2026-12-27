@@ -1,3 +1,11 @@
+# The `boa` command (Dec 2026)
+
+- `boa script.boa a b` runs a script file again, as do `boa -c "2 ** 10 // 3"` and a program on
+  stdin. Its class, `io.kixi.boa.Run`, had been missing since July. A file runs exactly as under
+  `boar script.boa`: only what it prints is shown, `sys.argv` holds its arguments, and an uncaught
+  error prints a traceback and exits 1. `-c` also prints the values of expressions. `RunSpec`.
+- `examples/numbers.boa` and the scripts in `bench/` print their results with `print`.
+
 # Host errors by name (Dec 2026)
 
 - `BoaHostObject.errorType(kind)` gives the class of a host's own errors (those `hostError(kind,
